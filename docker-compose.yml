@@ -1,0 +1,52 @@
+services:
+  mdnotes:
+    build: .
+    container_name: mdnotes
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # --- Schlüssel (Pflicht) ---
+      # Verschlüsselt die 2FA-Schlüssel der Benutzer. Er steht in der Datei .env neben dieser Datei:
+      #   SECRET_KEY=...     erzeugen mit:  openssl rand -base64 60 | tr -d '\n'
+      # Gut aufbewahren (Passwortmanager) und nicht zusammen mit ./data sichern!
+      - "SECRET_KEY=${SECRET_KEY:?fehlt - Schluessel erzeugen und in .env eintragen, siehe README}"
+      # Nur beim Wechsel des Schlüssels: bisheriger Schlüssel
+      # - "SECRET_KEY_OLD=${SECRET_KEY_OLD}"
+
+      # Öffentliche Adresse – nur nötig für OIDC/SSO (Redirect-URI). Ohne SSO einfach weglassen.
+      # - BASE_URL=https://notes.example.com
+      # Cookies nur über HTTPS senden: wird automatisch erkannt (auch hinter Reverse-Proxy).
+      # Nur erzwingen, wenn die Seite ausschließlich per https:// erreichbar ist:
+      # - COOKIE_SECURE=true
+
+      # Erster Administrator (nur beim allerersten Start, wenn noch keine Benutzer existieren).
+      # Weglassen = Einrichtung im Browser.
+      # - ADMIN_USER=admin
+      # - ADMIN_PASS=${ADMIN_PASS}      # eigenes Passwort in .env eintragen
+
+      # --- OIDC / SSO (optional) ---
+      # - OIDC_ISSUER=https://auth.example.com/application/o/mdnotes
+      # - OIDC_CLIENT_ID=mdnotes
+      # - OIDC_CLIENT_SECRET=geheim
+      # - OIDC_NAME=Authentik            # Beschriftung des Login-Buttons
+      # - OIDC_ADMIN_GROUP=notes-admins  # Mitglieder werden Administrator
+      # - OIDC_ALLOWED_GROUPS=notes      # nur diese Gruppen dürfen sich anmelden
+      # - OIDC_DEFAULT_ROLE=editor       # Rolle neuer SSO-Benutzer: editor | viewer
+      # - PASSWORD_LOGIN=false           # nur noch SSO erlauben
+      # - OIDC_AUTO_REDIRECT=true        # Login-Seite überspringen, direkt zum SSO
+
+      # --- Dateirechte ---
+      # Benutzer/Gruppe, dem die Dateien auf dem Host gehören sollen (Ausgabe von: id -u / id -g)
+      - PUID=1000
+      - PGID=1000
+
+      # --- Versionierung ---
+      - GIT=auto
+      - GIT_DELAY=60
+      - GIT_PUSH=false
+      # Private Notizen nicht in Git speichern (empfohlen, wenn GIT_PUSH an ist):
+      # - GIT_PRIVATE=off
+    volumes:
+      - ./notes:/notes   # Markdown-Dateien (auch dein SilverBullet-Ordner möglich)
+      - ./data:/data     # Benutzer und Sitzungen

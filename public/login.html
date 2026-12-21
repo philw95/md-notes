@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anmelden – MD Notes</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%235b5bd6'/><path d='M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/designs.css">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('mdn-theme') ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); var dz = localStorage.getItem('mdn-design') || 'standard'; if (dz === 'bento') { dz = 'klar'; localStorage.setItem('mdn-layout', 'karten'); } document.documentElement.dataset.design = dz; document.documentElement.dataset.layout = localStorage.getItem('mdn-layout') || 'nahtlos'; } catch (e) {}
+  </script>
+  <style>
+    body { overflow: auto; display: grid; place-items: center; min-height: 100vh; padding: 24px;
+      background: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 70%), var(--bg); }
+    .card { width: min(400px, 100%); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px;
+      box-shadow: var(--shadow-lg); padding: 32px 30px 28px; animation: pop .2s; }
+    .brand { justify-content: center; margin-bottom: 22px; font-size: 18px; }
+    .brand .logo svg { width: 30px; height: 30px; }
+    h1 { font-size: 20px; margin: 0 0 4px; text-align: center; letter-spacing: -.01em; }
+    .sub { text-align: center; color: var(--text-2); margin: 0 0 22px; }
+    label { display: block; font-size: 13px; font-weight: 550; margin: 14px 0 6px; color: var(--text-2); }
+    input { width: 100%; height: 42px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: var(--bg); color: var(--text); font: 15px var(--font); outline: none; }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .btn { width: 100%; height: 42px; margin-top: 20px; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn svg { width: 18px; height: 18px; }
+    .or { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; margin: 22px 0 0; }
+    .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .sso { margin-top: 18px; }
+    a.btn { color: var(--text); text-decoration: none; }
+    .err { background: rgba(212,72,59,.1); color: var(--danger); border-radius: 9px; padding: 10px 12px; font-size: 13px; margin-bottom: 4px; }
+    .linkbtn { display: block; margin: 14px auto 0; border: 0; background: none; color: var(--accent-text, var(--accent)); font: 13px var(--font); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+    .linkbtn:hover { background: var(--hover); }
+    .linkbtn.quiet { color: var(--text-3); margin-top: 4px; }
+    .hint { font-size: 12px; color: var(--text-3); margin-top: 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8"/><path d="M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3"/></svg></span>
+      <span class="brand-name">MD Notes</span>
+    </div>
+    <h1 id="title">Anmelden</h1>
+    <p class="sub" id="sub">Willkommen zurück.</p>
+    <div class="err" id="err" hidden></div>
+
+    <form id="form" hidden>
+      <div id="setupFields" hidden>
+        <label for="name">Dein Name</label>
+        <input id="name" autocomplete="name" placeholder="z. B. Max Mustermann">
+      </div>
+      <label for="username">Benutzername</label>
+      <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="password">Passwort</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="setupFields2" hidden>
+        <label for="password2">Passwort wiederholen</label>
+        <input id="password2" type="password" autocomplete="new-password">
+      </div>
+      <button class="btn primary" type="submit" id="submit">Anmelden</button>
+    </form>
+
+    <form id="step2" hidden>
+      <div id="step2Body"></div>
+      <button class="btn primary" type="submit" id="step2Btn">Weiter</button>
+      <button class="linkbtn" type="button" id="useRecovery" hidden>Wiederherstellungscode verwenden</button>
+      <button class="linkbtn quiet" type="button" id="step2Back">Zurück zur Anmeldung</button>
+    </form>
+
+    <div id="ssoBox" hidden>
+      <div class="or" id="orLine">oder</div>
+      <a class="btn sso" id="ssoBtn" href="/auth/oidc/start">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span id="ssoLabel">Mit SSO anmelden</span>
+      </a>
+    </div>
+    <p class="hint" id="hint" hidden></p>
+  </main>
+  <script src="/vendor/qrcode.js"></script>
+  <script src="/totp-ui.js"></script>
+  <script src="/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MD Notes</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%235b5bd6'/><path d='M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="vendor/codemirror.css">
+  <link rel="stylesheet" href="vendor/foldgutter.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="designs.css">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('mdn-theme') ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      var dz = localStorage.getItem('mdn-design') || 'standard'; if (dz === 'bento') { dz = 'klar'; localStorage.setItem('mdn-layout', 'karten'); } document.documentElement.dataset.design = dz; document.documentElement.dataset.layout = localStorage.getItem('mdn-layout') || 'nahtlos'; document.documentElement.dataset.page = localStorage.getItem('mdn-page') || 'sanft'; document.documentElement.dataset.width = localStorage.getItem('mdn-width') || 'normal'; } catch (e) {}
+  </script>
+</head>
+<body>
+<div id="app" class="app">
+  <!-- Seitenleiste -->
+  <!-- Icon-Leiste -->
+  <nav class="rail" id="rail" aria-label="Navigation">
+    <button class="rail-logo" id="railLogo" title="MD Notes – Startseite">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8"/><path d="M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3"/></svg>
+    </button>
+    <button class="rail-btn" data-rail="home" title="Startseite"><svg><use href="#i-home"/></svg><span>Start</span></button>
+    <button class="rail-btn" data-rail="files" title="Dateien"><svg><use href="#i-files"/></svg><span>Dateien</span></button>
+    <button class="rail-btn" data-rail="search" title="Suche (Strg+Umschalt+F)"><svg><use href="#i-search"/></svg><span>Suche</span></button>
+    <button class="rail-btn" data-rail="tags" title="Tags"><svg><use href="#i-tag"/></svg><span>Tags</span></button>
+    <button class="rail-btn" data-rail="comments" title="Offene Kommentare"><svg><use href="#i-comment"/></svg><span>Kommentare</span><i class="rail-dot" id="commentDot" hidden></i></button>
+    <div class="rail-grow"></div>
+    <button class="rail-btn rail-theme" id="btnTheme" title="Hell / Dunkel"><svg><use href="#i-moon"/></svg><span>Hell/Dunkel</span></button>
+    <button class="rail-user" id="btnUser" title="Konto"><span class="avatar" id="userAvatar"></span></button>
+  </nav>
+
+  <!-- Ausklappbares Panel -->
+  <aside class="panel" id="panel">
+    <section class="pn" data-pn="files">
+      <div class="pn-head">
+        <span>Dateien <span class="note-count" id="noteCount"></span></span>
+        <span class="pn-actions">
+          <button class="icon-btn sm write-only" id="btnNewNote" title="Neue Notiz (Strg+Alt+N)"><svg><use href="#i-note-plus"/></svg></button>
+          <button class="icon-btn sm write-only" id="btnNewFolder" title="Neuer Ordner"><svg><use href="#i-folder-plus"/></svg></button>
+          <button class="icon-btn sm write-only" id="btnUpload" title="Hochladen: Notizen (.md, .txt, .html), Bilder (auch HEIC), ganze Ordner oder ZIP-Archive"><svg><use href="#i-upload"/></svg></button>
+          <button class="icon-btn sm" id="btnRefresh" title="Aktualisieren"><svg><use href="#i-refresh"/></svg></button>
+        </span>
+      </div>
+      <nav class="tree" id="tree" aria-label="Dateien"></nav>
+      <button class="pn-trash write-only" id="btnTrash" title="Gelöschte Dateien ansehen und wiederherstellen"><svg><use href="#i-trash"/></svg>Papierkorb<b id="trashCount" hidden></b></button>
+    </section>
+    <section class="pn" data-pn="search">
+      <div class="pn-head"><span>Suche</span></div>
+      <div class="pn-search"><svg><use href="#i-search"/></svg><input id="panelSearch" placeholder="Text, Dateiname oder #tag…" autocomplete="off" spellcheck="false"></div>
+      <div class="pn-list" id="panelSearchResults"><div class="pn-empty">Tippe, um alle Notizen zu durchsuchen.</div></div>
+    </section>
+    <section class="pn" data-pn="tags">
+      <div class="pn-head"><span>Tags <span class="note-count" id="tagTotal"></span></span>
+        <span class="tag-sort" id="tagSort"><button data-sort="count" title="Nach Häufigkeit">Häufig</button><button data-sort="name" title="Alphabetisch">A–Z</button></span></div>
+      <div class="tag-cloud" id="tagCloud"></div>
+    </section>
+    <section class="pn" data-pn="comments">
+      <div class="pn-head"><span>Offene Kommentare <span class="note-count" id="commentTotal"></span></span></div>
+      <div class="pn-list" id="commentList"></div>
+    </section>
+    <div class="pn-foot">
+      <span id="userName"></span><span id="userRole"></span>
+    </div>
+  </aside>
+  <div class="sb-backdrop" id="sbBackdrop"></div>
+
+  <!-- Hauptbereich -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="btnMenu" title="Menü"><svg><use href="#i-menu"/></svg></button>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="topbar-right">
+        <span class="presence" id="presence" hidden></span>
+        <span class="last-edit" id="lastEdit"></span>
+        <button class="icon-btn" id="btnHistory" title="Versionen (Git)" hidden><svg><use href="#i-history"/></svg></button>
+        <button class="icon-btn write-only edit-only save-btn" id="btnSave" title="Speichern (Strg+S)"><svg><use href="#i-save"/></svg><span class="save-dot" id="saveDot"></span></button>
+        <div class="seg edit-only" id="viewSeg" role="tablist" aria-label="Bearbeitungsmodus">
+          <button data-view="live" title="Formatiert bearbeiten: Absatz anklicken"><svg><use href="#i-live"/></svg><span>Live</span></button>
+          <button data-view="edit" title="Nur Markdown-Text"><svg><use href="#i-edit"/></svg><span>Text</span></button>
+          <button data-view="split" title="Text + Vorschau nebeneinander"><svg><use href="#i-split"/></svg><span>Geteilt</span></button>
+        </div>
+        <button class="pill-btn edit-only" id="btnRead" title="Fertig – zur Leseansicht (Strg+E)"><svg><use href="#i-eye"/></svg><span>Lesen</span></button>
+        <button class="pill-btn primary read-only write-only" id="btnEdit" title="Bearbeiten (Strg+E)"><svg><use href="#i-edit"/></svg><span>Bearbeiten</span></button>
+        <button class="icon-btn" id="btnMore" title="Mehr"><svg><use href="#i-dots"/></svg></button>
+      </div>
+    </header>
+
+    <div class="toolbar write-only" id="toolbar">
+      <button data-cmd="undo" id="tbUndo" title="Rückgängig (Strg+Z)"><svg><use href="#i-undo"/></svg></button>
+      <button data-cmd="redo" id="tbRedo" title="Wiederholen (Strg+Y / Strg+Umschalt+Z)"><svg><use href="#i-redo"/></svg></button>
+      <span class="tb-sep"></span>
+      <div class="tb-group tb-std" role="group" aria-label="Markdown-Standard">
+        <span class="tb-label" title="Markdown-Standard (CommonMark) – funktioniert in jedem Markdown-Programm">Markdown</span>
+        <button data-cmd="headmenu" id="tbHead" class="tb-drop" title="Überschrift (H1–H6)" aria-haspopup="menu"><span id="tbHeadLabel">Überschrift</span><svg><use href="#i-chev"/></svg></button>
+        <span class="tb-sep"></span>
+        <button data-cmd="bold" title="Fett (Strg+B)"><svg><use href="#i-bold"/></svg></button>
+        <button data-cmd="italic" title="Kursiv (Strg+I)"><svg><use href="#i-italic"/></svg></button>
+        <button data-cmd="code" title="Code"><svg><use href="#i-code"/></svg></button>
+        <span class="tb-sep"></span>
+        <button data-cmd="ul" title="Liste"><svg><use href="#i-list"/></svg></button>
+        <button data-cmd="ol" title="Nummerierte Liste"><svg><use href="#i-olist"/></svg></button>
+        <button data-cmd="quote" title="Zitat"><svg><use href="#i-quote"/></svg></button>
+        <span class="tb-sep"></span>
+        <button data-cmd="link" title="Link (Strg+L)"><svg><use href="#i-link"/></svg></button>
+        <button data-cmd="image" title="Bild einfügen – hochladen, aus den Notizen oder per Link"><svg><use href="#i-image"/></svg></button>
+        <button data-cmd="codeblock" title="Code-Block"><svg><use href="#i-codeblock"/></svg></button>
+        <button data-cmd="hr" title="Trennlinie"><svg><use href="#i-hr"/></svg></button>
+      </div>
+      <div class="tb-group tb-gfm" role="group" aria-label="GitHub">
+        <span class="tb-label" title="Funktioniert auf GitHub (GFM plus GitHub-Erweiterungen) – eine Notiz damit wird dort richtig angezeigt, ebenso in Obsidian und vielen anderen Programmen">GitHub</span>
+        <button data-cmd="strike" title="Durchgestrichen · GitHub (GFM)"><svg><use href="#i-strike"/></svg></button>
+        <button data-cmd="task" title="Aufgabe · GitHub (GFM)"><svg><use href="#i-check"/></svg></button>
+        <button data-cmd="table" title="Tabelle · GitHub (GFM)"><svg><use href="#i-table"/></svg></button>
+        <span class="tb-sep"></span>
+        <button data-cmd="callout" title="Hinweis-Box · GitHub (Alerts), auch Obsidian"><svg><use href="#i-callout"/></svg></button>
+        <button data-cmd="footnote" title="Fußnote · GitHub, auch Obsidian und Pandoc"><svg><use href="#i-footnote"/></svg></button>
+        <button data-cmd="diagram" title="Diagramm (Mermaid) · GitHub, auch Obsidian"><svg><use href="#i-diagram"/></svg></button>
+        <button data-cmd="math" title="Formel (LaTeX) · GitHub, auch Obsidian"><svg><use href="#i-math"/></svg></button>
+        <button data-cmd="emoji" title="Emoji einfügen – oder einfach :name tippen · GitHub"><svg><use href="#i-emoji"/></svg></button>
+      </div>
+      <div class="tb-group tb-ext" role="group" aria-label="Extras dieser App">
+        <span class="tb-label" title="Gibt es nur in dieser App (Wiki-Links auch in Obsidian) – auf GitHub erscheinen sie als normaler Text">Extras</span>
+        <button data-cmd="wikilink" title="Notiz verlinken [[ ]] · Extra (auch Obsidian)"><svg><use href="#i-brackets"/></svg></button>
+        <button data-cmd="spoiler" title="Spoiler-Box (aufklappbar) · Extra dieser App"><svg><use href="#i-spoiler"/></svg></button>
+        <button data-cmd="comment" title="Kommentar einfügen · Extra dieser App"><svg><use href="#i-comment"/></svg></button>
+      </div>
+      <button data-cmd="help" class="tb-help" title="Markdown-Hilfe: Beispiele zu allen Funktionen"><svg><use href="#i-help"/></svg><span>Hilfe</span></button>
+      <span class="tb-grow"></span>
+    </div>
+
+    <section class="workspace view-split" id="workspace">
+      <div class="pane editor-pane" id="editorPane"><textarea id="editor"></textarea></div>
+      <div class="pane preview-pane" id="previewPane">
+        <article class="md" id="preview"></article>
+        <div class="backlinks" id="backlinks"></div>
+      </div>
+      <div class="pane live-pane" id="livePane">
+        <article class="md live" id="live"></article>
+        <div class="live-add" id="liveAdd"><span>＋ Klicken, um weiterzuschreiben</span></div>
+      </div>
+      <div class="minimap" id="minimap" hidden aria-label="Überschriften"></div>
+      <aside class="outline" id="outline" hidden>
+        <div class="ol-head"><span><svg><use href="#i-toc"/></svg>Inhalt</span></div>
+        <nav class="ol-tree" id="olTree" aria-label="Inhaltsverzeichnis"></nav>
+      </aside>
+      <div class="dashboard" id="dashboard"></div>
+    </section>
+    <footer class="statusbar" id="statusbar" aria-label="Statistik">
+      <span class="sb-pos" id="cursorPos"></span>
+      <span class="sb-grow"></span>
+      <span class="stats" id="stats"></span>
+      <span class="sb-sep" aria-hidden="true"></span>
+      <button class="sb-btn" id="btnToc" type="button" title="Inhaltsverzeichnis: angedockt, wenn Platz ist, oder immer eingeklappt"><svg><use href="#i-toc"/></svg><span id="tocLabel"></span></button>
+      <button class="sb-btn ed-style-btn" id="btnEdStyle" type="button" title="Darstellung beim Bearbeiten: reiner Text, nur Farben oder formatiert"><span class="aa">Aa</span><span id="edStyleLabel"></span></button>
+    </footer>
+  </main>
+</div>
+
+<!-- Schnellsuche -->
+<div class="overlay" id="palette" hidden>
+  <div class="palette" role="dialog" aria-label="Suche">
+    <div class="palette-input">
+      <svg><use href="#i-search"/></svg>
+      <input id="paletteInput" placeholder="Notiz suchen, Volltext, #tag – oder neuen Namen eingeben…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="palette-list" id="paletteList"></div>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span></div>
+  </div>
+</div>
+
+<!-- Dialog -->
+<div class="overlay" id="dialog" hidden>
+  <form class="dialog" id="dialogForm">
+    <h3 id="dialogTitle"></h3>
+    <div class="seg dlg-choice" id="dialogChoice" role="radiogroup" hidden></div>
+    <p id="dialogText"></p>
+    <input id="dialogInput" autocomplete="off" spellcheck="false">
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="dialogCancel">Abbrechen</button>
+      <button type="submit" class="btn primary" id="dialogOk">OK</button>
+    </div>
+  </form>
+</div>
+
+<!-- Versionen -->
+<div class="overlay" id="history" hidden>
+  <div class="history" role="dialog" aria-label="Versionen">
+    <header class="h-head">
+      <div>
+        <h3 id="hTitle">Versionen</h3>
+        <div class="h-sub" id="hSub"></div>
+      </div>
+      <div class="h-actions">
+        <button class="btn write-only" id="hSnapshot">Jetzt Version speichern</button>
+        <button class="icon-btn" id="hClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
+      </div>
+    </header>
+    <div class="h-body">
+      <div class="h-list" id="hList"></div>
+      <div class="h-view">
+        <div class="h-viewbar">
+          <div class="seg" id="hSeg">
+            <button data-mode="diff" class="on">Änderungen</button>
+            <button data-mode="content">Inhalt</button>
+          </div>
+          <span class="h-info" id="hInfo"></span>
+          <button class="btn primary write-only" id="hRestore" disabled>Diese Version wiederherstellen</button>
+        </div>
+        <div class="h-content" id="hContent"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Allgemeines Fenster (Profil, Benutzerverwaltung) -->
+<div class="overlay" id="modal" hidden><div class="modal" id="modalBox"></div></div>
+
+<div class="menu" id="menu" hidden></div>
+<button class="focus-exit" id="focusExit" title="Fokus-Modus beenden (Esc)"><svg><use href="#i-focus"/></svg>Fokus beenden</button>
+<div class="toasts" id="toasts"></div>
+<input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.avif,.bmp,.heic,.heif" multiple hidden>
+<input type="file" id="treeUpload" accept=".md,.markdown,.mdown,.mkd,.mkdn,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.avif,.bmp,.html,.htm,.heic,.heif,.zip" multiple hidden>
+<input type="file" id="treeUploadDir" webkitdirectory multiple hidden>
+
+<!-- Icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-note-plus" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-attach" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m20 15-5-5L5 20"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 1 0 18 17M20 5v6h-6"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/><circle cx="17" cy="10.5" r="1.2"/></symbol>
+    <symbol id="i-math" viewBox="0 0 24 24"><path d="M18 5H6l6 7-6 7h12"/></symbol>
+    <symbol id="i-emoji" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.4"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01" stroke-width="2.6"/></symbol>
+    <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.1 15.9 19 4M15.9 15.9 5 4"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 4h6v2H9z"/></symbol>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="m14 4 6 6-9 9H5v-6z"/><path d="M4 21h16"/></symbol>
+    <symbol id="i-select" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-insert-above" viewBox="0 0 24 24"><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M12 3v7M8.5 6.5h7"/></symbol>
+    <symbol id="i-insert-below" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><path d="M12 14v7M8.5 17.5h7"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></symbol>
+    <symbol id="i-italic" viewBox="0 0 24 24"><path d="M14 5h5M5 19h5M15 5 9 19"/></symbol>
+    <symbol id="i-strike" viewBox="0 0 24 24"><path d="M4 12h16M16 6.5A4 4 0 0 0 12 5c-2.5 0-4 1.3-4 3 0 1.2.7 2.2 2 2.8M8 17.5c.8 1 2.2 1.5 4 1.5 2.5 0 4-1.3 4-3.2 0-.6-.1-1.2-.5-1.8"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></symbol>
+    <symbol id="i-codeblock" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 10-2 2 2 2M15 10l2 2-2 2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/></symbol>
+    <symbol id="i-olist" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M4 9h3M4 14.5c0-.8.7-1.5 1.5-1.5S7 13.7 7 14.5c0 1.2-3 2.3-3 3.5h3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 6v12M10 8h9M10 12h9M10 16h6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-brackets" viewBox="0 0 24 24"><path d="M7 4H4v16h3M10 4H8.5M10 20H8.5M17 4h3v16h-3M14 4h1.5M14 20h1.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></symbol>
+    <symbol id="i-hr" viewBox="0 0 24 24"><path d="M3 12h18M7 7h10M7 17h10" opacity=".5"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+    <symbol id="i-rename" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><path d="M4 6h10M4 10h16M4 14h7"/><path d="m14 20 1-3.5 5.5-5.5 2.5 2.5-5.5 5.5z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></symbol>
+    <symbol id="i-spoiler" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.7 17.7 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+    <symbol id="i-toc" viewBox="0 0 24 24"><path d="M4 6h16M8 11h12M12 16h8"/><circle cx="4.5" cy="11" r=".6"/><circle cx="8.5" cy="16" r=".6"/></symbol>
+    <symbol id="i-copy2" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-done" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-callout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 9v4M12 16.5v.01"/></symbol>
+    <symbol id="i-footnote" viewBox="0 0 24 24"><path d="M4 18V8l5 10V8M14 7h3v6M14 13h6"/></symbol>
+    <symbol id="ci-note" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></symbol>
+    <symbol id="ci-tip" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="ci-important" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v4M12 14.5v.01"/></symbol>
+    <symbol id="ci-warning" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.01"/></symbol>
+    <symbol id="ci-caution" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 8v5M12 16v.01"/></symbol>
+    <symbol id="ci-success" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="ci-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.01"/></symbol>
+    <symbol id="ci-quote" viewBox="0 0 24 24"><path d="M7 7h4v4c0 3-2 5-4 6M15 7h4v4c0 3-2 5-4 6"/></symbol>
+    <symbol id="ci-example" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></symbol>
+    <symbol id="ci-bug" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 7V4M9 4l1 3M15 4l-1 3M3 12h4M17 12h4M4 18l3-2M20 18l-3-2M4 7l3 2M20 7l-3 2"/></symbol>
+    <symbol id="i-diagram" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M10 5.5h4M6.5 8v6.5a2 2 0 0 0 2 2H14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7"/><path d="M6 10v9h4v-5h4v5h4v-9"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M15 3H9a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7z"/><path d="M15 3v4h4M5 7v12a2 2 0 0 0 2 2h8"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 4v4.7h4.7"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  </defs>
+</svg>
+
+<script src="vendor/codemirror.js"></script>
+<script src="vendor/overlay.js"></script>
+<script src="vendor/mode-xml.js"></script>
+<script src="vendor/mode-javascript.js"></script>
+<script src="vendor/mode-css.js"></script>
+<script src="vendor/mode-htmlmixed.js"></script>
+<script src="vendor/mode-python.js"></script>
+<script src="vendor/mode-shell.js"></script>
+<script src="vendor/mode-yaml.js"></script>
+<script src="vendor/mode-clike.js"></script>
+<script src="vendor/mode-sql.js"></script>
+<script src="vendor/markdown.js"></script>
+<script src="vendor/gfm.js"></script>
+<script src="vendor/yaml-frontmatter.js"></script>
+<script src="vendor/continuelist.js"></script>
+<script src="vendor/closebrackets.js"></script>
+<script src="vendor/searchcursor.js"></script>
+<script src="vendor/foldcode.js"></script>
+<script src="vendor/foldgutter.js"></script>
+<script src="vendor/placeholder.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/highlight.min.js"></script>
+<script src="vendor/highlight-extra.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="vendor/emoji.js"></script>
+<script src="mdhelp.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="totp-ui.js"></script>
+<script src="vendor/collab.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,9 +1,12 @@
-# Guide: README.md · Anleitung auf Deutsch: README.de.md
+# Guide: https://github.com/philw95/md-notes
+# Anleitung auf Deutsch: https://github.com/philw95/md-notes/blob/main/README.de.md
 services:
   mdnotes:
-    build: .
-    # Use the ready-made image from GitHub instead of building it yourself: delete “build: .” and enable this line (see README)
-    # image: ghcr.io/philw95/md-notes:latest
+    # Update to the newest version:  docker compose pull && docker compose up -d
+    # A fixed version instead of the newest one: e.g. ghcr.io/philw95/md-notes:1.0.2
+    image: ghcr.io/philw95/md-notes:latest
+    # Build it yourself from the source code: delete the “image:” line and enable this one (see README)
+    # build: .
     container_name: mdnotes
     restart: unless-stopped
     ports:

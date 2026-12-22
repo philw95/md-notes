@@ -147,56 +147,85 @@
 
 ## Installation mit Docker (empfohlen)
 
+Du brauchst nur die Datei [`docker-compose.yml`](docker-compose.yml). Sie verwendet das fertige Image `ghcr.io/philw95/md-notes:latest`, also immer die zuletzt
+veröffentlichte Version. Das Image gibt es für Intel/AMD und ARM (z. B. Raspberry Pi).
+
+**1. Ordner anlegen und Datei herunterladen**
+
 ```bash
-# Ordner auf den Server kopieren, dann:
-cd md-notes
-nano docker-compose.yml     # optional: Port und Ordner anpassen, das meiste geht später in der App
-
-# Schlüssel für die 2FA-Daten erzeugen (einmalig, landet in .env)
-grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
-chmod 600 .env
-
-docker compose up -d --build
+mkdir -p md-notes && cd md-notes
 ```
 
-Leg den Schlüssel aus `.env` zusätzlich in deinen Passwortmanager (mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key)).
+```bash
+curl -fsSLO https://raw.githubusercontent.com/philw95/md-notes/main/docker-compose.yml
+```
+
+Wenn du möchtest, passe darin Port und Ordner an. Das meiste andere stellst du später in der App ein.
+
+**2. Schlüssel für die 2FA-Daten erzeugen** (einmalig, landet in der Datei `.env`)
+
+```bash
+grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
+chmod 600 .env
+```
+
+Leg den Schlüssel zusätzlich in deinen Passwortmanager (mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key)).
+
+**3. Starten**
+
+```bash
+docker compose up -d
+```
 
 Danach ist der Editor unter `http://<server>:3000` erreichbar. Beim ersten Aufruf legst du den
 **ersten Administrator** an (oder meldest dich direkt per SSO an – wer zuerst kommt, wird Admin).
-Die Notizen liegen in `./notes`, Benutzer und Sitzungen in `./data/users.json` bzw. `./data/sessions.json`,
-die Einstellungen aus der App in `./data/settings.json`.
+
+Alles liegt neben der `docker-compose.yml`:
+
+| Pfad | Inhalt |
+| ---- | ------ |
+| `./notes` | deine Notizen als `.md`-Dateien, Bilder und die Git-Historie |
+| `./data` | Benutzer (`users.json`), Sitzungen (`sessions.json`) und Einstellungen aus der App (`settings.json`) |
+| `.env` | der geheime Schlüssel |
 
 Hinweis zu Dateirechten: Der Container passt beim Start die Besitzrechte von `/notes` und `/data` an und
 läuft danach als `PUID`/`PGID` (Standard `1000:1000`). Sollen die Dateien einem anderen Benutzer auf dem Host gehören,
 trag dessen IDs ein (`id -u` und `id -g`). Mit `FIX_PERMISSIONS=false` wird nichts automatisch geändert.
 
-### Fertiges Image von GitHub
+### Aktualisieren
 
-Liegt das Projekt auf GitHub, baut GitHub bei jeder neuen Version automatisch ein Docker-Image (für Intel/AMD und ARM, z. B. Raspberry Pi) und stellt es
-als **Package** bereit. Auf dem Server muss dann nichts mehr gebaut werden. In der `docker-compose.yml` ersetzt du `build: .` durch:
-
-```yaml
-    image: ghcr.io/philw95/md-notes:latest
-```
-
-Statt `latest` kannst du eine feste Version angeben, z. B. `:1.0.1`.
-Aktualisieren:
+Im Ordner mit der `docker-compose.yml`. Notizen, Benutzer und Einstellungen bleiben erhalten:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Neue Packages sind bei GitHub zuerst **privat**. Entweder stellst du das Package auf öffentlich (*Package → Package settings → Change visibility*), oder du
-meldest den Server einmal an (`docker login ghcr.io`, als Passwort ein GitHub-Token mit dem Recht `read:packages`).
+Willst du selbst entscheiden, wann eine neue Version installiert wird, trag in der `docker-compose.yml` statt `latest` eine feste Version ein,
+z. B. `ghcr.io/philw95/md-notes:1.0.2`. Alle Versionen stehen unter [Releases](https://github.com/philw95/md-notes/releases).
 
-Wie eine neue Version entsteht, steht unter [Neue Version veröffentlichen](#neue-version-veröffentlichen).
+**Hast du das Image bisher selbst gebaut?** Dann ersetze in deiner `docker-compose.yml` die Zeile `build: .` durch `image: ghcr.io/philw95/md-notes:latest` und führe
+den Befehl oben aus.
+
+### Image selbst bauen
+
+Nur nötig, wenn du den Quelltext ändern willst:
+
+```bash
+git clone https://github.com/philw95/md-notes.git && cd md-notes
+```
+
+In der `docker-compose.yml` löschst du die Zeile `image: …` und aktivierst `build: .`. Den Schlüssel erzeugst du wie in Schritt 2, danach:
+
+```bash
+docker compose up -d --build
+```
 
 ## Installation ohne Docker
 
 Benötigt Node.js ab Version 18.
 
 ```bash
-cd md-notes
+git clone https://github.com/philw95/md-notes.git && cd md-notes
 npm ci --omit=dev        # einmalig: installiert ws und Yjs (für das Live-Bearbeiten)
 SECRET_KEY=<dein Schlüssel> NOTES_DIR=/pfad/zu/notizen DATA_DIR=/pfad/zu/daten node server.js
 ```
@@ -745,6 +774,10 @@ Den Fortschritt siehst du unter *Actions*. Zuerst laufen alle [Prüfungen](#prü
 | `latest` | immer die zuletzt veröffentlichte Version. Vorabversionen wie `v1.1.0-beta.1` bekommen `latest` nicht |
 
 Ein Zugangsschlüssel ist dafür nicht nötig, das regelt GitHub selbst. Eingestellt ist das in `.github/workflows/docker-image.yml`.
+
+Falls du Versionen in deinem eigenen Fork veröffentlichst: Neue Packages sind bei GitHub zuerst **privat**. Entweder stellst du das Package auf öffentlich (*Package → Package settings →
+Change visibility*), oder du meldest den Server einmal an (`docker login ghcr.io`, als Passwort ein GitHub-Token mit dem Recht `read:packages`). In der `docker-compose.yml` trägst du dann die
+Adresse deines eigenen Images ein.
 
 ## Prüfungen und Tests
 

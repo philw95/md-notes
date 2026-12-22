@@ -139,54 +139,83 @@
 
 ## Installation with Docker (recommended)
 
+You only need the file [`docker-compose.yml`](docker-compose.yml). It uses the ready-made image `ghcr.io/philw95/md-notes:latest`, i.e. always the version published last.
+The image is available for Intel/AMD and ARM (e.g. Raspberry Pi).
+
+**1. Create a folder and download the file**
+
 ```bash
-# copy the folder to your server, then:
-cd md-notes
-nano docker-compose.yml     # optional: adjust port and folders, most of it can be done in the app later
-
-# create the key for the 2FA data (once, goes into .env)
-grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
-chmod 600 .env
-
-docker compose up -d --build
+mkdir -p md-notes && cd md-notes
 ```
 
-Also store the key from `.env` in your password manager (more about it: [Secret key](#secret-key-secret_key)).
+```bash
+curl -fsSLO https://raw.githubusercontent.com/philw95/md-notes/main/docker-compose.yml
+```
+
+If you like, adjust the port and folders in it. Most other things can be set in the app later.
+
+**2. Create the key for the 2FA data** (once, goes into the file `.env`)
+
+```bash
+grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
+chmod 600 .env
+```
+
+Also store the key in your password manager (more about it: [Secret key](#secret-key-secret_key)).
+
+**3. Start**
+
+```bash
+docker compose up -d
+```
 
 The editor is then available at `http://<server>:3000`. On your first visit you create the **first administrator** (or sign in directly via SSO –
-whoever comes first becomes the admin). The notes are in `./notes`, users and sessions in `./data/users.json` and `./data/sessions.json`, the settings
-from the app in `./data/settings.json`.
+whoever comes first becomes the admin).
+
+Everything is stored next to `docker-compose.yml`:
+
+| Path | Content |
+| ---- | ------- |
+| `./notes` | your notes as `.md` files, images and the Git history |
+| `./data` | users (`users.json`), sessions (`sessions.json`) and settings from the app (`settings.json`) |
+| `.env` | the secret key |
 
 A note on file permissions: at startup, the container adjusts the ownership of `/notes` and `/data` and then runs as `PUID`/`PGID` (default `1000:1000`).
 If the files should belong to another user on the host, enter that user’s IDs (`id -u` and `id -g`). With `FIX_PERMISSIONS=false`, nothing is changed automatically.
 
-### Ready-made image from GitHub
+### Updating
 
-For every new version, GitHub automatically builds a Docker image (for Intel/AMD and ARM, e.g. Raspberry Pi) and provides it as a **package**.
-Nothing has to be built on your server then. In `docker-compose.yml`, replace `build: .` with:
-
-```yaml
-    image: ghcr.io/philw95/md-notes:latest
-```
-
-Instead of `latest` you can use a fixed version, e.g. `:1.0.1`.
-To update:
+In the folder with `docker-compose.yml`. Notes, users and settings are kept:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-New packages on GitHub are **private** at first. Either make the package public (*Package → Package settings → Change visibility*), or sign in once on the
-server (`docker login ghcr.io`, with a GitHub token that has the `read:packages` permission as the password).
+If you would rather decide yourself when a new version is installed, enter a fixed version in `docker-compose.yml` instead of `latest`, e.g. `ghcr.io/philw95/md-notes:1.0.2`.
+All versions are listed under [Releases](https://github.com/philw95/md-notes/releases).
 
-How to create a new version is described under [Publishing a new version](#publishing-a-new-version).
+**Have you built the image yourself so far?** Then replace the line `build: .` in your `docker-compose.yml` with `image: ghcr.io/philw95/md-notes:latest` and run the command above.
+
+### Building the image yourself
+
+Only needed if you want to change the source code:
+
+```bash
+git clone https://github.com/philw95/md-notes.git && cd md-notes
+```
+
+In `docker-compose.yml`, delete the line `image: …` and enable `build: .`. Create the key as in step 2, then:
+
+```bash
+docker compose up -d --build
+```
 
 ## Installation without Docker
 
 Requires Node.js 18 or later.
 
 ```bash
-cd md-notes
+git clone https://github.com/philw95/md-notes.git && cd md-notes
 npm ci --omit=dev        # once: installs ws and Yjs (for live editing)
 SECRET_KEY=<your key> NOTES_DIR=/path/to/notes DATA_DIR=/path/to/data node server.js
 ```
@@ -697,6 +726,9 @@ You can follow the progress under *Actions*. First, all [checks](#checks-and-tes
 | `latest` | always the version published last. Pre-releases such as `v1.1.0-beta.1` don’t get `latest` |
 
 No access key is needed for this, GitHub takes care of it. It is configured in `.github/workflows/docker-image.yml`.
+
+If you publish versions in your own fork: new packages on GitHub are **private** at first. Either make the package public (*Package → Package settings → Change visibility*), or sign in once
+on the server (`docker login ghcr.io`, with a GitHub token that has the `read:packages` permission as the password). In `docker-compose.yml`, enter the address of your own image.
 
 ## Checks and tests
 

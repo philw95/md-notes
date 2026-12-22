@@ -1,6 +1,6 @@
-// MD Notes – ein schlanker, selbst gehosteter Markdown-Editor.
-// Alle Notizen liegen als normale .md-Dateien in NOTES_DIR.
-// Keine Laufzeit-Abhängigkeiten: nur Node.js >= 18.
+// MD Notes – a lean, self-hosted Markdown editor.
+// All notes are stored as normal .md files in NOTES_DIR.
+// No runtime dependencies: just Node.js >= 18.
 
 const http = require('http');
 const fs = require('fs');
@@ -14,7 +14,7 @@ const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
 const auth = require('./auth');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const MAX_BODY = 25 * 1024 * 1024; // 25 MB (für Bild-Uploads)
+const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -27,7 +27,7 @@ const MIME = {
 
 const IGNORED = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
 
-// ---------- Hilfsfunktionen ----------
+// ---------- Helpers ----------
 
 function send(res, status, body, headers = {}) {
   const isObj = body !== null && typeof body === 'object' && !Buffer.isBuffer(body);
@@ -44,31 +44,31 @@ class HttpError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 
-// Wandelt einen relativen Pfad aus dem Client sicher in einen absoluten Pfad im NOTES_DIR um.
-// Private Notizen: NOTES_DIR/.private/<Benutzer-ID>/… – sichtbar nur für ihren Besitzer.
+// Safely turns a relative path from the client into an absolute path inside NOTES_DIR.
+// Private notes: NOTES_DIR/.private/<user ID>/… – only visible to their owner.
 const PRIVATE = '.private';
 const privRel = user => `${PRIVATE}/${user.id}`;
 const privAbs = user => path.join(NOTES_DIR, PRIVATE, user.id);
 const isPrivRel = rel => rel === PRIVATE || rel.startsWith(PRIVATE + '/');
-const SYSTEM = Symbol('system'); // nur für interne Aufrufe (Live-Bearbeiten), nie für Anfragen
+const SYSTEM = Symbol('system'); // only for internal calls (live editing), never for requests
 
-// Prüft einen Pfad aus einer Anfrage. Ohne Benutzer gibt es keinen Zugriff auf private Bereiche.
+// Checks a path from a request. Without a user there is no access to private areas.
 function safePath(rel, user) {
-  if (typeof rel !== 'string') throw new HttpError(400, tx('Pfad fehlt'));
+  if (typeof rel !== 'string') throw new HttpError(400, tx('Path is missing'));
   rel = rel.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
   const parts = rel ? rel.split('/') : [];
-  if (/[\x00-\x1f\x7f]/.test(rel)) throw new HttpError(400, tx('Ungültiger Pfad'));
-  if (parts.some(p => p === '..' || p === '')) throw new HttpError(400, tx('Ungültiger Pfad'));
+  if (/[\x00-\x1f\x7f]/.test(rel)) throw new HttpError(400, tx('Invalid path'));
+  if (parts.some(p => p === '..' || p === '')) throw new HttpError(400, tx('Invalid path'));
   let rest = parts;
   if (parts[0] === PRIVATE) {
     const own = user === SYSTEM ? parts.length >= 2 : !!(user && user.id && parts[1] === user.id);
-    if (!own) throw new HttpError(404, tx('Nicht gefunden'));   // fremde private Notizen „gibt es nicht“
+    if (!own) throw new HttpError(404, tx('Not found'));   // other people's private notes “don't exist”
     rest = parts.slice(2);
   }
-  // .git, .trash, .gitignore usw. sind nie direkt erreichbar
-  if (rest.some(p => p.startsWith('.'))) throw new HttpError(400, tx('Ungültiger Pfad'));
+  // .git, .trash, .gitignore etc. can never be reached directly
+  if (rest.some(p => p.startsWith('.'))) throw new HttpError(400, tx('Invalid path'));
   const abs = path.resolve(NOTES_DIR, rel);
-  if (abs !== NOTES_DIR && !abs.startsWith(NOTES_DIR + path.sep)) throw new HttpError(400, tx('Ungültiger Pfad'));
+  if (abs !== NOTES_DIR && !abs.startsWith(NOTES_DIR + path.sep)) throw new HttpError(400, tx('Invalid path'));
   return abs;
 }
 const sysPath = rel => safePath(rel, SYSTEM);
@@ -78,9 +78,9 @@ function relPath(abs) {
 }
 
 function ensureMd(rel) {
-  if (typeof rel !== 'string') throw new HttpError(400, tx('Name fehlt'));
+  if (typeof rel !== 'string') throw new HttpError(400, tx('Name is missing'));
   rel = rel.trim();
-  if (!rel) throw new HttpError(400, tx('Name fehlt'));
+  if (!rel) throw new HttpError(400, tx('Name is missing'));
   return /\.md$/i.test(rel) ? rel : rel + '.md';
 }
 
@@ -89,15 +89,15 @@ async function readBody(req, asBuffer = false) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, tx('Zu groß'));
+    if (size > MAX_BODY) throw new HttpError(413, tx('Too large'));
     chunks.push(chunk);
   }
   const buf = Buffer.concat(chunks);
   if (asBuffer) return buf;
   if (!buf.length) return {};
   let body;
-  try { body = JSON.parse(buf.toString('utf8')); } catch { throw new HttpError(400, tx('Ungültiges JSON')); }
-  if (!body || typeof body !== 'object') throw new HttpError(400, tx('Ungültiges JSON'));
+  try { body = JSON.parse(buf.toString('utf8')); } catch { throw new HttpError(400, tx('Invalid JSON')); }
+  if (!body || typeof body !== 'object') throw new HttpError(400, tx('Invalid JSON'));
   return body;
 }
 
@@ -136,7 +136,7 @@ async function walkMd(dir, list = []) {
   return list;
 }
 
-// Alle Notizen, die ein Benutzer sehen darf: gemeinsame + eigene private
+// All notes a user may see: shared ones + their own private ones
 async function userMdFiles(user) {
   const list = await walkMd(NOTES_DIR);
   if (user && user.id) { try { await walkMd(privAbs(user), list); } catch {} }
@@ -145,7 +145,7 @@ async function userMdFiles(user) {
 
 function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-// ---------- Zuletzt bearbeitet (wer + wann) ----------
+// ---------- Last edited (who + when) ----------
 
 const META_FILE = path.join(auth.DATA_DIR, 'meta.json');
 let meta = {};
@@ -172,7 +172,7 @@ function moveMeta(from, to) {
 async function lastEdit(rel, mtime) {
   const m = meta[rel];
   if (m && mtime <= m.time + 3000) return { name: m.name, time: m.time };
-  // Fallback: letzter Git-Commit, falls er zur Änderungszeit passt
+  // Fallback: last Git commit if it matches the modification time
   if (git.enabled) {
     try {
       const out = (await git.run(['log', '-1', '--format=%an%x1f%at', '--', rel])).trim();
@@ -182,10 +182,10 @@ async function lastEdit(rel, mtime) {
       }
     } catch {}
   }
-  return { name: null, time: mtime }; // außerhalb von MD Notes geändert
+  return { name: null, time: mtime }; // changed outside MD Notes
 }
 
-// ---------- Papierkorb (.trash im Notizen-Ordner) ----------
+// ---------- Trash (.trash in the notes folder) ----------
 
 const TRASH_DIR = path.join(NOTES_DIR, '.trash');
 const TRASH_INDEX = path.join(TRASH_DIR, '.index.json');
@@ -193,7 +193,7 @@ async function trashIndex() { try { return JSON.parse(await fsp.readFile(TRASH_I
 async function saveTrashIndex(idx) { await fsp.mkdir(TRASH_DIR, { recursive: true }); await fsp.writeFile(TRASH_INDEX, JSON.stringify(idx, null, 1)); }
 async function trashList(user) {
   const all = await trashListAll();
-  // private Einträge sieht nur ihr Besitzer
+  // only the owner sees private entries
   return all.filter(i => !(i.owner || isPrivRel(i.path)) || !!(user && (i.owner === user.id || (!i.owner && i.path.startsWith(privRel(user) + '/')))));
 }
 async function trashListAll() {
@@ -205,7 +205,7 @@ async function trashListAll() {
     if (e.name === '.index.json') continue;
     const meta = idx[e.name];
     let orig = meta ? meta.path : null, time = meta ? meta.time : null;
-    if (!orig) { // ältere Einträge ohne Index: Pfad aus dem Namen lesen
+    if (!orig) { // older entries without an index: read the path from the name
       const m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)__(.+)$/.exec(e.name);
       orig = m ? m[2].replace(/__/g, '/') : e.name;
       if (m) { const [d, t] = m[1].split('T'); time = Date.parse(`${d}T${t.slice(0, 8).replace(/-/g, ':')}.${t.slice(9, 12)}Z`); }
@@ -216,10 +216,10 @@ async function trashListAll() {
 }
 
 // ---------- Tags ----------
-// Erkennt Tags im Frontmatter (tags: [a, b] / tags: a, b / Liste) und im Text (#tag).
+// Finds tags in the front matter (tags: [a, b] / tags: a, b / list) and in the text (#tag).
 
-// Alles hier läuft je Zeile genau einmal durch: Reguläre Ausdrücke, die an vielen Stellen bis zum Zeilenende suchen,
-// würden bei präparierten (oder kaputt importierten) Notizen den ganzen Server minutenlang blockieren.
+// Everything here passes through each line exactly once: regular expressions that search to the end of the line from many
+// places would block the whole server for minutes with crafted (or badly imported) notes.
 const TAG_RE = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu;
 const tagCache = new Map(); // abs -> { mtime, tags }
 
@@ -243,7 +243,7 @@ function parseFrontmatter(text) {
   return { raw: m[0], data, body: text.slice(m[0].length) };
 }
 
-// „[Text](Ziel)“ → „[Text]“
+// “[text](target)” → “[text]”
 function dropLinkTargets(line) {
   let out = '', pos = 0;
   for (;;) {
@@ -257,14 +257,14 @@ function trimTag(t) {
   while (e > 0 && (t[e - 1] === '-' || t[e - 1] === '/')) e--;
   return t.slice(0, e).toLowerCase();
 }
-// Kopfzeile einer Kommentar-Box: „@Name · Datum“
+// Header line of a comment box: “@Name · Date”
 function commentHead(inner) {
   const nl = inner.indexOf('\n'), line = (nl < 0 ? inner : inner.slice(0, nl)).trimStart();
   const i = line.indexOf('·'), who = line.slice(1, i < 0 ? undefined : i);
   if (line[0] !== '@' || !who) return null;
   return { who: who.trim(), date: i < 0 ? '' : line.slice(i + 1).trim(), rest: nl < 0 ? '' : inner.slice(nl + 1) };
 }
-// Enthält die Zeile [[ziel]] oder [[ziel|Text]]?
+// Does the line contain [[target]] or [[target|text]]?
 function linksTo(line, names) {
   for (let pos = 0, e; (e = line.indexOf(']]', pos)) >= 0; pos = e + 2) {
     const seg = line.slice(pos, e), close = seg.lastIndexOf(']');
@@ -273,8 +273,8 @@ function linksTo(line, names) {
       while (seg[from] === '[') from++;
       i = seg.indexOf('[[', from);
       const part = seg.slice(from, i < 0 ? seg.length : i), bar = part.indexOf('|');
-      if (bar < 0 && i >= 0) continue;                       // hier endet kein Verweis
-      if (close >= from + Math.max(bar, 0)) continue;        // einzelne „]“ sind im Verweis nicht erlaubt
+      if (bar < 0 && i >= 0) continue;                       // no link ends here
+      if (close >= from + Math.max(bar, 0)) continue;        // single “]” are not allowed inside a link
       if (names.has((bar < 0 ? part : part.slice(0, bar)).toLowerCase())) return true;
     }
   }
@@ -307,11 +307,11 @@ async function tagsOf(abs) {
   return tags;
 }
 
-// ---------- Git-Versionierung ----------
+// ---------- Git versioning ----------
 
 const { execFile } = require('child_process');
-const GIT_MAX_WAIT = 5 * 60 * 1000;                                   // spätestens nach 5 Min. committen
-// Jeder Wert kommt aus der Umgebung oder, wenn die Variable nicht gesetzt ist, aus der App (settings.json), sonst gilt der Standard
+const GIT_MAX_WAIT = 5 * 60 * 1000;                                   // commit after 5 minutes at the latest
+// Every value comes from the environment or, if the variable is not set, from the app (settings.json), otherwise the default applies
 const GIT_VARS = { mode: 'GIT', delay: 'GIT_DELAY', push: 'GIT_PUSH', private: 'GIT_PRIVATE', name: 'GIT_NAME', email: 'GIT_EMAIL' };
 const gitFromEnv = Object.entries(GIT_VARS).filter(([, v]) => (process.env[v] || '').trim()).map(([k]) => k);
 const isOff = v => /^(0|false|no|off)$/i.test(v), isOn = v => /^(1|true|yes|on)$/i.test(v);
@@ -323,89 +323,89 @@ function readGitConfig() {
   const delay = Number(from('delay', v => parseInt(v, 10), 60));
   return {
     mode: from('mode', v => (isOff(v) ? 'off' : v.toLowerCase()), 'auto'),   // auto | on | off
-    delay: Number.isFinite(delay) && delay >= 0 ? delay : 60,                // Sekunden Ruhe vor dem Commit
+    delay: Number.isFinite(delay) && delay >= 0 ? delay : 60,                // seconds of quiet before the commit
     push: from('push', isOn, false) === true,
-    private: from('private', v => !isOff(v), true) !== false,                // private Notizen versionieren
+    private: from('private', v => !isOff(v), true) !== false,                // version private notes
     name: gitText(from('name', v => v, '')) || GIT_DEFAULTS.name,
     email: gitText(from('email', v => v, '')).replace(/ /g, '') || GIT_DEFAULTS.email,
   };
 }
-let gitCfg = { mode: 'off', delay: 60, push: false, private: true, ...GIT_DEFAULTS };   // bis git.init()
+let gitCfg = { mode: 'off', delay: 60, push: false, private: true, ...GIT_DEFAULTS };   // until git.init()
 
-// Autor eines Commits. Ein Name, den Git ablehnt, würde das Versionieren verhindern – und die Änderungen landeten
-// später unter dem Namen des Nächsten. Darum hier immer etwas Gültiges liefern.
+// Author of a commit. A name that Git rejects would prevent versioning – and the changes would later end up
+// under the name of the next person. So always return something valid here.
 const gitText = s => { s = String(s || '').replace(/[\x00-\x1f\x7f-\x9f<>]/g, ' ').replace(/\s+/g, ' ').trim(); return /[\p{L}\p{N}]/u.test(s) ? s : ''; };
-const gitIdent = u => ({ name: gitText(u.name) || gitText(u.username) || txLog('Benutzer'), email: gitText(u.email).replace(/ /g, '') || `${gitText(u.username) || 'user'}@mdnotes.local` });
-// Git braucht die Zugangsdaten der App nicht. Nach einem Passwort fragen kann es hier auch nicht – lieber gleich scheitern als hängen
+const gitIdent = u => ({ name: gitText(u.name) || gitText(u.username) || txLog('User'), email: gitText(u.email).replace(/ /g, '') || `${gitText(u.username) || 'user'}@mdnotes.local` });
+// Git doesn't need the app's credentials. It can't ask for a password here either – better fail right away than hang
 const GIT_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SECRET_KEY|OIDC_|ADMIN_|AUTH_)/.test(k))), GIT_TERMINAL_PROMPT: '0' };
-// Fehlermeldung von Git für Log und Oberfläche: ohne Zugangsdaten, die in der Adresse des Repositorys stehen können
+// Git's error message for the log and the interface: without credentials that may be part of the repository address
 const gitError = e => String(e.stderr || e.message).replace(/\/\/[^/\s]*@/g, '//***@').trim();
 const PRIVATE_MARK = '# added by MD Notes: do not version private notes';
-const PRIVATE_MARKS = [PRIVATE_MARK, '# von MD Notes: private Notizen nicht versionieren'];   // so hieß die Zeile früher
+const PRIVATE_MARKS = [PRIVATE_MARK, '# von MD Notes: private Notizen nicht versionieren'];   // what the line was called earlier
 
 const git = {
   enabled: false, error: '', pushError: '', privateVersioned: true, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
   addCoauthor(u) { if (u) this.coauthors.set(u.id, gitIdent(u)); },
   run(args, opts = {}) {
     return new Promise((resolve, reject) => {
-      // --literal-pathspecs: Pfade wörtlich nehmen. Sonst wären „*“ oder „:/“ Suchmuster und würden auch fremde private Notizen treffen
+      // --literal-pathspecs: take paths literally. Otherwise “*” or “:/” would be patterns and would also match other people's private notes
       execFile('git', [...(opts.patterns ? [] : ['--literal-pathspecs']), '-c', 'safe.directory=*', '-c', 'core.quotepath=off', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
         { cwd: NOTES_DIR, env: GIT_ENV, timeout: opts.timeout || 0, maxBuffer: 50 * 1024 * 1024, encoding: opts.buffer ? 'buffer' : 'utf8' },
         (err, stdout, stderr) => err ? reject(Object.assign(err, { stderr: String(stderr) })) : resolve(stdout));
     });
   },
-  // Git-Aufrufe nacheinander ausführen, damit sich nichts überschneidet
+  // Run Git calls one after the other so that nothing overlaps
   serial(fn) { const p = this.queue.then(fn, fn); this.queue = p.catch(() => {}); return p; },
 
   init() { return this.configure(true); },
 
-  // Einstellungen übernehmen: beim Start und nach jeder Änderung in der App
+  // Apply the settings: at startup and after every change in the app
   async configure(start = false) {
     const hadPush = gitCfg.push;
-    await this.serial(async () => {   // laufende Commits gehören noch zu den bisherigen Einstellungen
+    await this.serial(async () => {   // running commits still belong to the previous settings
       gitCfg = readGitConfig();
       if (gitCfg.mode !== 'off' && !this.enabled) await this.setup();
-      else if (this.enabled) await this.applyPrivate().catch(e => console.error(txLog('.gitignore konnte nicht angepasst werden:'), gitError(e)));
+      else if (this.enabled) await this.applyPrivate().catch(e => console.error(txLog('.gitignore could not be updated:'), gitError(e)));
     });
     if (gitCfg.mode === 'off') {
-      if (this.enabled) { try { await this.commit(); } catch (e) { console.error(txLog('Git-Commit fehlgeschlagen:'), gitError(e)); } }   // offene Änderungen noch sichern
+      if (this.enabled) { try { await this.commit(); } catch (e) { console.error(txLog('Git commit failed:'), gitError(e)); } }   // still save open changes
       this.enabled = false; this.error = ''; clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
       return;
     }
     if (!this.enabled) return;
     if (!gitCfg.push) this.pushError = '';
-    this.schedule(1000);   // offene Änderungen sichern
+    this.schedule(1000);   // save open changes
     this.author = null;
-    if (gitCfg.push && !hadPush && !start) this.push();   // gerade eingeschaltet: Bisheriges gleich übertragen
+    if (gitCfg.push && !hadPush && !start) this.push();   // just turned on: push what is already there right away
   },
 
   async setup() {
     this.error = '';
     try { await this.run(['--version']); } catch {
-      this.error = txKey('Git ist auf dem Server nicht installiert.');
-      if (gitCfg.mode === 'on') console.error(txLog('GIT=on, aber git ist nicht installiert.'));
+      this.error = txKey('Git is not installed on the server.');
+      if (gitCfg.mode === 'on') console.error(txLog('GIT=on, but git is not installed.'));
       return;
     }
     try {
       const inside = (await this.run(['rev-parse', '--is-inside-work-tree']).catch(() => '')).trim() === 'true';
       if (!inside) {
         await this.run(['init', '-q']);
-        console.log(txLog('Git-Repository im Notizen-Ordner angelegt.'));
+        console.log(txLog('Created a Git repository in the notes folder.'));
       }
       this.prefix = (await this.run(['rev-parse', '--show-prefix'])).trim();
       const gi = path.join(NOTES_DIR, '.gitignore');
       if (!(await exists(gi))) await fsp.writeFile(gi, '.trash/\n*.tmp\n.DS_Store\n');
       await this.applyPrivate();
       this.enabled = true;
-      console.log(txLog`Git-Versionierung aktiv (Commit ${gitCfg.delay}s nach der letzten Änderung${gitCfg.push ? txLog(', mit Push') : ''}${gitCfg.private ? '' : txLog(', ohne private Notizen')}).`);
+      console.log(txLog`Git versioning active (commit ${gitCfg.delay}s after the last change${gitCfg.push ? txLog(', with push') : ''}${gitCfg.private ? '' : txLog(', without private notes')}).`);
     } catch (e) {
       this.error = gitError(e).slice(0, 300);
-      console.error(txLog('Git konnte nicht eingerichtet werden:'), gitError(e));
+      console.error(txLog('Git could not be set up:'), gitError(e));
     }
   },
 
-  // Private Notizen versionieren oder nicht (z. B. wenn auf einen fremden Server übertragen wird). Geregelt wird das über .gitignore.
-  // Entfernt wird später nur die eigene, markierte Zeile – wer .private/ selbst eingetragen hat, behält den Ausschluss.
+  // Version private notes or not (e.g. when pushing to someone else's server). This is controlled via .gitignore.
+  // Later, only our own, marked line is removed – whoever added .private/ themselves keeps the exclusion.
   async applyPrivate() {
     const gi = path.join(NOTES_DIR, '.gitignore'), cur = await fsp.readFile(gi, 'utf8').catch(() => '');
     if (!gitCfg.private) {
@@ -414,7 +414,7 @@ const git = {
     } else if (PRIVATE_MARKS.some(m => cur.includes(m))) {
       await fsp.writeFile(gi, PRIVATE_MARKS.reduce((text, m) => text.replace(m + '\n.private/\n', ''), cur));
     }
-    // Was wirklich gilt, entscheidet Git (Rückgabewert 1 = nicht ausgeschlossen)
+    // Git decides what really applies (exit code 1 = not excluded)
     const ignored = await this.run(['check-ignore', '-q', '--no-index', '.private/x'], { patterns: true }).then(() => true, e => (e.code === 1 ? false : !gitCfg.private));
     this.privateVersioned = !ignored || !!(await this.run(['ls-files', '--', '.private'])).trim();
   },
@@ -422,14 +422,14 @@ const git = {
   push() {
     return this.run(['push', '-q']).then(() => { this.pushError = ''; }, e => {
       this.pushError = gitError(e).slice(0, 500);
-      console.error(txLog('Git-Push fehlgeschlagen:'), gitError(e));
+      console.error(txLog('Git push failed:'), gitError(e));
     });
   },
 
-  // Hat ein anderer Benutzer noch offene Änderungen, werden diese zuerst unter dessen Namen gespeichert
+  // If another user still has open changes, they are saved under that user's name first
   async beforeWrite(user) {
     if (this.enabled && this.timer && this.author && user && this.author.id !== user.id) {
-      try { await this.commit(); } catch (e) { console.error(txLog('Git-Commit fehlgeschlagen:'), gitError(e)); }
+      try { await this.commit(); } catch (e) { console.error(txLog('Git commit failed:'), gitError(e)); }
     }
   },
 
@@ -440,7 +440,7 @@ const git = {
     if (!this.firstChange) this.firstChange = now;
     clearTimeout(this.timer);
     const wait = Math.max(0, Math.min(delay, this.firstChange + GIT_MAX_WAIT - now));
-    this.timer = setTimeout(() => this.commit().catch(e => console.error(txLog('Git-Commit fehlgeschlagen:'), gitError(e))), wait);
+    this.timer = setTimeout(() => this.commit().catch(e => console.error(txLog('Git commit failed:'), gitError(e))), wait);
   },
 
   commit(message, by) {
@@ -458,9 +458,9 @@ const git = {
       const all = entries.map(s => s.slice(3));
       const names = all.filter(n => !n.split('/').includes(PRIVATE)).map(n => n.replace(/\.md$/, ''));
       const priv = all.length - names.length;
-      if (priv) names.push(priv === 1 ? txLog('eine private Notiz') : txLog`${priv} private Dateien`);
-      const summary = names.length <= 3 ? names.join(', ') : txLog`${names.slice(0, 3).join(', ')} und ${names.length - 3} weitere`;
-      let msg = message ? message : txLog`Automatisch: ${summary}`;
+      if (priv) names.push(priv === 1 ? txLog('a private note') : txLog`${priv} private files`);
+      const summary = names.length <= 3 ? names.join(', ') : txLog`${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+      let msg = message ? message : txLog`Automatic: ${summary}`;
       if (co.length) msg += '\n\n' + co.map(c => `Co-authored-by: ${c.name} <${c.email}>`).join('\n');
       await this.run(['-c', `user.name=${gitCfg.name}`, '-c', `user.email=${gitCfg.email}`, 'commit', '-q',
         `--author=${author.name} <${author.email}>`, '-m', msg.replace(/\0/g, '')]);
@@ -482,13 +482,13 @@ const git = {
   },
 
   async show(hash, rel) {
-    if (!/^[0-9a-f]{7,40}$/i.test(hash)) throw new HttpError(400, tx('Ungültige Version'));
+    if (!/^[0-9a-f]{7,40}$/i.test(hash)) throw new HttpError(400, tx('Invalid version'));
     return this.run(['show', `${hash}:./${rel}`]);
   },
 };
 
-// ---------- Erlaubte Uploads: Markdown, Text, Bilder ----------
-// Geprüft wird die Endung UND der Inhalt (Dateisignatur), damit z. B. keine umbenannte .exe als „bild.png“ durchkommt.
+// ---------- Allowed uploads: Markdown, text, images ----------
+// Both the extension AND the content (file signature) are checked, so that e.g. a renamed .exe doesn't pass as “image.png”.
 const UPLOAD_TYPES = {
   md: 'text', txt: 'text',
   png: b => b.length > 8 && b.readUInt32BE(0) === 0x89504E47,
@@ -500,10 +500,10 @@ const UPLOAD_TYPES = {
   bmp: b => b.length > 2 && b.toString('latin1', 0, 2) === 'BM',
   svg: b => { try { return /<svg[\s>]/i.test(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(0, 4096))); } catch { return false; } },
 };
-const uploadHint = () => tx('Erlaubt sind .md, .txt und Bilder (PNG, JPG, GIF, WebP, SVG, AVIF, BMP). HTML, ZIP und HEIC wandelt die App beim Hochladen automatisch um.');
-// Text sicher als UTF-8 lesen: ungültiges UTF-8 (z. B. alte Windows-Dateien) wird aus Windows-1252 umgewandelt
+const uploadHint = () => tx('Allowed are .md, .txt and images (PNG, JPG, GIF, WebP, SVG, AVIF, BMP). The app converts HTML, ZIP and HEIC automatically when uploading.');
+// Read text safely as UTF-8: invalid UTF-8 (e.g. old Windows files) is converted from Windows-1252
 function decodeText(buf) {
-  if (buf.includes(0)) throw new HttpError(415, `${tx('Die Datei ist keine Textdatei.')} ` + uploadHint());
+  if (buf.includes(0)) throw new HttpError(415, `${tx('The file is not a text file.')} ` + uploadHint());
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
   catch { text = new TextDecoder('windows-1252').decode(buf); }
@@ -511,7 +511,7 @@ function decodeText(buf) {
   return text.replace(/\r\n?/g, '\n');
 }
 
-// ---------- Gemeinsames Live-Bearbeiten ----------
+// ---------- Editing together live ----------
 const { streamZip } = require('./zip');
 const collab = require('./collab')({
   notesDir: NOTES_DIR, safePath: (rel, user) => user ? safePath(rel, user) : sysPath(rel), relPath: abs => relPath(abs), auth, canWrite: auth.canWrite,
@@ -522,17 +522,17 @@ const collab = require('./collab')({
   },
 });
 
-// Benutzer gelöscht → seine privaten Notizen endgültig entfernen (inkl. Papierkorb-Einträgen und Bearbeitungsinfos)
+// User deleted → remove their private notes for good (including trash entries and edit information)
 auth.setHooks({
   async userDeleted(u) {
     if (!u || !u.id) return { files: 0 };
     const rel = privRel(u), abs = privAbs(u);
     await collab.flushAll().catch(() => {});
-    await collab.deleted(rel);                       // offene Live-Verbindungen schließen
+    await collab.deleted(rel);                       // close open live connections
     let files = 0;
     try { files = (await streamCount(abs)); } catch {}
     await fsp.rm(abs, { recursive: true, force: true });
-    // Papierkorb: private Einträge dieses Benutzers
+    // Trash: private entries of this user
     const idx = await trashIndex();
     let changed = false;
     for (const it of await trashListAll()) {
@@ -545,8 +545,8 @@ auth.setHooks({
     for (const k of Object.keys(meta)) if (k === rel || k.startsWith(rel + '/')) delete meta[k];
     saveMeta();
     for (const k of tagCache.keys()) if (k === abs || k.startsWith(abs + path.sep)) tagCache.delete(k);
-    git.schedule(1000);                              // Löschung zeitnah versionieren
-    console.log(txLog`Benutzer ${u.username} gelöscht – private Dateien entfernt (${files}).`);
+    git.schedule(1000);                              // version the deletion soon
+    console.log(txLog`User ${u.username} deleted – private files removed (${files}).`);
     return { files };
   },
 });
@@ -565,12 +565,12 @@ async function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-// ---------- Git-Einstellungen (nur Administratoren) ----------
+// ---------- Git settings (administrators only) ----------
 
 async function gitView() {
   let remote = '', privateHistory = false;
   if (git.enabled) {
-    // Stehen (auch alte) Versionen privater Notizen im Verlauf? Ein Push überträgt immer den ganzen Verlauf.
+    // Does the history contain versions (old ones too) of private notes? A push always transfers the whole history.
     privateHistory = !!(await git.run(['log', '-1', '--format=%H', '--', '.private']).catch(() => '')).trim();
     try {
       const names = (await git.run(['remote'])).trim().split('\n').filter(Boolean), name = names.includes('origin') ? 'origin' : names[0];
@@ -580,40 +580,40 @@ async function gitView() {
   return { env: gitFromEnv, vars: GIT_VARS, values: { ...gitCfg, mode: gitCfg.mode === 'off' ? 'off' : 'auto' }, enabled: git.enabled, error: tx(git.error),
     remote, pushError: git.pushError, privateVersioned: git.privateVersioned, privateHistory, maxDelay: GIT_MAX_WAIT / 1000 };
 }
-// Prüft, was die App schickt. Nur bekannte Felder, und keine, die die Umgebung festlegt.
+// Checks what the app sends. Only known fields, and none that the environment sets.
 function cleanGit(b) {
-  const out = {}, bool = k => { if (typeof b[k] !== 'boolean') throw new HttpError(400, tx('Ungültige Einstellung.')); return b[k]; };
+  const out = {}, bool = k => { if (typeof b[k] !== 'boolean') throw new HttpError(400, tx('Invalid setting.')); return b[k]; };
   for (const k of Object.keys(GIT_VARS)) {
     if (b[k] === undefined) continue;
-    if (gitFromEnv.includes(k)) throw new HttpError(409, tx`Das ist über die Umgebungsvariable ${GIT_VARS[k]} eingestellt und lässt sich hier nicht ändern.`);
+    if (gitFromEnv.includes(k)) throw new HttpError(409, tx`This is set by the environment variable ${GIT_VARS[k]} and can’t be changed here.`);
     if (k === 'push' || k === 'private') out[k] = bool(k);
-    else if (k === 'mode') { if (!['auto', 'off'].includes(b.mode)) throw new HttpError(400, tx('Ungültige Einstellung.')); out.mode = b.mode; }
+    else if (k === 'mode') { if (!['auto', 'off'].includes(b.mode)) throw new HttpError(400, tx('Invalid setting.')); out.mode = b.mode; }
     else if (k === 'delay') {
-      if (!Number.isInteger(b.delay) || b.delay < 5 || b.delay > GIT_MAX_WAIT / 1000) throw new HttpError(400, tx`Die Wartezeit muss zwischen 5 und ${GIT_MAX_WAIT / 1000} Sekunden liegen.`);
+      if (!Number.isInteger(b.delay) || b.delay < 5 || b.delay > GIT_MAX_WAIT / 1000) throw new HttpError(400, tx`The waiting time must be between 5 and ${GIT_MAX_WAIT / 1000} seconds.`);
       out.delay = b.delay;
     } else {
       const v = typeof b[k] === 'string' ? gitText(b[k]).slice(0, 100) : '';
-      if (k === 'email' && v && !validMail(v)) throw new HttpError(400, tx('Die E-Mail-Adresse ist ungültig.'));
+      if (k === 'email' && v && !validMail(v)) throw new HttpError(400, tx('The email address is invalid.'));
       out[k] = v;
     }
   }
-  // Das Formular schickt immer alle Felder – übrig bleibt, was sich wirklich ändert
+  // The form always sends all fields – what remains is what really changes
   const now = { ...gitCfg, mode: gitCfg.mode === 'off' ? 'off' : 'auto' };
   for (const k of Object.keys(out)) if ((out[k] === '' ? GIT_DEFAULTS[k] : out[k]) === now[k]) delete out[k];
   return out;
 }
 async function gitSettings(req, res, url, user) {
-  if (user.role !== 'admin') throw new HttpError(403, tx('Nur für Administratoren.'));
+  if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
   if (url.pathname === '/api/settings/git/test' && req.method === 'POST') {
-    // Probelauf: baut die Verbindung auf und prüft die Rechte, überträgt aber nichts
-    if (!git.enabled) throw new HttpError(400, tx('Git-Versionierung ist nicht aktiv.'));
+    // Dry run: establishes the connection and checks the permissions, but transfers nothing
+    if (!git.enabled) throw new HttpError(400, tx('Git versioning is not active.'));
     try { await git.run(['push', '--dry-run', '-q'], { timeout: 20e3 }); }
     catch (e) {
       const t = gitError(e);
-      throw new HttpError(422, e.killed ? tx('Keine Antwort nach 20 Sekunden.')
-        : /No configured push destination/i.test(t) ? tx('Im Notizen-Ordner ist kein entferntes Repository eingetragen (git remote add origin …).')
-        : /no upstream branch/i.test(t) ? tx('Der erste Push muss von Hand laufen: git push -u origin HEAD')
-        : `${tx('Die Übertragung würde scheitern:')} ` + t.slice(0, 400));
+      throw new HttpError(422, e.killed ? tx('No response after 20 seconds.')
+        : /No configured push destination/i.test(t) ? tx('No remote repository is configured in the notes folder (git remote add origin …).')
+        : /no upstream branch/i.test(t) ? tx('The first push has to be done by hand: git push -u origin HEAD')
+        : `${tx('Pushing would fail:')} ` + t.slice(0, 400));
     }
     return send(res, 200, { ok: true });
   }
@@ -621,10 +621,10 @@ async function gitSettings(req, res, url, user) {
     auth.needSudo(req);
     const next = cleanGit(await readBody(req));
     const changed = Object.keys(next).length > 0;
-    // configure() läuft auch ohne Änderung: Speichern ist so ein neuer Versuch, wenn Git vorher einen Fehler hatte
+    // configure() also runs without a change: saving is a new attempt that way if Git had an error before
     await settings.change(() => (changed ? { git: { ...settings.get('git'), ...next } } : {}), () => git.configure());
     if (changed) settings.logChange('Git', user);
-  } else if (url.pathname !== '/api/settings/git' || req.method !== 'GET') throw new HttpError(404, tx('Unbekannter Endpunkt'));
+  } else if (url.pathname !== '/api/settings/git' || req.method !== 'GET') throw new HttpError(404, tx('Unknown endpoint'));
   return send(res, 200, await gitView());
 }
 
@@ -638,19 +638,19 @@ async function api(req, res, url, user) {
   if (p === '/api/tree' && m === 'GET') {
     let priv = [];
     try { priv = await buildTree(privAbs(user)); } catch {}
-    const tree = [{ type: 'dir', name: tx('Privat'), path: privRel(user), private: true, children: priv }, ...await buildTree(NOTES_DIR)];
+    const tree = [{ type: 'dir', name: tx('Private'), path: privRel(user), private: true, children: priv }, ...await buildTree(NOTES_DIR)];
     const privVersioned = git.enabled && git.privateVersioned;
     return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, trash: (await trashList(user)).length });
   }
 
-  // Ordner (oder alle Notizen) als ZIP herunterladen
+  // Download a folder (or all notes) as ZIP
   if (p === '/api/zip' && m === 'GET') {
     const rel = (q.get('path') || '').replace(/^\/+|\/+$/g, '');
     const abs = safePath(rel, user);
     const st = await fsp.stat(abs).catch(() => null);
-    if (!st || !st.isDirectory()) throw new HttpError(404, tx('Ordner nicht gefunden'));
-    try { await collab.flushAll(); } catch {}   // offene Live-Änderungen zuerst speichern
-    const folder = !rel ? tx('Notizen') : abs === privAbs(user) ? tx('Privat') : path.basename(abs);
+    if (!st || !st.isDirectory()) throw new HttpError(404, tx('Folder not found'));
+    try { await collab.flushAll(); } catch {}   // save open live changes first
+    const folder = !rel ? tx('notes') : abs === privAbs(user) ? tx('Private') : path.basename(abs);
     const fname = `${folder}-${new Date().toISOString().slice(0, 10)}.zip`;
     const ascii = fname.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]/g, '_');
     res.writeHead(200, {
@@ -659,29 +659,29 @@ async function api(req, res, url, user) {
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     });
     try { await streamZip(abs, res, rel ? folder + '/' : ''); res.end(); }
-    catch (e) { console.error(txLog('ZIP fehlgeschlagen:'), e.message); res.destroy(e); }
+    catch (e) { console.error(txLog('ZIP failed:'), e.message); res.destroy(e); }
     return;
   }
 
   if (p === '/api/file' && m === 'GET') {
     const abs = safePath(q.get('path'), user);
-    if (!(await fsp.stat(abs).catch(() => null))?.isFile()) throw new HttpError(404, tx('Nicht gefunden'));
+    if (!(await fsp.stat(abs).catch(() => null))?.isFile()) throw new HttpError(404, tx('Not found'));
     const [disk, st] = await Promise.all([fsp.readFile(abs, 'utf8'), fsp.stat(abs)]);
     const live = collab.currentText(relPath(abs));
     return send(res, 200, { path: relPath(abs), content: live ?? disk, live: live !== null, mtime: st.mtimeMs, lastEdit: await lastEdit(relPath(abs), st.mtimeMs) });
   }
 
-  // Speichern (mit Konflikterkennung über mtime)
+  // Save (with conflict detection via mtime)
   if (p === '/api/file' && m === 'PUT') {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
-    // Über die Notiz-API nur Notizen schreiben – Bilder & Co. nur über den Upload (mit Inhaltsprüfung)
-    if (!/\.md$/i.test(abs)) throw new HttpError(415, tx('Nur Notizen (.md) können so gespeichert werden.'));
-    if (typeof body.content !== 'string') throw new HttpError(400, tx('Inhalt fehlt'));
+    // The notes API only writes notes – images & co. only via the upload (with content check)
+    if (!/\.md$/i.test(abs)) throw new HttpError(415, tx('Only notes (.md) can be saved this way.'));
+    if (typeof body.content !== 'string') throw new HttpError(400, tx('Content is missing'));
     if (body.mtime && !body.force && (await exists(abs))) {
       const st = await fsp.stat(abs);
       if (Math.abs(st.mtimeMs - body.mtime) > 1) {
-        return send(res, 409, { error: tx('Die Datei wurde zwischenzeitlich extern geändert.'), mtime: st.mtimeMs });
+        return send(res, 409, { error: tx('The file was changed elsewhere in the meantime.'), mtime: st.mtimeMs });
       }
     }
     await fsp.mkdir(path.dirname(abs), { recursive: true });
@@ -694,12 +694,12 @@ async function api(req, res, url, user) {
     return send(res, 200, { ok: true, mtime: st.mtimeMs, lastEdit: { name: user.name || user.username, time: Date.now() } });
   }
 
-  // Neue Notiz anlegen
+  // Create a new note
   if (p === '/api/file' && m === 'POST') {
     const body = await readBody(req);
     const rel = ensureMd(body.path || '');
     const abs = safePath(rel, user);
-    if (await exists(abs)) throw new HttpError(409, tx('Eine Datei mit diesem Namen existiert bereits.'));
+    if (await exists(abs)) throw new HttpError(409, tx('A file with this name already exists.'));
     await fsp.mkdir(path.dirname(abs), { recursive: true });
     const title = path.basename(rel).replace(/\.md$/i, '');
     await fsp.writeFile(abs, typeof body.content === 'string' ? body.content : `# ${title}\n\n`, 'utf8');
@@ -711,7 +711,7 @@ async function api(req, res, url, user) {
   if (p === '/api/folder' && m === 'POST') {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
-    if (await exists(abs)) throw new HttpError(409, tx('Ordner existiert bereits.'));
+    if (await exists(abs)) throw new HttpError(409, tx('The folder already exists.'));
     await fsp.mkdir(abs, { recursive: true });
     return send(res, 201, { ok: true, path: relPath(abs) });
   }
@@ -720,14 +720,14 @@ async function api(req, res, url, user) {
     const body = await readBody(req);
     const from = safePath(body.from, user);
     const to = safePath(body.to, user);
-    if (from === NOTES_DIR || from === privAbs(user) || to === privAbs(user)) throw new HttpError(400, tx('Der Bereich „Privat“ kann nicht umbenannt werden.'));
+    if (from === NOTES_DIR || from === privAbs(user) || to === privAbs(user)) throw new HttpError(400, tx('The “Private” area can’t be renamed.'));
     const fromSt = await fsp.stat(from).catch(() => null);
-    if (!fromSt) throw new HttpError(404, tx('Nicht gefunden'));
-    if (to === from || to.startsWith(from + path.sep)) throw new HttpError(400, tx('Ein Ordner kann nicht in sich selbst verschoben werden.'));
-    // Dateien behalten ihre Art: aus einer Notiz wird z. B. keine .html- oder .svg-Datei (die sonst ungeprüft wäre)
+    if (!fromSt) throw new HttpError(404, tx('Not found'));
+    if (to === from || to.startsWith(from + path.sep)) throw new HttpError(400, tx('A folder can’t be moved into itself.'));
+    // Files keep their type: a note can't become e.g. an .html or .svg file (which would then be unchecked)
     if (fromSt.isFile() && path.extname(from).toLowerCase() !== path.extname(to).toLowerCase())
-      throw new HttpError(400, tx('Die Dateiendung kann beim Umbenennen nicht geändert werden.'));
-    if (await exists(to)) throw new HttpError(409, tx('Ziel existiert bereits.'));
+      throw new HttpError(400, tx('The file extension can’t be changed when renaming.'));
+    if (await exists(to)) throw new HttpError(409, tx('The target already exists.'));
     await collab.flushAll();
     await fsp.mkdir(path.dirname(to), { recursive: true });
     await fsp.rename(from, to);
@@ -737,17 +737,17 @@ async function api(req, res, url, user) {
     return send(res, 200, { ok: true, path: relPath(to) });
   }
 
-  // Löschen = in .trash verschieben (wiederherstellbar)
+  // Delete = move to .trash (can be restored)
   if (p === '/api/file' && m === 'DELETE') {
     const abs = safePath(q.get('path'), user);
-    if (abs === NOTES_DIR || abs === privAbs(user)) throw new HttpError(400, tx('Dieser Ordner kann nicht gelöscht werden.'));
-    if (!(await exists(abs))) throw new HttpError(404, tx('Nicht gefunden'));
+    if (abs === NOTES_DIR || abs === privAbs(user)) throw new HttpError(400, tx('This folder can’t be deleted.'));
+    if (!(await exists(abs))) throw new HttpError(404, tx('Not found'));
     await collab.flushAll();
     await collab.deleted(relPath(abs));
     await fsp.mkdir(TRASH_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     let flat = relPath(abs).replace(/\//g, '__');
-    // Dateinamen dürfen höchstens 255 Bytes haben – der volle Pfad steht im Index
+    // File names may have at most 255 bytes – the full path is in the index
     if (Buffer.byteLength(flat) > 200) flat = Buffer.from(flat).subarray(0, 180).toString('utf8').replace(/\uFFFD+$/, '') + '~' + crypto.createHash('sha1').update(flat).digest('hex').slice(0, 12);
     const id = `${stamp}__${flat}`;
     const isDir = (await fsp.stat(abs)).isDirectory();
@@ -758,20 +758,20 @@ async function api(req, res, url, user) {
     return send(res, 200, { ok: true, id });
   }
 
-  // Papierkorb: anzeigen, wiederherstellen, endgültig löschen
+  // Trash: show, restore, delete forever
   if (p === '/api/trash' && m === 'GET') {
     return send(res, 200, { items: await trashList(user) });
   }
   if (p === '/api/trash/restore' && m === 'POST') {
     const body = await readBody(req);
     const item = (await trashList(user)).find(i => i.id === body.id);
-    if (!item) throw new HttpError(404, tx('Nicht im Papierkorb'));
+    if (!item) throw new HttpError(404, tx('Not in the trash'));
     let target = safePath(item.path, user);
     if (await exists(target)) {
       const ext = item.dir ? '' : path.extname(target);
       const base = target.slice(0, target.length - ext.length);
       let n = 1;
-      do { target = tx`${base} (wiederhergestellt${n > 1 ? ' ' + n : ''})${ext}`; n++; } while (await exists(target));
+      do { target = tx`${base} (restored${n > 1 ? ' ' + n : ''})${ext}`; n++; } while (await exists(target));
     }
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.rename(path.join(TRASH_DIR, item.id), target);
@@ -783,14 +783,14 @@ async function api(req, res, url, user) {
     const all = q.get('all') === '1';
     const items = await trashList(user);
     const sel = all ? items : items.filter(i => i.id === q.get('id'));
-    if (!sel.length) throw new HttpError(404, tx('Nicht im Papierkorb'));
+    if (!sel.length) throw new HttpError(404, tx('Not in the trash'));
     const idx = await trashIndex();
     for (const i of sel) { await fsp.rm(path.join(TRASH_DIR, i.id), { recursive: true, force: true }); delete idx[i.id]; }
     await saveTrashIndex(idx);
     return send(res, 200, { ok: true, removed: sel.length });
   }
 
-  // Volltextsuche
+  // Full-text search
   if (p === '/api/search' && m === 'GET') {
     const term = (q.get('q') || '').trim().slice(0, 200);
     if (!term) return send(res, 200, { results: [] });
@@ -812,7 +812,7 @@ async function api(req, res, url, user) {
     return send(res, 200, { results });
   }
 
-  // Rückverweise: welche Notizen verlinken auf [[name]]
+  // Backlinks: which notes link to [[name]]
   if (p === '/api/backlinks' && m === 'GET') {
     const target = (q.get('path') || '').replace(/\.md$/i, '');
     const base = target.split('/').pop();
@@ -828,16 +828,16 @@ async function api(req, res, url, user) {
     return send(res, 200, { results });
   }
 
-  // Bild/Datei-Upload (z. B. per Einfügen aus der Zwischenablage)
+  // Image/file upload (e.g. pasted from the clipboard)
   if (p === '/api/upload' && m === 'POST') {
-    const dir = q.has('dir') ? q.get('dir') : 'attachments';   // leer = Hauptordner
+    const dir = q.has('dir') ? q.get('dir') : 'attachments';   // empty = main folder
     let name = (q.get('name') || 'file').replace(/[^\w.\-äöüÄÖÜß ()]/g, '_').replace(/^\.+/, '_');
-    name = name.replace(/\.(markdown|mdown|mkd|mkdn|txt)$/i, '.md');   // andere Markdown-Endungen und Text → .md (bearbeitbar)
+    name = name.replace(/\.(markdown|mdown|mkd|mkdn|txt)$/i, '.md');   // other Markdown extensions and text → .md (editable)
     const kind = UPLOAD_TYPES[(path.extname(name).slice(1) || '').toLowerCase()];
-    if (!kind) throw new HttpError(415, tx`„${name}“ kann nicht hochgeladen werden. ${uploadHint()}`);
+    if (!kind) throw new HttpError(415, tx`“${name}” can’t be uploaded. ${uploadHint()}`);
     const buf = await readBody(req, true);
-    if (!buf.length) throw new HttpError(400, tx`„${name}“ ist leer.`);
-    if (kind !== 'text' && !kind(buf)) throw new HttpError(415, tx`„${name}“ ist kein gültiges Bild (Inhalt passt nicht zur Endung).`);
+    if (!buf.length) throw new HttpError(400, tx`“${name}” is empty.`);
+    if (kind !== 'text' && !kind(buf)) throw new HttpError(415, tx`“${name}” is not a valid image (the content doesn’t match the extension).`);
     const absDir = safePath(dir, user);
     await fsp.mkdir(absDir, { recursive: true });
     let abs = path.join(absDir, name);
@@ -846,14 +846,14 @@ async function api(req, res, url, user) {
     while (await exists(abs)) abs = path.join(absDir, `${path.basename(name, ext)}-${i++}${ext}`);
     safePath(relPath(abs), user);
     if (kind === 'text') {
-      // Markdown/Text: als UTF-8 speichern (BOM entfernen, Windows-Zeilenenden vereinheitlichen)
+      // Markdown/text: save as UTF-8 (remove the BOM, unify Windows line endings)
       await fsp.writeFile(abs, decodeText(buf), 'utf8');
       if (/\.md$/i.test(abs)) touchMeta(relPath(abs), user);
     } else await fsp.writeFile(abs, buf);
     return send(res, 201, { ok: true, path: relPath(abs), renamed: path.basename(abs) !== name });
   }
 
-  // Tags aller Notizen
+  // Tags of all notes
   if (p === '/api/tags' && m === 'GET') {
     const files = {};
     for (const abs of await userMdFiles(user)) {
@@ -863,11 +863,11 @@ async function api(req, res, url, user) {
     return send(res, 200, { files });
   }
 
-  // Startseite: zuletzt bearbeitet, offene Aufgaben, offene Kommentare, Tags
+  // Home page: recently edited, open tasks, open comments, tags
   if (p === '/api/dashboard' && m === 'GET') {
     const files = [];
     for (const abs of await userMdFiles(user)) {
-      let st; try { st = await fsp.stat(abs); } catch { continue; } // inzwischen gelöscht
+      let st; try { st = await fsp.stat(abs); } catch { continue; } // deleted in the meantime
       files.push({ abs, rel: relPath(abs), mtime: st.mtimeMs });
     }
     files.sort((a, b) => b.mtime - a.mtime);
@@ -902,17 +902,17 @@ async function api(req, res, url, user) {
     return send(res, 200, { notes: files.length, recent, tasks: tasks.slice(0, 30), taskCount: tasks.length, comments, tags });
   }
 
-  // Aufgabe in einer Notiz abhaken (prüft, dass die Zeile noch passt)
+  // Tick a task in a note (checks that the line still matches)
   if (p === '/api/task' && m === 'POST') {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
-    if (!/\.md$/i.test(abs) || !Number.isInteger(body.line) || body.line < 0) throw new HttpError(400, tx('Ungültige Aufgabe'));
+    if (!/\.md$/i.test(abs) || !Number.isInteger(body.line) || body.line < 0) throw new HttpError(400, tx('Invalid task'));
     await collab.flush(relPath(abs));
     const text = await fsp.readFile(abs, 'utf8');
     const lines = text.split('\n');
     const l = lines[body.line];
     const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
-    if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('Die Aufgabe wurde inzwischen geändert. Bitte neu laden.'));
+    if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
     lines[body.line] = mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
     await fsp.writeFile(abs, lines.join('\n'), 'utf8');
     touchMeta(relPath(abs), user);
@@ -920,61 +920,61 @@ async function api(req, res, url, user) {
     return send(res, 200, { ok: true });
   }
 
-  // Git: Status
+  // Git: status
   if (p === '/api/git' && m === 'GET') {
     return send(res, 200, { enabled: git.enabled, pending: !!git.timer, lastCommit: git.lastCommit, delay: gitCfg.delay });
   }
 
-  // Git: sofort eine Version speichern
+  // Git: save a version right away
   if (p === '/api/git/commit' && m === 'POST') {
-    if (!git.enabled) throw new HttpError(400, tx('Git-Versionierung ist nicht aktiv.'));
+    if (!git.enabled) throw new HttpError(400, tx('Git versioning is not active.'));
     const body = await readBody(req);
     const msg = typeof body.message === 'string' && body.message.trim() ? body.message.trim().slice(0, 200) : '';
     const r = await git.commit(msg, user);
     return send(res, 200, { ok: true, committed: !!r, message: r });
   }
 
-  // Git: Versionen einer Datei
+  // Git: versions of a file
   if (p === '/api/history' && m === 'GET') {
     if (!git.enabled) return send(res, 200, { enabled: false, versions: [] });
     const abs = safePath(q.get('path'), user);
     let versions = [];
     try { versions = await git.history(relPath(abs)); } catch {}
-    // War die Notiz früher im privaten Bereich eines anderen, gehört dieser Teil des Verlaufs nur ihm
+    // If the note used to be in someone else's private area, that part of the history belongs only to them
     versions = versions.filter(v => !isPrivRel(v.path) || v.path.startsWith(privRel(user) + '/'));
     return send(res, 200, { enabled: true, pending: !!git.timer, versions });
   }
 
-  // Git: Inhalt einer bestimmten Version
+  // Git: content of a specific version
   if (p === '/api/version' && m === 'GET') {
-    if (!git.enabled) throw new HttpError(400, tx('Git-Versionierung ist nicht aktiv.'));
+    if (!git.enabled) throw new HttpError(400, tx('Git versioning is not active.'));
     const abs = safePath(q.get('path'), user);
     try {
       const content = await git.show(q.get('rev') || '', relPath(abs));
       return send(res, 200, { content });
     } catch (e) {
       if (e instanceof HttpError) throw e;
-      throw new HttpError(404, tx('Version nicht gefunden'));
+      throw new HttpError(404, tx('Version not found'));
     }
   }
 
-  throw new HttpError(404, tx('Unbekannter Endpunkt'));
+  throw new HttpError(404, tx('Unknown endpoint'));
 }
 
-// ---------- Statische Dateien ----------
+// ---------- Static files ----------
 
-// Oberfläche: komprimiert (gzip) und mit ETag ausliefern, damit der Browser cachen kann
+// Interface: serve compressed (gzip) and with an ETag so that the browser can cache it
 const zlib = require('zlib');
-const staticCache = new Map(); // abs (bei Seiten mit Sprache) -> { key, etag, raw, gz, csp, vary }
-// Zweite Schutzschicht der Oberfläche: Der Browser führt nur Skripte dieser App aus. Selbst wenn in einer Notiz einmal
-// etwas durch die Bereinigung rutscht, läuft es nicht. Bilder dürfen weiterhin von überall kommen.
+const staticCache = new Map(); // abs (with the language for pages) -> { key, etag, raw, gz, csp, vary }
+// Second layer of protection for the interface: the browser only runs scripts of this app. Even if something in a note
+// slips through sanitising, it doesn't run. Images may still come from anywhere.
 const htmlCsp = raw => ["default-src 'self'",
   `script-src 'self' ${[...raw.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join(' ')}`.trim(),
   "style-src 'self' 'unsafe-inline'", 'img-src * data: blob:', 'media-src * data: blob:', "font-src 'self' data:",
   "connect-src 'self' ws: wss:", "worker-src 'self'", "object-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
-// Die HEIC-Umwandlung braucht „unsafe-eval“ – nur dieses Arbeitsskript darf das, dafür kein Netzwerk und keinen Zugriff auf die Seite
+// The HEIC conversion needs “unsafe-eval” – only this worker script may do that, without network and without access to the page
 const WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval'";
-// Seiten und Texte gibt es je Sprache einmal: HTML wird übersetzt, für die Markdown-Hilfe gibt es eine eigene Datei
+// There is one version of pages and texts per language: HTML is translated, the Markdown help has its own file
 const LANG_VARY = 'Accept-Encoding, Accept-Language, Cookie';
 const asset = (raw, abs, key, more = {}) => ({ key, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 20) + '"', raw,
   gz: /\.(js|css|html|svg|json|md|txt)$/i.test(abs) && raw.length > 1024 ? zlib.gzipSync(raw, { level: 9 }) : null, vary: 'Accept-Encoding', csp: null, ...more });
@@ -983,9 +983,9 @@ const serveLang = (req, res) => { const l = i18n.lang(); deliver(req, res, langS
 async function serveStatic(req, res, abs) {
   const l = i18n.lang(), help = path.basename(abs) === 'mdhelp.js', page = /\.html$/i.test(abs);
   if (help && l !== 'en') abs = abs.replace(/js$/, l + '.js');
-  if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Verboten'));
+  if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Forbidden'));
   let st;
-  try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Nicht gefunden')); }
+  try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Not found')); }
   const key = st.mtimeMs + ':' + st.size;
   const id = page ? `${l}:${abs}` : abs;
   let c = staticCache.get(id);
@@ -1013,7 +1013,7 @@ function deliver(req, res, c, ext) {
 }
 
 async function serveFile(res, abs, root) {
-  if (abs !== root && !abs.startsWith(root + path.sep)) return send(res, 403, tx('Verboten'));
+  if (abs !== root && !abs.startsWith(root + path.sep)) return send(res, 403, tx('Forbidden'));
   try {
     const st = await fsp.stat(abs);
     if (!st.isFile()) throw new Error();
@@ -1022,43 +1022,43 @@ async function serveFile(res, abs, root) {
       'Content-Length': st.size,
       'Cache-Control': root === PUBLIC_DIR ? 'no-cache' : 'no-store',
       'X-Content-Type-Options': 'nosniff',
-      // Dateien aus den Notizen dürfen nichts ausführen – auch nicht, wenn man sie direkt im Browser öffnet
+      // Files from the notes must not execute anything – not even when opened directly in the browser
       ...(root === NOTES_DIR ? { 'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox; frame-ancestors 'self'" } : {}),
     });
     fs.createReadStream(abs).on('error', () => res.destroy()).pipe(res);
   } catch {
-    send(res, 404, tx('Nicht gefunden'));
+    send(res, 404, tx('Not found'));
   }
 }
 
-// Alles, was zu einer Anfrage gehört, läuft in der Sprache des Benutzers oder seines Browsers
+// Everything that belongs to a request runs in the language of the user or their browser
 const server = http.createServer((req, res) => {
   let user = null;
   try { user = auth.getUser(req); } catch {}
   i18n.run(i18n.pick(req, user), () => handle(req, res));
 });
 async function handle(req, res) {
-  // Für alle Antworten: nicht in fremde Seiten einbetten (Clickjacking), keine Adressen an fremde Seiten weitergeben
+  // For all responses: don't embed in other pages (clickjacking), don't pass addresses on to other pages
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     let url;
-    try { url = new URL(req.url, 'http://localhost'); decodeURIComponent(url.pathname); } catch { return send(res, 400, tx('Ungültige Adresse')); }
+    try { url = new URL(req.url, 'http://localhost'); decodeURIComponent(url.pathname); } catch { return send(res, 400, tx('Invalid address')); }
     const isApi = url.pathname.startsWith('/api/');
-    if (!isApi && req.method !== 'GET' && !url.pathname.startsWith('/auth/')) return send(res, 405, tx('Nicht erlaubt'));
-    // CSRF-Schutz: schreibende Anfragen müssen vom eigenen Frontend kommen
-    if (req.method !== 'GET' && req.headers['x-mdn'] !== '1') return send(res, 403, { error: tx('Ungültige Anfrage') });
+    if (!isApi && req.method !== 'GET' && !url.pathname.startsWith('/auth/')) return send(res, 405, tx('Not allowed'));
+    // CSRF protection: requests that change something must come from our own frontend
+    if (req.method !== 'GET' && req.headers['x-mdn'] !== '1') return send(res, 403, { error: tx('Invalid request') });
 
-    // Öffentlich: Login-Seite und Anmelde-Routen
+    // Public: login page and sign-in routes
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;
     if (url.pathname === '/lang.js') return serveLang(req, res);
     if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg'].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
 
     const user = auth.getUser(req);
     if (!user) {
-      if (isApi || url.pathname.startsWith('/files/')) return send(res, 401, { error: tx('Bitte anmelden'), login: true });
+      if (isApi || url.pathname.startsWith('/files/')) return send(res, 401, { error: tx('Please sign in'), login: true });
       res.writeHead(302, { Location: '/login' + (url.pathname !== '/' ? '?next=' + encodeURIComponent(url.pathname) : '') });
       return res.end();
     }
@@ -1068,7 +1068,7 @@ async function handle(req, res) {
       if (await auth.handleApi(req, res, url, user)) return;
       if (url.pathname.startsWith('/api/settings/git')) return await gitSettings(req, res, url, user);
       if (req.method !== 'GET') {
-        if (!auth.canWrite(user)) return send(res, 403, { error: tx('Du hast nur Leserechte.') });
+        if (!auth.canWrite(user)) return send(res, 403, { error: tx('You only have read access.') });
         if (!url.pathname.startsWith('/api/git')) {
           await git.beforeWrite(user);
           res.on('finish', () => { if (res.statusCode < 400) git.schedule(undefined, user); });
@@ -1081,29 +1081,29 @@ async function handle(req, res) {
       return await serveFile(res, safePath(rel, user), NOTES_DIR);
     }
     let rel = decodeURIComponent(url.pathname);
-    if (rel === '/' || !path.extname(rel)) rel = '/index.html'; // SPA-Routing
+    if (rel === '/' || !path.extname(rel)) rel = '/index.html'; // SPA routing
     return await serveStatic(req, res, path.join(PUBLIC_DIR, path.normalize(rel)));
   } catch (err) {
-    // Erwartbare Fehler des Dateisystems verständlich melden, statt sie als internen Fehler zu behandeln
-    const known = !err.status && { ENOENT: [404, tx('Nicht gefunden')], ENAMETOOLONG: [400, tx('Der Name oder Pfad ist zu lang.')], ENOTDIR: [400, tx('Ungültiger Pfad')],
-      EISDIR: [400, tx('Ungültiger Pfad')], ENOSPC: [507, tx('Auf dem Server ist kein Speicherplatz mehr frei.')] }[err.code];
+    // Report expected file system errors in plain words instead of treating them as internal errors
+    const known = !err.status && { ENOENT: [404, tx('Not found')], ENAMETOOLONG: [400, tx('The name or path is too long.')], ENOTDIR: [400, tx('Invalid path')],
+      EISDIR: [400, tx('Invalid path')], ENOSPC: [507, tx('There is no free disk space left on the server.')] }[err.code];
     if (known) { if (err.code === 'ENOSPC') console.error(err.message); err = new HttpError(...known); }
     const status = err.status || 500;
     if (status === 500) console.error(err);
     if (res.headersSent) { res.destroy(); return; }
-    // interne Fehler ohne Details (z. B. Serverpfade) an den Browser
-    send(res, status, { error: status === 500 ? tx('Interner Fehler – Details stehen im Server-Log.') : (err.message || tx('Fehler')), ...(err.confirm ? { confirm: true } : {}) });
+    // internal errors go to the browser without details (e.g. server paths)
+    send(res, status, { error: status === 500 ? tx('Internal error – see the server log for details.') : (err.message || tx('Error')), ...(err.confirm ? { confirm: true } : {}) });
   }
 }
 
-// Start-Notiz: entsteht erst, wenn jemand die App öffnet, dann steht sie in dessen Sprache da
+// Welcome note: only created once someone opens the app, so that it is written in their language
 let emptyAtStart = false, welcomeNote = null;
 async function createWelcome() {
   const [from, to] = i18n.lang() === 'de' ? ['welcome.de.md', 'Willkommen.md'] : ['welcome.md', 'Welcome.md'];
   try {
     if ((await walkMd(NOTES_DIR)).length) return;
     await fsp.writeFile(path.join(NOTES_DIR, to), await fsp.readFile(path.join(__dirname, from)), { flag: 'wx' });
-    git.schedule(1000);
+    await git.commit();   // a version of its own, not under the name of whoever writes next
   } catch (e) { console.error(`${to}:`, e.message); }
 }
 
@@ -1115,27 +1115,27 @@ async function checkWritable(dir, label) {
     await fsp.writeFile(probe, ''); await fsp.unlink(probe);
   } catch (e) {
     const uid = process.getuid ? process.getuid() : '?', gid = process.getgid ? process.getgid() : '?';
-    console.error(`\n${txLog`FEHLER: Der ${label} „${dir}“ ist nicht beschreibbar (${e.code}).`}`);
-    console.error(txLog`MD Notes läuft als UID ${uid}, GID ${gid}. Lösung auf dem Server, z. B.:`);
-    console.error(`  sudo chown -R ${uid}:${gid} <${txLog('Ordner auf dem Host')}>\n`);
+    console.error(`\n${txLog`ERROR: The ${label} “${dir}” is not writable (${e.code}).`}`);
+    console.error(txLog`MD Notes runs as UID ${uid}, GID ${gid}. Fix it on the server, e.g.:`);
+    console.error(`  sudo chown -R ${uid}:${gid} <${txLog('folder on the host')}>\n`);
     process.exit(1);
   }
 }
 
 (async () => {
-  await checkWritable(NOTES_DIR, tx('Notizen-Ordner'));
-  await checkWritable(settings.DATA_DIR, tx('Daten-Ordner'));
+  await checkWritable(NOTES_DIR, tx('notes folder'));
+  await checkWritable(settings.DATA_DIR, tx('data folder'));
   emptyAtStart = !(await walkMd(NOTES_DIR)).length;
   await auth.init();
   await git.init();
   server.on('upgrade', (req, socket, head) => {
-    // Fehler hier dürfen nie den ganzen Server beenden (kaputte Adresse, abgebrochene Verbindung)
+    // Errors here must never end the whole server (broken address, aborted connection)
     socket.on('error', () => socket.destroy());
     try { if (!i18n.run(i18n.pick(req, auth.getUser(req)), () => collab.handleUpgrade(req, socket, head))) socket.destroy(); }
-    catch (e) { console.error(txLog('Live-Verbindung abgelehnt:'), e.message); socket.destroy(); }
+    catch (e) { console.error(txLog('Live connection rejected:'), e.message); socket.destroy(); }
   });
   server.listen(PORT, HOST, () => {
-    console.log(txLog`MD Notes läuft auf http://${HOST}:${PORT}`);
-    console.log(txLog`Notizen-Ordner: ${NOTES_DIR}`);
+    console.log(txLog`MD Notes is running at http://${HOST}:${PORT}`);
+    console.log(txLog`Notes folder: ${NOTES_DIR}`);
   });
 })();

@@ -1,6 +1,6 @@
-// Ordner als ZIP-Archiv streamen – ohne Zusatzpakete (nur zlib).
-// Dateien werden nacheinander gelesen, komprimiert und direkt in die Antwort geschrieben,
-// es liegt also nie das ganze Archiv im Speicher.
+// Stream a folder as a ZIP archive – without extra packages (zlib only).
+// Files are read one after the other, compressed and written straight to the response,
+// so the whole archive is never in memory.
 'use strict';
 const fsp = require('fs/promises');
 const path = require('path');
@@ -8,9 +8,9 @@ const zlib = require('zlib');
 const { tx } = require('./i18n');
 
 const SKIP = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
-// Bereits komprimierte Formate werden nur gespeichert (schneller, kaum größer)
+// Formats that are already compressed are only stored (faster, hardly larger)
 const STORE = /\.(png|jpe?g|gif|webp|avif|zip|gz|tgz|7z|rar|mp3|mp4|m4a|mov|webm|pdf|docx|xlsx|pptx|woff2?)$/i;
-const LIMIT = 0xFFFFFFFF; // ohne ZIP64: bis 4 GB
+const LIMIT = 0xFFFFFFFF; // without ZIP64: up to 4 GB
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -30,7 +30,7 @@ function dosTime(d) {
   return { t, dt };
 }
 
-// Alle Einträge (Ordner + Dateien) unterhalb von dir, relativ zu base, sortiert
+// All entries (folders + files) below dir, relative to base, sorted
 async function collect(dir, base, out = []) {
   const entries = (await fsp.readdir(dir, { withFileTypes: true }))
     .filter(e => !SKIP.has(e.name) && !e.name.startsWith('.') && !e.isSymbolicLink())
@@ -45,11 +45,11 @@ async function collect(dir, base, out = []) {
 }
 
 const write = (res, buf) => new Promise((resolve, reject) => {
-  if (res.destroyed) return reject(new Error(tx('Verbindung abgebrochen')));
-  if (res.write(buf)) resolve(); else { res.once('drain', resolve); res.once('close', () => reject(new Error(tx('Verbindung abgebrochen')))); }
+  if (res.destroyed) return reject(new Error(tx('Connection closed')));
+  if (res.write(buf)) resolve(); else { res.once('drain', resolve); res.once('close', () => reject(new Error(tx('Connection closed')))); }
 });
 
-// Schreibt das Archiv von rootAbs nach res. prefix = Ordnername im Archiv (z. B. "Projekte/")
+// Writes the archive of rootAbs to res. prefix = folder name in the archive (e.g. "Projects/")
 async function streamZip(rootAbs, res, prefix = '') {
   const items = await collect(rootAbs, rootAbs);
   const central = [];
@@ -60,7 +60,7 @@ async function streamZip(rootAbs, res, prefix = '') {
     let data = Buffer.alloc(0), comp = data, method = 0, crc = 0, mtime = new Date();
     if (!it.dir) {
       const st = await fsp.stat(it.abs).catch(() => null);
-      if (!st) continue; // inzwischen gelöscht
+      if (!st) continue; // deleted in the meantime
       mtime = st.mtime;
       data = await fsp.readFile(it.abs);
       crc = crc32(data);
@@ -69,12 +69,12 @@ async function streamZip(rootAbs, res, prefix = '') {
         if (d.length < data.length) { comp = d; method = 8; } else comp = data;
       } else comp = data;
     }
-    if (offset + comp.length + 30 + name.length > LIMIT) throw new Error(tx('Der Ordner ist zu groß für ein ZIP-Archiv (über 4 GB).'));
+    if (offset + comp.length + 30 + name.length > LIMIT) throw new Error(tx('The folder is too large for a ZIP archive (over 4 GB).'));
     const { t, dt } = dosTime(mtime);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);            // benötigte Version
-    local.writeUInt16LE(0x0800, 6);        // Bit 11: Namen in UTF-8 (Umlaute!)
+    local.writeUInt16LE(20, 4);            // version needed
+    local.writeUInt16LE(0x0800, 6);        // bit 11: names in UTF-8 (umlauts!)
     local.writeUInt16LE(method, 8);
     local.writeUInt16LE(t, 10); local.writeUInt16LE(dt, 12);
     local.writeUInt32LE(crc, 14);
@@ -84,7 +84,7 @@ async function streamZip(rootAbs, res, prefix = '') {
     if (comp.length) await write(res, comp);
     const cen = Buffer.alloc(46);
     cen.writeUInt32LE(0x02014b50, 0);
-    cen.writeUInt16LE(0x031E, 4);          // erstellt mit: Unix, Version 3.0
+    cen.writeUInt16LE(0x031E, 4);          // made by: Unix, version 3.0
     cen.writeUInt16LE(20, 6);
     cen.writeUInt16LE(0x0800, 8);
     cen.writeUInt16LE(method, 10);
@@ -92,14 +92,14 @@ async function streamZip(rootAbs, res, prefix = '') {
     cen.writeUInt32LE(crc, 16);
     cen.writeUInt32LE(comp.length, 20); cen.writeUInt32LE(data.length, 24);
     cen.writeUInt16LE(name.length, 28);
-    // Unix-Rechte im oberen Teil der externen Attribute, MS-DOS-Ordnerbit unten
+    // Unix permissions in the upper part of the external attributes, MS-DOS folder bit below
     cen.writeUInt32LE(((it.dir ? 0o40755 : 0o100644) << 16 | (it.dir ? 0x10 : 0)) >>> 0, 38);
     cen.writeUInt32LE(offset, 42);
     central.push(Buffer.concat([cen, name]));
     offset += 30 + name.length + comp.length;
     count++;
   }
-  if (count > 0xFFFF) throw new Error(tx('Zu viele Dateien für ein ZIP-Archiv (über 65.535).'));
+  if (count > 0xFFFF) throw new Error(tx('Too many files for a ZIP archive (over 65,535).'));
   const cd = Buffer.concat(central);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);

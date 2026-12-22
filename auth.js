@@ -1,5 +1,5 @@
-// MD Notes – Benutzer, Sessions und Login (Passwort + OIDC)
-// Keine externen Abhängigkeiten.
+// MD Notes – users, sessions and login (password + OIDC)
+// No external dependencies.
 
 const fs = require('fs');
 const fsp = fs.promises;
@@ -13,15 +13,15 @@ const settings = require('./settings');
 const { LANGS, tx, txLog } = require('./i18n');
 
 const env = process.env;
-const { DATA_DIR, general } = settings;   // general: BASE_URL, SESSION_DAYS, REQUIRE_2FA … – kann sich im Betrieb ändern
+const { DATA_DIR, general } = settings;   // general: BASE_URL, SESSION_DAYS, REQUIRE_2FA … – can change while running
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const COOKIE = 'mdn_session';
 const ROLES = ['admin', 'editor', 'viewer'];
 const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.test(v));
 
-// SSO-Daten kommen entweder aus der Umgebung oder aus der App (settings.json), nie gemischt: Sobald eine dieser Variablen
-// gesetzt ist, gilt nur die Umgebung, und in der App lassen sich die Werte nur ansehen.
+// SSO data comes either from the environment or from the app (settings.json), never mixed: as soon as one of these variables
+// is set, only the environment counts, and the app only shows the values.
 const OIDC_VARS = { issuer: 'OIDC_ISSUER', clientId: 'OIDC_CLIENT_ID', clientSecret: 'OIDC_CLIENT_SECRET', name: 'OIDC_NAME', scopes: 'OIDC_SCOPES',
   usernameClaim: 'OIDC_USERNAME_CLAIM', groupsClaim: 'OIDC_GROUPS_CLAIM', adminGroup: 'OIDC_ADMIN_GROUP', allowedGroups: 'OIDC_ALLOWED_GROUPS',
   defaultRole: 'OIDC_DEFAULT_ROLE', autoCreate: 'OIDC_AUTO_CREATE', autoRedirect: 'OIDC_AUTO_REDIRECT' };
@@ -42,15 +42,15 @@ const OIDC = {
   autoRedirect: bool(env.OIDC_AUTO_REDIRECT, false),
   get enabled() { return !!(this.on && this.issuer && this.clientId); },
 };
-// Anmeldung mit Passwort (und Passkey) erlaubt? Aus der Umgebung – ist PASSWORD_LOGIN nicht gesetzt, aus der App.
+// Is signing in with a password (and passkey) allowed? From the environment – if PASSWORD_LOGIN is not set, from the app.
 const passwordFromEnv = !!(env.PASSWORD_LOGIN || '').trim();
 let PASSWORD_LOGIN = passwordFromEnv ? bool(env.PASSWORD_LOGIN.trim(), true) : true;
 
-// Eingaben aus Anfragen: nur echte Texte/Zahlen, alles andere (Objekte, Listen …) zählt als leer
+// Input from requests: only real text/numbers, everything else (objects, lists …) counts as empty
 const str = v => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-// ---------- Speicher ----------
+// ---------- Storage ----------
 
 let db = { users: [] };
 let sessions = {}; // sha256(sid) -> { uid, exp, created }
@@ -65,7 +65,7 @@ const saveUsers = () => (saveUsersP = saveUsersP.then(() => writeJson(USERS_FILE
 let sessTimer = null;
 const saveSessions = () => { clearTimeout(sessTimer); sessTimer = setTimeout(() => writeJson(SESSIONS_FILE, sessions).catch(() => {}), 500); };
 
-// Beim Beenden: noch nicht geschriebene Anmeldungen und Benutzerdaten sichern
+// On shutdown: save sessions and user data that have not been written yet
 async function flush() {
   if (sessTimer) { clearTimeout(sessTimer); sessTimer = null; await writeJson(SESSIONS_FILE, sessions).catch(e => console.error('sessions.json:', e.message)); }
   await saveUsersP;
@@ -73,19 +73,19 @@ async function flush() {
 
 async function init() {
   await fsp.mkdir(DATA_DIR, { recursive: true });
-  // Nur eine FEHLENDE Datei bedeutet „noch keine Benutzer“. Ist sie beschädigt oder nicht lesbar, startet der Server nicht –
-  // sonst stünde die Ersteinrichtung offen und der nächste Besucher könnte sich zum Administrator machen.
+  // Only a MISSING file means “no users yet”. If it is damaged or unreadable, the server does not start –
+  // otherwise the initial setup would be open and the next visitor could make themselves administrator.
   try {
     db = JSON.parse(await fsp.readFile(USERS_FILE, 'utf8'));
-    if (!db || !Array.isArray(db.users)) throw new Error(tx('unerwarteter Inhalt'));
+    if (!db || !Array.isArray(db.users)) throw new Error(tx('unexpected content'));
   } catch (e) {
     if (e.code !== 'ENOENT') {
-      console.error(`\n${txLog`FEHLER: ${USERS_FILE} kann nicht gelesen werden (${e.code || e.message}).\nMD Notes startet nicht, damit niemand die Ersteinrichtung übernehmen kann. Stell die Datei aus einem Backup wieder her.`}\n`);
+      console.error(`\n${txLog`ERROR: ${USERS_FILE} can’t be read (${e.code || e.message}).\nMD Notes does not start, so that nobody can take over the initial setup. Restore the file from a backup.`}\n`);
       process.exit(1);
     }
     db = { users: [] };
   }
-  // Wiederherstellungscodes gelten für das Konto, nicht nur für die Authenticator-App
+  // Recovery codes belong to the account, not just to the authenticator app
   for (const u of db.users) if (u.totp && u.totp.recovery) { u.recovery = u.totp.recovery; delete u.totp.recovery; }
   if (!passwordFromEnv) PASSWORD_LOGIN = String(settings.get('passwordLogin')) !== 'false';
   await openVault();
@@ -95,60 +95,60 @@ async function init() {
   for (const [k, s] of Object.entries(sessions)) if (s.exp < now) delete sessions[k];
   capSessions();
 
-  // Ersten Admin aus Umgebungsvariablen anlegen (ADMIN_USER/ADMIN_PASS oder alt: AUTH_USER/AUTH_PASS)
+  // Create the first admin from environment variables (ADMIN_USER/ADMIN_PASS or formerly: AUTH_USER/AUTH_PASS)
   const u = env.ADMIN_USER || env.AUTH_USER, p = env.ADMIN_PASS || env.AUTH_PASS;
   if (!db.users.length && u && p) {
     if (/^(bitte-aendern|changeme|geheim|password|passwort|adminadmin)$/i.test(p) && env.NODE_ENV === 'production') {
-      console.error(`\n${txLog('FEHLER: ADMIN_PASS ist noch ein Beispielwert. Trag ein eigenes Passwort ein – sonst könnte sich jeder als Administrator anmelden.')}\n`);
+      console.error(`\n${txLog('ERROR: ADMIN_PASS is still an example value. Set your own password – otherwise anyone could sign in as an administrator.')}\n`);
       process.exit(1);
     }
     await createUser({ username: u, name: u, role: 'admin', password: p });
-    console.log(txLog`Administrator „${u}“ wurde angelegt.`);
+    console.log(txLog`Administrator “${u}” was created.`);
   }
-  if (!PASSWORD_LOGIN && !OIDC.enabled && db.users.length) console.error(txLog('ACHTUNG: Die Anmeldung mit Passwort ist abgeschaltet, aber SSO ist nicht aktiv – niemand kann sich anmelden. Setz PASSWORD_LOGIN=true und starte neu.'));
-  if (PASSWORD_LOGIN && general.require2fa === 'off') console.warn(txLog('WARNUNG: Die Zwei-Faktor-Anmeldung ist für niemanden Pflicht, auch nicht für Administratoren (REQUIRE_2FA). Das ist nicht empfohlen: Ein erratenes oder gestohlenes Passwort reicht dann für den vollen Zugriff.'));
-  if (OIDC.enabled) console.log(txLog`OIDC-Login aktiv (${OIDC.issuer}).`);
-  if (!db.users.length) console.log(txLog('Noch keine Benutzer – beim ersten Aufruf wird ein Administrator angelegt.'));
+  if (!PASSWORD_LOGIN && !OIDC.enabled && db.users.length) console.error(txLog('ATTENTION: Password sign-in is turned off, but SSO is not active – nobody can sign in. Set PASSWORD_LOGIN=true and restart.'));
+  if (PASSWORD_LOGIN && general.require2fa === 'off') console.warn(txLog('WARNING: Two-factor authentication is not required for anyone, not even for administrators (REQUIRE_2FA). This is not recommended: a guessed or stolen password is then enough for full access.'));
+  if (OIDC.enabled) console.log(txLog`OIDC login active (${OIDC.issuer}).`);
+  if (!db.users.length) console.log(txLog('No users yet – an administrator is created on the first visit.'));
 }
 
-// ---------- 2FA-Schlüssel verschlüsselt speichern ----------
+// ---------- Store 2FA keys encrypted ----------
 
-let vault = null, unreadable = 0;   // unreadable: Konten, deren Eintrag nicht zum Schlüssel passt
+let vault = null, unreadable = 0;   // unreadable: accounts whose entry does not match the key
 async function openVault() {
   const has = db.users.some(u => u.totp && String(u.totp.secret).startsWith('enc1:')) || (!oidcFromEnv.length && !!settings.get('oidc')?.secret);
-  // Bei reinem SSO-Betrieb gibt es keine 2FA in MD Notes – dann geht es auch ohne Schlüssel
+  // With SSO only there is no 2FA in MD Notes – then it also works without a key
   try { vault = vaultLib.open({ env, required: PASSWORD_LOGIN, hasEncrypted: has }); }
   catch (e) {
     if (!(e instanceof vaultLib.VaultError)) throw e;
-    console.error(`\n${txLog`FEHLER: ${e.message}`}\n`);
+    console.error(`\n${txLog`ERROR: ${e.message}`}\n`);
     process.exit(1);
   }
-  // Der Schlüssel wird ab hier nur noch im Speicher gebraucht – Unterprogramme wie git sollen ihn nicht erben
+  // From here on the key is only needed in memory – child processes such as git should not inherit it
   delete env.SECRET_KEY; delete env.SECRET_KEY_OLD;
-  // Vorhandene Einträge umstellen: Klartext → verschlüsselt, alter Schlüssel (SECRET_KEY_OLD) → aktueller
+  // Convert existing entries: plain text → encrypted, old key (SECRET_KEY_OLD) → current one
   let moved = 0;
   for (const u of db.users) {
     if (!u.totp || !vault.ready || vault.isCurrent(u.totp.secret)) continue;
     let plain;
     try { plain = secretOf(u); } catch { unreadable++; continue; }
     const sealed = vault.seal(plain, u.id);
-    if (vault.unseal(sealed, u.id) !== plain) throw new Error(tx('Verschlüsselung fehlgeschlagen'));   // nie ungeprüft ersetzen
+    if (vault.unseal(sealed, u.id) !== plain) throw new Error(tx('Encryption failed'));   // never replace unchecked
     u.totp.secret = sealed; moved++;
   }
-  if (moved) { await writeJson(USERS_FILE, db); console.log(txLog`2FA-Schlüssel von ${moved} Benutzer(n) verschlüsselt.`); }
-  if (unreadable) console.error(`${txLog`FEHLER: Die 2FA-Schlüssel von ${unreadable} Benutzer(n) passen nicht zum eingetragenen SECRET_KEY.`}\n`
-    + `  ${txLog('Trag den bisherigen Schlüssel ein. Bis dahin gelten für diese Konten nur Wiederherstellungscodes. Ist er verloren: README, „Geheimer Schlüssel“.')}`);
+  if (moved) { await writeJson(USERS_FILE, db); console.log(txLog`2FA keys of ${moved} user(s) encrypted.`); }
+  if (unreadable) console.error(`${txLog`ERROR: The 2FA keys of ${unreadable} user(s) do not match the configured SECRET_KEY.`}\n`
+    + `  ${txLog('Enter the previous key. Until then, only recovery codes are valid for these accounts. If it is lost: README, “Secret key”.')}`);
 }
 const secretOf = u => (vault.isSealed(u.totp.secret) ? vault.unseal(u.totp.secret, u.id) : u.totp.secret);
-// Ohne Schlüssel (nur bei PASSWORD_LOGIN=false möglich) nichts einrichten – im Klartext wird nie gespeichert
+// Without a key (only possible with PASSWORD_LOGIN=false) don't set anything up – nothing is ever stored in plain text
 function needVault() {
-  if (!vault.ready) throw new HttpError(503, tx('Die Zwei-Faktor-Anmeldung kann nicht eingerichtet werden, weil auf dem Server der geheime Schlüssel fehlt (siehe README).'));
+  if (!vault.ready) throw new HttpError(503, tx('Two-factor authentication can’t be set up because the secret key is missing on the server (see README).'));
 }
 
-// ---------- Passwörter ----------
+// ---------- Passwords ----------
 
-// scrypt mit den von OWASP empfohlenen Mindestwerten (16 MB, 5 Durchgänge). Die Werte stehen in jedem Hash,
-// ältere Hashes bleiben also lesbar und werden beim nächsten Login erneuert.
+// scrypt with the minimum values recommended by OWASP (16 MB, 5 passes). The values are part of every hash,
+// so older hashes stay readable and are renewed at the next login.
 const COST = { N: 16384, r: 8, p: 5 };
 const scrypt = (pw, salt, len, opts) => new Promise((resolve, reject) =>
   crypto.scrypt(pw, salt, len, opts, (err, key) => err ? reject(err) : resolve(key)));
@@ -158,7 +158,7 @@ async function hashPassword(pw) {
   const key = await scrypt(pw, salt, 64, COST);
   return `scrypt$${COST.N}$${COST.r}$${COST.p}$${salt.toString('base64')}$${key.toString('base64')}`;
 }
-// Aufwand eines gespeicherten Hashes, gemessen in Durchgängen mit den aktuellen Werten
+// Cost of a stored hash, measured in passes with the current values
 const roundsOf = stored => { const [, N, r, p] = stored.split('$'); return (N * r * p) / (COST.N * COST.r); };
 
 async function verifyPassword(pw, stored) {
@@ -168,14 +168,14 @@ async function verifyPassword(pw, stored) {
     const [, N, r, p, salt, hash] = parts;
     const expected = Buffer.from(hash, 'base64'), saltBuf = Buffer.from(salt, 'base64');
     const ok = crypto.timingSafeEqual(await scrypt(pw, saltBuf, expected.length, { N: +N, r: +r, p: +p }), expected);
-    // Bei älteren Hashes die restlichen Durchgänge nachholen – sonst verrät die schnellere Antwort, dass es das Konto gibt
+    // For older hashes, make up for the missing passes – otherwise the faster answer reveals that the account exists
     const rest = Math.round(COST.p - roundsOf(stored));
     if (!ok && rest > 0) await scrypt(pw, saltBuf, 64, { ...COST, p: rest });
     return ok;
   } catch { return false; }
 }
-// Passwort eines Kontos prüfen; mit `renew` wird ein älterer Hash dabei durch einen stärkeren ersetzt.
-// Hat sich das Passwort während der Prüfung geändert, zählt das neue.
+// Check the password of an account; with `renew`, an older hash is replaced by a stronger one.
+// If the password was changed during the check, the new one counts.
 async function checkPassword(user, pw, renew = false) {
   for (;;) {
     const stored = user.passwordHash;
@@ -186,17 +186,17 @@ async function checkPassword(user, pw, renew = false) {
     return true;
   }
 }
-// Dummy-Hash, damit unbekannte Benutzer gleich lange brauchen wie falsche Passwörter
+// Dummy hash so that unknown users take as long as wrong passwords
 const dummyHash = hashPassword(crypto.randomBytes(8).toString('hex'));
 
-// Höchstens zwei Passwort-Prüfungen gleichzeitig, der Rest wartet: So greift die Sperre nach Fehlversuchen auch bei
-// vielen gleichzeitigen Anfragen, und das Speichern von Notizen wird nicht ausgebremst.
+// At most two password checks at the same time, the rest waits: this way the lock after failed attempts also works with
+// many simultaneous requests, and saving notes is not slowed down.
 let checking = 0;
 const waiting = [];
 async function inTurn(fn) {
   if (checking < 2) checking++;
   else {
-    if (waiting.length >= 200) throw new HttpError(503, tx('Gerade laufen zu viele Anmeldungen. Bitte gleich noch einmal versuchen.'));
+    if (waiting.length >= 200) throw new HttpError(503, tx('Too many sign-ins are running right now. Please try again in a moment.'));
     await new Promise(resolve => waiting.push(resolve));
   }
   try { return await fn(); }
@@ -204,26 +204,26 @@ async function inTurn(fn) {
 }
 
 function checkPasswordRules(pw) {
-  if (typeof pw !== 'string' || pw.length < 8) throw new HttpError(400, tx('Das Passwort muss mindestens 8 Zeichen haben.'));
+  if (typeof pw !== 'string' || pw.length < 8) throw new HttpError(400, tx('The password must have at least 8 characters.'));
 }
 
-// ---------- Benutzer ----------
+// ---------- Users ----------
 
 const publicUser = u => u && ({
   id: u.id, username: u.username, name: u.name || u.username, email: u.email || '', role: u.role,
   sso: !!u.oidc, hasPassword: !!u.passwordHash, disabled: !!u.disabled, created: u.created, lastLogin: u.lastLogin || null,
   prefs: u.prefs || {},
-  // nur der Status – Schlüssel und Wiederherstellungscodes verlassen den Server nie über diese Schnittstelle
+  // only the status – keys and recovery codes never leave the server through this interface
   totp: !!u.totp, passkeys: keysOf(u).length, recoveryLeft: (u.recovery || []).length, need2fa: needs2fa(u),
 });
 const keysOf = u => u.passkeys || [];
 const hasSecond = u => !!u.totp || keysOf(u).length > 0;
-// Ohne Passwort (nur Passkey oder SSO) stellt sich die Frage nicht: Ein Passkey ist schon beides, bei SSO entscheidet der Anbieter
+// Without a password (passkey or SSO only) the question doesn't arise: a passkey is already both, with SSO the provider decides
 const needs2fa = u => !!u.passwordHash && (general.require2fa === 'all' || (general.require2fa === 'admin' && u.role === 'admin'));
-// Namen landen in Git, in „zuletzt bearbeitet“ und bei der Live-Anzeige: keine Steuerzeichen
+// Names end up in Git, in “last edited” and in the live display: no control characters
 const cleanName = s => str(s).replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 const cleanEmail = s => str(s).replace(/[\x00-\x20\x7f<>]/g, '').slice(0, 200);
-// Heißt schon ein anderes Konto so? (Anzeigename oder Benutzername)
+// Does another account already have this name? (display name or username)
 const plainName = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const nameTaken = (name, self) => db.users.some(u => u !== self && [u.name, u.username].some(x => plainName(x) === plainName(name)));
 const findUser = id => db.users.find(u => u.id === id);
@@ -232,20 +232,20 @@ const admins = () => db.users.filter(u => u.role === 'admin' && !u.disabled);
 
 function cleanUsername(s) {
   s = str(s).trim().replace(/\s+/g, '.').replace(/[^\p{L}\p{N}._@-]/gu, '');
-  if (!s || s.length > 64) throw new HttpError(400, tx('Ungültiger Benutzername (Buchstaben, Zahlen, . _ - @).'));
+  if (!s || s.length > 64) throw new HttpError(400, tx('Invalid username (letters, numbers, . _ - @).'));
   return s;
 }
 
 async function createUser({ username, name, email, role, password, oidc, onlyFirst }) {
   username = cleanUsername(username);
   name = cleanName(name); email = cleanEmail(email);
-  if (byName(username)) throw new HttpError(409, tx('Benutzername ist bereits vergeben.'));
-  if (!ROLES.includes(role)) throw new HttpError(400, tx('Ungültige Rolle.'));
+  if (byName(username)) throw new HttpError(409, tx('The username is already taken.'));
+  if (!ROLES.includes(role)) throw new HttpError(400, tx('Invalid role.'));
   if (password) checkPasswordRules(password);
   const passwordHash = password ? await hashPassword(password) : null;
-  // Während des Hashens kann dieselbe Anfrage parallel gelaufen sein → direkt vor dem Eintragen nochmals prüfen
-  if (byName(username)) throw new HttpError(409, tx('Benutzername ist bereits vergeben.'));
-  if (onlyFirst && db.users.length) throw new HttpError(403, tx('Die Einrichtung ist bereits abgeschlossen.'));
+  // The same request may have run in parallel while hashing → check again right before adding
+  if (byName(username)) throw new HttpError(409, tx('The username is already taken.'));
+  if (onlyFirst && db.users.length) throw new HttpError(403, tx('The setup is already completed.'));
   const user = {
     id: crypto.randomUUID(), username, name: name || username, email,
     role, passwordHash, totp: null, passkeys: [], recovery: [], oidc: oidc || null, created: Date.now(), lastLogin: null,
@@ -269,13 +269,13 @@ function parseCookies(req) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
     if (i <= 0) continue;
-    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}   // kaputte Kodierung ignorieren
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}   // ignore broken encoding
   }
   return out;
 }
-// Läuft DIESE Anfrage über HTTPS? (direkt oder hinter einem Reverse-Proxy)
-// Bewusst nicht aus BASE_URL abgeleitet: Wer den Server zusätzlich per http://IP:3000 aufruft,
-// würde sonst ein „Secure“-Cookie bekommen, das der Browser verwirft – und bliebe im Login hängen.
+// Is THIS request made over HTTPS? (directly or behind a reverse proxy)
+// Deliberately not derived from BASE_URL: whoever also opens the server via http://IP:3000
+// would otherwise get a “Secure” cookie that the browser discards – and would be stuck at the login.
 function viaHttps(req) {
   const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   if (proto) return proto === 'https';
@@ -284,8 +284,8 @@ function viaHttps(req) {
 }
 const secureCookie = req => (general.cookieSecure === 'auto' ? viaHttps(req) : general.cookieSecure === 'true');
 function requestOrigin(req) {
-  // COOKIE_SECURE=true sagt auch, dass die Seite über HTTPS läuft (falls der Proxy es nicht meldet). „false“ betrifft nur das Cookie:
-  // Die Adresse für SSO und Passkeys darf davon nicht auf http:// kippen.
+  // COOKIE_SECURE=true also says that the page runs over HTTPS (in case the proxy doesn't report it). “false” only affects the cookie:
+  // the address for SSO and passkeys must not switch to http:// because of it.
   const proto = general.cookieSecure === 'true' || viaHttps(req) ? 'https' : 'http';
   const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
   return `${proto}://${host}`;
@@ -298,15 +298,15 @@ function addCookie(res, c) {
   res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
 }
 
-// Wurde die Anmeldedauer verkürzt, gilt das auch für laufende Sitzungen
+// If the session length was shortened, this also applies to existing sessions
 function capSessions() {
   const max = Date.now() + general.sessionDays * 864e5;
   for (const s of Object.values(sessions)) if (s.exp > max) s.exp = max;
 }
 
-// via: wie die Anmeldung zustande kam – 'password' (nur Passwort), '2fa' (Passwort + zweiter Faktor), 'passkey' oder 'sso'
+// via: how the sign-in came about – 'password' (password only), '2fa' (password + second factor), 'passkey' or 'sso'
 function startSession(req, res, user, via) {
-  if (!['password', '2fa', 'passkey', 'sso'].includes(via)) throw new Error('startSession ohne Anmeldeart');
+  if (!['password', '2fa', 'passkey', 'sso'].includes(via)) throw new Error('startSession without a sign-in method');
   const sid = crypto.randomBytes(32).toString('base64url');
   sessions[sha(sid)] = { uid: user.id, exp: Date.now() + general.sessionDays * 864e5, created: Date.now(), sudo: Date.now(), via, ...(via === 'sso' ? { sso: oidcId() } : {}) };
   user.lastLogin = Date.now();
@@ -323,23 +323,23 @@ function getUser(req) {
   if (s.exp < Date.now()) { delete sessions[key]; saveSessions(); return null; }
   const u = findUser(s.uid);
   if (!u || u.disabled) return null;
-  // Sitzungen aus der Zeit vor der 2FA-Pflicht gelten nicht mehr (außer bei reinen SSO-Konten): einmal neu anmelden
+  // Sessions from before the 2FA requirement are no longer valid (except for SSO-only accounts): sign in again once
   if (!s.via && !(u.oidc && !u.passwordHash)) { delete sessions[key]; saveSessions(); return null; }
-  // Der zweite Faktor ist Pflicht (zum Administrator gemacht oder REQUIRE_2FA=all), diese Sitzung kam aber ohne ihn zustande
+  // The second factor is required (made administrator or REQUIRE_2FA=all), but this session was created without it
   if (s.via !== 'sso' && needs2fa(u) && (s.via === 'password' || !hasSecond(u))) { delete sessions[key]; saveSessions(); return null; }
-  // gleitende Laufzeit: einmal pro Tag verlängern. SSO-Sitzungen enden dagegen fest, damit der Anbieter regelmäßig neu
-  // entscheidet, ob die Person noch hinein darf.
+  // sliding expiry: extend once a day. SSO sessions, however, end at a fixed time so that the provider regularly decides
+  // again whether the person may still get in.
   if (s.via && s.via !== 'sso' && s.exp - Date.now() < (general.sessionDays - 1) * 864e5) { s.exp = Date.now() + general.sessionDays * 864e5; saveSessions(); }
   req.sessionKey = key;
   return u;
 }
 
-// ---------- Schutz gegen Durchprobieren ----------
+// ---------- Protection against guessing ----------
 
 const fails = new Map(); // key -> { n, until }
-// Die echte Client-Adresse: X-Forwarded-For nur glauben, wenn TRUST_PROXY es erlaubt – sonst könnte jeder die Fehlversuch-Bremse
-// umgehen. „auto“ glaubt allen Absendern im eigenen Netz (localhost, Docker, LAN), also auch Geräten, die gar kein Proxy sind.
-// Genommen wird der letzte Eintrag: den hat der eigene Proxy angehängt, frühere kann der Client selbst mitschicken.
+// The real client address: only believe X-Forwarded-For if TRUST_PROXY allows it – otherwise anyone could get around the
+// throttle for failed attempts. “auto” believes all senders in the local network (localhost, Docker, LAN), so also devices that are no proxy.
+// The last entry is used: our own proxy appended it, earlier ones can be sent by the client itself.
 const PRIVATE_NET = /^(::1|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|fc|fd|::ffff:(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))/i;
 function clientIp(req) {
   const remote = req.socket.remoteAddress || '';
@@ -347,7 +347,7 @@ function clientIp(req) {
   const xff = trust ? (req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean) : [];
   return netOf(xff.length ? xff[xff.length - 1] : remote);
 }
-// IPv6: Ein Anschluss hat Milliarden Adressen, gezählt wird deshalb je /64-Netz
+// IPv6: a single connection has billions of addresses, so counting is per /64 network
 function netOf(ip) {
   ip = ip.replace(/^::ffff:(?=\d+\.)/i, '');
   if (!net.isIPv6(ip)) return ip.slice(0, 64);
@@ -358,13 +358,13 @@ function netOf(ip) {
 }
 function checkThrottle(key) {
   const f = fails.get(key);
-  if (f && f.until > Date.now()) throw new HttpError(429, tx`Zu viele Fehlversuche. Bitte in ${Math.ceil((f.until - Date.now()) / 1000)} s erneut versuchen.`);
+  if (f && f.until > Date.now()) throw new HttpError(429, tx`Too many failed attempts. Please try again in ${Math.ceil((f.until - Date.now()) / 1000)} s.`);
 }
 function noteFail(key) {
-  if (fails.size > 20000) {   // nicht unbegrenzt wachsen lassen (viele verschiedene Namen/Adressen)
+  if (fails.size > 20000) {   // don't let it grow without limit (many different names/addresses)
     const now = Date.now();
     for (const [k, v] of fails) if (v.until < now) fails.delete(k);
-    if (fails.size > 20000) for (const k of [...fails.keys()]) if (!k.startsWith('2fa:')) fails.delete(k);   // die 2FA-Bremse bleibt bestehen
+    if (fails.size > 20000) for (const k of [...fails.keys()]) if (!k.startsWith('2fa:')) fails.delete(k);   // the 2FA throttle stays in place
   }
   const f = fails.get(key) || { n: 0, until: 0 };
   f.n++;
@@ -372,17 +372,17 @@ function noteFail(key) {
   fails.set(key, f);
 }
 
-// Angemeldeter Benutzer bestätigt sein Passwort (Passwort ändern, neues 2FA-Gerät) – mit derselben Sperre wie beim Login
+// A signed-in user confirms their password (change password, new 2FA device) – with the same lock as at the login
 const confirmPassword = (user, pw, message) => inTurn(async () => {
-  const key = 'konto:' + user.id;   // eigener Zähler: Fremde können ihn über die Login-Seite nicht auslösen
+  const key = 'account:' + user.id;   // separate counter: strangers can't trigger it via the login page
   checkThrottle(key);
   if (!(await checkPassword(user, pw))) { noteFail(key); throw new HttpError(400, message); }
   fails.delete(key);
 });
 
-// Bekanntes Gerät: Nach einer vollständigen Anmeldung merkt sich der Browser ein signiertes Merkmal. Damit zählt er seine
-// Fehlversuche für sich – sonst könnte jeder Fremde mit falschen Passwörtern ein Konto dauerhaft sperren.
-// Es ersetzt weder Passwort noch Code.
+// Known device: after a full sign-in, the browser remembers a signed marker. It then counts its failed attempts
+// separately – otherwise any stranger could lock an account permanently with wrong passwords.
+// It replaces neither the password nor the code.
 const DEVICE = 'mdn_device';
 const deviceMac = (uid, id) => vault.mac(`device:${uid}:${id}`);
 function rememberDevice(req, res, user) {
@@ -397,12 +397,12 @@ function knownDevice(req, user) {
   return want.length === got.length && crypto.timingSafeEqual(want, got) ? id : null;
 }
 
-// ---------- Zwei-Faktor-Anmeldung ----------
-// Hat ein Konto einen zweiten Faktor (App oder Passkey) oder braucht es einen, gibt es nach dem richtigen Passwort noch keine
-// Sitzung, sondern nur ein kurzlebiges Ticket für den zweiten Schritt.
+// ---------- Two-factor authentication ----------
+// If an account has a second factor (app or passkey) or needs one, the correct password does not lead to a session yet
+// but only to a short-lived ticket for the second step.
 
 const TICKET_MS = 10 * 60e3, TICKET_TRIES = 5;
-const tickets = new Map(); // sha256(Ticket) -> { uid, kind: 'code' | 'setup' | 'change', pw, secret, sess, tries, exp }
+const tickets = new Map(); // sha256(ticket) -> { uid, kind: 'code' | 'setup' | 'change', pw, secret, sess, tries, exp }
 
 function newTicket(user, kind, extra = {}) {
   const now = Date.now();
@@ -415,62 +415,62 @@ function newTicket(user, kind, extra = {}) {
 function useTicket(token, kinds) {
   const key = sha(str(token)), t = tickets.get(key);
   const user = t && findUser(t.uid);
-  // ungültig auch dann, wenn das Konto inzwischen deaktiviert oder das Passwort geändert wurde
+  // also invalid if the account was deactivated or the password changed in the meantime
   if (!t || !kinds.includes(t.kind) || t.exp < Date.now() || !user || user.disabled || user.passwordHash !== t.pw) {
     tickets.delete(key);
-    throw new HttpError(410, tx('Dieser Schritt ist abgelaufen. Bitte melde dich noch einmal an.'));
+    throw new HttpError(410, tx('This step has expired. Please sign in again.'));
   }
   return { t, user, drop: () => tickets.delete(key) };
 }
 function dropTicketsOf(uid) { for (const [k, t] of tickets) if (t.uid === uid) tickets.delete(k); }
 
-// Antwort nach dem Passwort, wenn der zweite Faktor Pflicht, aber noch nicht eingerichtet ist: App oder Passkey
+// Answer after the password if the second factor is required but not set up yet: app or passkey
 function setupStep(req, user) {
   const secret = totp.newSecret();
   return { step: 'setup', token: newTicket(user, 'setup', { secret }), passkey: !!passkeysHere(req), ...setupInfo(user, secret) };
 }
 const setupInfo = (user, secret) => ({ secret, uri: totp.uri(secret, user.username, general.totpIssuer), issuer: general.totpIssuer, account: user.username });
 
-// Zweiten Faktor prüfen: Code aus der App oder ein Wiederherstellungscode. Gebremst wird je Konto – auch über
-// mehrere Anmeldungen hinweg, damit niemand mit bekanntem Passwort die sechs Ziffern durchprobieren kann.
+// Check the second factor: code from the app or a recovery code. The throttle is per account – also across
+// several sign-ins, so that nobody who knows the password can try out the six digits.
 function checkSecond(user, input) {
   const key = '2fa:' + user.id;
   checkThrottle(key);
   const code = str(input).trim(), digits = code.replace(/\s/g, '');
-  if (!code) throw new HttpError(400, tx('Bitte gib den Code ein.'));   // leeres Feld ist kein Fehlversuch
+  if (!code) throw new HttpError(400, tx('Please enter the code.'));   // an empty field is not a failed attempt
   if (user.totp && /^\d{6}$/.test(digits)) {
     let secret;
     try { secret = secretOf(user); }
-    catch { throw new HttpError(503, tx('Codes aus der App können gerade nicht geprüft werden, weil der Schlüssel auf dem Server nicht passt. Nimm einen Wiederherstellungscode oder wende dich an den Administrator.')); }
+    catch { throw new HttpError(503, tx('Codes from the app can’t be checked right now because the key on the server doesn’t match. Use a recovery code or contact the administrator.')); }
     const step = totp.verify(secret, digits, user.totp.last || 0);
     if (step !== null) { user.totp.last = step; fails.delete(key); return 'app'; }
   }
   if (totp.looksLikeRecovery(code)) {
     const i = (user.recovery || []).indexOf(totp.hashRec(code));
-    if (i >= 0) { user.recovery.splice(i, 1); fails.delete(key); return 'recovery'; }   // verbraucht
+    if (i >= 0) { user.recovery.splice(i, 1); fails.delete(key); return 'recovery'; }   // used up
   }
   noteFail(key);
-  throw new HttpError(400, /^\d{6}$/.test(digits) ? tx('Der Code stimmt nicht oder wurde schon benutzt. Nimm den nächsten Code aus der App.') : tx('Der Code stimmt nicht.'));
+  throw new HttpError(400, /^\d{6}$/.test(digits) ? tx('The code is wrong or was already used. Use the next code from the app.') : tx('The code is wrong.'));
 }
-// Erster Code zu einem neuen Schlüssel: Erst wenn er passt, wird die 2FA aktiv
+// First code for a new key: only once it matches does 2FA become active
 function confirmSecret(user, secret, input) {
   needVault();
   const key = '2fa:' + user.id;
   checkThrottle(key);
   const code = str(input).replace(/\s/g, '');
-  if (!code) throw new HttpError(400, tx('Bitte gib den Code ein.'));
+  if (!code) throw new HttpError(400, tx('Please enter the code.'));
   const step = totp.verify(secret, code);
   if (step === null) {
     noteFail(key);
     const off = totp.drift(secret, code);
-    if (off !== null) throw new HttpError(400, tx`Der Code passt, aber die Uhren gehen um etwa ${Math.round(Math.abs(off) / 60 * 10) / 10} Minuten auseinander. Stell auf dem Handy (und dem Server) die automatische Uhrzeit ein.`);
-    throw new HttpError(400, tx('Der Code stimmt nicht. Nimm den Code, den die App gerade für MD Notes anzeigt.'));
+    if (off !== null) throw new HttpError(400, tx`The code matches, but the clocks are about ${Math.round(Math.abs(off) / 60 * 10) / 10} minutes apart. Turn on automatic time on the phone (and the server).`);
+    throw new HttpError(400, tx('The code is wrong. Use the code the app is currently showing for MD Notes.'));
   }
   fails.delete(key);
   user.totp = { secret: vault.seal(secret, user.id), last: step, since: Date.now() };
   return newRecoveryFor(user);
 }
-// Neue Wiederherstellungscodes, die alten sind damit ungültig
+// New recovery codes, which makes the old ones invalid
 function newRecoveryFor(user) {
   const rec = totp.newRecovery();
   user.recovery = rec.hashes;
@@ -481,56 +481,56 @@ function clearSecond(user, reason) {
   fails.delete('2fa:' + user.id);
   dropTicketsOf(user.id);
   dropSessionsOf(user.id);
-  console.log(txLog`2FA und Passkeys von „${user.username}“ zurückgesetzt (${reason}).`);
+  console.log(txLog`2FA and passkeys of “${user.username}” reset (${reason}).`);
 }
-// In dieser Sitzung wurde gerade ein zweiter Faktor eingerichtet
+// A second factor was just set up in this session
 function upgradeSession(req) { const s = sessions[req.sessionKey]; if (s && s.via === 'password') { s.via = '2fa'; saveSessions(); } }
-// Notausgang für den Server-Betreiber (z. B. einziger Administrator hat Handy und Codes verloren):
-// Datei „reset-2fa“ im Daten-Ordner anlegen, je Zeile ein Benutzername. Konten ohne Passwort brauchen dahinter ein neues:
-// „anna neues-passwort“. Die Datei wird beim nächsten Anmeldeversuch gelesen und gelöscht.
+// Emergency exit for the server operator (e.g. the only administrator lost their phone and codes):
+// create the file “reset-2fa” in the data folder with one username per line. Accounts without a password need a new one after it:
+// “anna new-password”. The file is read and deleted at the next sign-in attempt.
 const RESET_FILE = path.join(DATA_DIR, 'reset-2fa');
 async function applyResetFile() {
   let lines;
   try { lines = await fsp.readFile(RESET_FILE, 'utf8'); } catch { return; }
-  // erst löschen, dann anwenden – sonst würde die 2FA bei jedem Login erneut zurückgesetzt
-  try { await fsp.unlink(RESET_FILE); } catch (e) { console.error(txLog`reset-2fa wurde ignoriert, weil die Datei nicht gelöscht werden kann: ${e.message}`); return; }
+  // delete first, then apply – otherwise the 2FA would be reset again at every login
+  try { await fsp.unlink(RESET_FILE); } catch (e) { console.error(txLog`reset-2fa was ignored because the file can’t be deleted: ${e.message}`); return; }
   for (const line of lines.split(/\r?\n/).map(x => x.trim()).filter(Boolean)) {
     const [, name, pw] = /^(\S+)(?:\s+(.+))?$/.exec(line), u = byName(name);
-    if (!u) { console.error(txLog`reset-2fa: Benutzer „${name}“ gibt es nicht.`); continue; }
+    if (!u) { console.error(txLog`reset-2fa: there is no user “${name}”.`); continue; }
     if (pw ? pw.length < 8 : !u.passwordHash) {
-      console.error(txLog`reset-2fa: „${name}“ ${pw ? txLog('braucht ein Passwort mit mindestens 8 Zeichen') : txLog('hat kein Passwort')}. Schreib in die Datei: ${name} neues-passwort`);
+      console.error(txLog`reset-2fa: “${name}” ${pw ? txLog('needs a password with at least 8 characters') : txLog('has no password')}. Write into the file: ${name} new-password`);
       continue;
     }
     if (pw) u.passwordHash = await hashPassword(pw);
-    clearSecond(u, txLog('Datei reset-2fa'));
+    clearSecond(u, txLog('reset-2fa file'));
   }
   await saveUsers();
 }
 
 // ---------- Passkeys ----------
-// Ein Passkey meldet allein an (Gerät + Fingerabdruck/PIN) und zählt nach einem Passwort als zweiter Schritt.
-// Er gehört fest zu einer Adresse. Angeboten wird er nur, wenn die Anmeldung mit Passwort erlaubt ist – PASSWORD_LOGIN=false heißt „nur SSO“.
+// A passkey signs in on its own (device + fingerprint/PIN) and counts as the second step after a password.
+// It is tied to one address. It is only offered if signing in with a password is allowed – PASSWORD_LOGIN=false means “SSO only”.
 
-const passwordOff = () => new HttpError(403, tx('Anmeldung mit Passwort ist deaktiviert.'));
-function needPasskeys() { if (!PASSWORD_LOGIN || !vault.ready) throw new HttpError(403, tx('Passkeys sind auf diesem Server abgeschaltet.')); }
+const passwordOff = () => new HttpError(403, tx('Password sign-in is turned off.'));
+function needPasskeys() { if (!PASSWORD_LOGIN || !vault.ready) throw new HttpError(403, tx('Passkeys are turned off on this server.')); }
 
-// Adresse, für die Passkeys gelten: BASE_URL, sonst die gerade benutzte. Wirft, wenn es hier nicht geht.
+// Address that passkeys are valid for: BASE_URL, otherwise the one in use. Throws if it is not possible here.
 function relyingParty(req) {
   needPasskeys();
   let here, base;
-  try { here = new URL(requestOrigin(req)); base = general.baseUrl ? new URL(general.baseUrl) : here; } catch { throw new HttpError(400, tx('Ungültige Adresse')); }
-  if (here.hostname !== base.hostname) throw new HttpError(400, tx`Passkeys funktionieren nur unter ${base.origin}.`);
+  try { here = new URL(requestOrigin(req)); base = general.baseUrl ? new URL(general.baseUrl) : here; } catch { throw new HttpError(400, tx('Invalid address')); }
+  if (here.hostname !== base.hostname) throw new HttpError(400, tx`Passkeys only work at ${base.origin}.`);
   const local = base.hostname === 'localhost';
   if (net.isIP(base.hostname.replace(/^\[|\]$/g, '')) || (base.protocol !== 'https:' && !local))
-    throw new HttpError(400, tx('Passkeys brauchen HTTPS und einen Domainnamen. Läuft MD Notes schon so, trag die öffentliche Adresse (BASE_URL) ein.'));
+    throw new HttpError(400, tx('Passkeys need HTTPS and a domain name. If MD Notes already runs that way, set the public address (BASE_URL).'));
   return { id: base.hostname, origin: base.origin };
 }
 const passkeysHere = req => { try { return relyingParty(req).id; } catch { return null; } };
 
-// Aufgabe (Challenge), die das Gerät unterschreibt. Sie trägt Ablaufzeit und Prüfsumme in sich, der Server merkt sich nur
-// benutzte – so kann niemand mit vielen Anfragen die Anmeldung anderer verdrängen. ctx: wofür und für wen sie gilt.
+// Challenge that the device signs. It carries its expiry time and checksum, the server only remembers used
+// ones – so nobody can push out other people's sign-ins with many requests. ctx: what and whom it is valid for.
 const CHALLENGE_MS = 5 * 60e3;
-const usedChallenges = new Map();   // Challenge -> Ablaufzeit
+const usedChallenges = new Map();   // challenge -> expiry time
 const challengeMac = (body, ctx) => Buffer.from(vault.mac(`passkey:${ctx}:${body.toString('base64url')}`), 'base64url');
 function newChallenge(ctx) {
   const body = Buffer.concat([crypto.randomBytes(16), Buffer.alloc(6)]);
@@ -540,7 +540,7 @@ function newChallenge(ctx) {
 function checkChallenge(value, ctx) {
   const b = Buffer.from(value, 'base64url'), body = b.subarray(0, 22);
   if (b.length !== 54 || !crypto.timingSafeEqual(b.subarray(22), challengeMac(body, ctx)) || body.readUIntBE(16, 6) < Date.now() || usedChallenges.has(b.toString('base64url')))
-    throw new HttpError(400, tx('Die Bestätigung ist abgelaufen. Bitte versuch es noch einmal.'));
+    throw new HttpError(400, tx('The confirmation has expired. Please try again.'));
 }
 function spendChallenge(cred) {
   const now = Date.now();
@@ -550,22 +550,22 @@ function spendChallenge(cred) {
 }
 const passkeyCheck = fn => { try { return fn(); } catch (e) { throw e instanceof passkey.PasskeyError ? new HttpError(400, e.message) : e; } };
 
-// Was der Browser zum Anmelden/Bestätigen braucht. Ohne Benutzer fragt das Gerät selbst, welcher Passkey es sein soll.
+// What the browser needs for signing in/confirming. Without a user, the device itself asks which passkey to use.
 function askOptions(req, ctx, user) {
   const rp = relyingParty(req);
-  if (user && !keysOf(user).some(k => k.rpId === rp.id)) throw new HttpError(400, tx`Unter ${rp.origin} hast du keinen Passkey. Deine gelten nur für: ${[...new Set(keysOf(user).map(k => k.origin))].join(', ') || '–'}`);
+  if (user && !keysOf(user).some(k => k.rpId === rp.id)) throw new HttpError(400, tx`You have no passkey for ${rp.origin}. Yours are only valid for: ${[...new Set(keysOf(user).map(k => k.origin))].join(', ') || '–'}`);
   return {
     challenge: newChallenge(ctx), rpId: rp.id, userVerification: 'required', timeout: CHALLENGE_MS,
     allowCredentials: user ? keysOf(user).filter(k => k.rpId === rp.id).map(k => ({ type: 'public-key', id: k.id, transports: k.transports })) : [],
   };
 }
-// Prüft die Antwort des Geräts und liefert das Konto. Mit `only` muss es dieses Konto sein.
+// Checks the device's answer and returns the account. With `only` it has to be this account.
 function checkPasskey(cred, ctx, only) {
   needPasskeys();
   const id = cred && typeof cred === 'object' ? str(cred.id) : '';
   const user = id && db.users.find(u => keysOf(u).some(k => k.id === id));
   if (!user || (only && user !== only) || (cred.userHandle && Buffer.from(str(cred.userHandle), 'base64url').toString() !== user.id))
-    throw new HttpError(400, tx('Dieser Passkey ist hier nicht (mehr) bekannt.'));
+    throw new HttpError(400, tx('This passkey is not known here (any more).'));
   const k = keysOf(user).find(x => x.id === id);
   const origins = [k.origin];
   if (general.baseUrl) try { origins.push(new URL(general.baseUrl).origin); } catch {}
@@ -578,7 +578,7 @@ function checkPasskey(cred, ctx, only) {
 const MAX_PASSKEYS = 20;
 function createOptions(req, ctx, user) {
   const rp = relyingParty(req);
-  if (keysOf(user).length >= MAX_PASSKEYS) throw new HttpError(400, tx`Mehr als ${MAX_PASSKEYS} Passkeys sind nicht möglich.`);
+  if (keysOf(user).length >= MAX_PASSKEYS) throw new HttpError(400, tx`More than ${MAX_PASSKEYS} passkeys are not possible.`);
   return {
     challenge: newChallenge(ctx), rp: { id: rp.id, name: general.totpIssuer }, attestation: 'none', timeout: CHALLENGE_MS,
     user: { id: Buffer.from(user.id).toString('base64url'), name: user.username, displayName: user.name || user.username },
@@ -587,40 +587,40 @@ function createOptions(req, ctx, user) {
     excludeCredentials: keysOf(user).map(k => ({ type: 'public-key', id: k.id, transports: k.transports })),
   };
 }
-// Neuen Passkey eintragen. Liefert Wiederherstellungscodes, falls das Konto noch keine hat (ohne Passwort wären sie nutzlos).
+// Add a new passkey. Returns recovery codes if the account has none yet (without a password they would be useless).
 function addPasskey(req, user, cred, name, ctx) {
   const rp = relyingParty(req);
   const k = passkeyCheck(() => passkey.verifyRegistration(cred, { rpId: rp.id, origins: [rp.origin], challenge: c => checkChallenge(c, ctx) }));
-  if (db.users.some(u => keysOf(u).some(x => x.id === k.id))) throw new HttpError(409, tx('Dieser Passkey ist schon eingerichtet.'));
-  if (keysOf(user).length >= MAX_PASSKEYS) throw new HttpError(400, tx`Mehr als ${MAX_PASSKEYS} Passkeys sind nicht möglich.`);
+  if (db.users.some(u => keysOf(u).some(x => x.id === k.id))) throw new HttpError(409, tx('This passkey is already set up.'));
+  if (keysOf(user).length >= MAX_PASSKEYS) throw new HttpError(400, tx`More than ${MAX_PASSKEYS} passkeys are not possible.`);
   spendChallenge(cred);
   user.passkeys = [...keysOf(user), { ...k, name: cleanName(name).slice(0, 60) || 'Passkey', created: Date.now(), lastUsed: null }];
   return user.passwordHash && !(user.recovery || []).length ? newRecoveryFor(user) : null;
 }
 const passkeyList = (req, user) => { const here = passkeysHere(req); return keysOf(user).map(k => ({ id: k.id, name: k.name, created: k.created, lastUsed: k.lastUsed, synced: k.synced, host: k.rpId, here: k.rpId === here })); };
 
-// Benutzer verwalten und Einstellungen ändern geht nur kurz nach einer Anmeldung oder Bestätigung (/api/me/confirm). Mit einer
-// gestohlenen Administrator-Sitzung lässt sich so kein neuer Administrator anlegen und kein Konto übernehmen.
+// Managing users and changing settings is only possible shortly after a sign-in or confirmation (/api/me/confirm). This way,
+// a stolen administrator session can't be used to create a new administrator or take over an account.
 const SUDO_MS = 10 * 60e3;
 function needSudo(req) {
   const age = Date.now() - (sessions[req.sessionKey]?.sudo || 0);
-  if (!(age >= 0 && age < SUDO_MS)) throw Object.assign(new HttpError(403, tx('Bitte bestätige zuerst, dass du es bist.')), { confirm: true });
+  if (!(age >= 0 && age < SUDO_MS)) throw Object.assign(new HttpError(403, tx('Please confirm first that it’s you.')), { confirm: true });
 }
 
-// Vor Änderungen an den Anmeldewegen bestätigt der Benutzer, dass er es ist: mit einem Passkey – oder mit Passwort und,
-// falls eingerichtet, zweitem Faktor. Eine gestohlene Sitzung allein reicht dafür nicht.
+// Before changing the ways to sign in, users confirm that it's them: with a passkey – or with a password and,
+// if set up, a second factor. A stolen session alone is not enough.
 const confirmCtx = (req, user) => `confirm:${user.id}:${req.sessionKey}`;
 async function confirmIdentity(req, user, b) {
   if (b.passkey) { checkPasskey(b.passkey, confirmCtx(req, user), user); return; }
-  if (!user.passwordHash) throw new HttpError(400, tx('Bitte bestätige das mit deinem Passkey.'));
-  await confirmPassword(user, str(b.password), tx('Das Passwort ist falsch.'));
+  if (!user.passwordHash) throw new HttpError(400, tx('Please confirm this with your passkey.'));
+  await confirmPassword(user, str(b.password), tx('The password is wrong.'));
   if (hasSecond(user)) { try { checkSecond(user, b.code); } finally { saveUsers(); } }
 }
 
 // ---------- OIDC ----------
 
 let discovery = null, discoveryAt = 0, jwks = null, jwksAt = 0;
-let oidcGen = 0;   // zählt Änderungen der Einstellungen
+let oidcGen = 0;   // counts changes of the settings
 const pending = new Map(); // state -> { verifier, nonce, next, exp }
 
 async function getDiscovery() {
@@ -632,59 +632,59 @@ async function getDiscovery() {
 }
 async function fetchDiscovery(issuer) {
   const r = await fetch(issuer + '/.well-known/openid-configuration', { signal: AbortSignal.timeout(10e3) });
-  if (!r.ok) throw new Error(`${tx('OIDC-Discovery fehlgeschlagen: HTTP')} ` + r.status);
+  if (!r.ok) throw new Error(`${tx('OIDC discovery failed: HTTP')} ` + r.status);
   const d = await r.json();
-  // Der Anbieter muss sich so nennen wie eingetragen (OIDC Discovery 4.3). Sonst könnte er sich als ein anderer ausgeben und
-  // käme in Konten, die mit dem anderen verknüpft sind. Nur ein Schrägstrich am Ende darf abweichen.
+  // The provider must call itself exactly what is configured (OIDC Discovery 4.3). Otherwise it could pretend to be another one
+  // and get into accounts linked to that one. Only a trailing slash may differ.
   const name = v => String(v).replace(/\/+$/, '');
   if (d && typeof d.issuer === 'string' && name(d.issuer) !== name(issuer))
-    throw Object.assign(new Error(tx`Der Anbieter nennt sich „${d.issuer.slice(0, 200)}“, eingetragen ist aber „${issuer}“. Beides muss übereinstimmen.`), { mismatch: true });
-  if (!d || typeof d.issuer !== 'string') throw new Error(tx('die OIDC-Beschreibung nennt keinen Issuer'));
+    throw Object.assign(new Error(tx`The provider calls itself “${d.issuer.slice(0, 200)}”, but “${issuer}” is configured. Both must match.`), { mismatch: true });
+  if (!d || typeof d.issuer !== 'string') throw new Error(tx('the OIDC description does not name an issuer'));
   return d;
 }
-// Wurden die Einstellungen während einer Abfrage geändert, darf nichts vom alten Anbieter weiterbenutzt werden –
-// sonst ginge das neue Client-Secret an die alte Adresse
-function sameOidc(gen) { if (gen !== oidcGen) throw new Error(tx('Die SSO-Einstellungen wurden gerade geändert. Bitte erneut anmelden.')); }
+// If the settings were changed during a request, nothing from the old provider may be used any more –
+// otherwise the new client secret would go to the old address
+function sameOidc(gen) { if (gen !== oidcGen) throw new Error(tx('The SSO settings were just changed. Please sign in again.')); }
 async function getJwks(force) {
   if (jwks && !force && Date.now() - jwksAt < 3600e3) return jwks;
   const gen = oidcGen, d = await getDiscovery();
   const r = await fetch(d.jwks_uri);
-  if (!r.ok) throw new Error(tx('JWKS konnte nicht geladen werden'));
+  if (!r.ok) throw new Error(tx('JWKS could not be loaded'));
   const keys = (await r.json()).keys || [];
   sameOidc(gen);
   jwks = keys; jwksAt = Date.now();
   return jwks;
 }
 
-// ---------- Anmelde-Einstellungen aus der App ----------
-// Kennung der SSO-Einstellungen, von denen abhängt, wer hineinkommt. Sie steht in jeder SSO-Sitzung: Stimmt sie noch, ist
-// bewiesen, dass die Anmeldung mit genau diesen Einstellungen funktioniert.
+// ---------- Sign-in settings from the app ----------
+// Fingerprint of the SSO settings that decide who gets in. It is part of every SSO session: if it still matches,
+// it is proven that signing in works with exactly these settings.
 const oidcId = () => (vault.ready ? vault.mac('oidc:' + JSON.stringify([OIDC.issuer, OIDC.clientId, OIDC.clientSecret, OIDC.scopes, OIDC.groupsClaim, OIDC.adminGroup, OIDC.allowedGroups])).slice(0, 16) : '');
 const ssoProven = (req, user) => { const s = sessions[req.sessionKey]; return OIDC.enabled && user.role === 'admin' && !!s && s.via === 'sso' && !!s.sso && s.sso === oidcId(); };
 
-// Anmeldung mit Passwort und Passkey erlauben oder abschalten
+// Allow or turn off signing in with a password and passkey
 async function setPasswordLogin(req, user, allowed) {
-  if (passwordFromEnv) throw new HttpError(409, tx('Das ist über die Umgebungsvariable PASSWORD_LOGIN eingestellt und lässt sich hier nicht ändern.'));
-  if (typeof allowed !== 'boolean') throw new HttpError(400, tx('Ungültige Einstellung.'));
+  if (passwordFromEnv) throw new HttpError(409, tx('This is set by the environment variable PASSWORD_LOGIN and can’t be changed here.'));
+  if (typeof allowed !== 'boolean') throw new HttpError(400, tx('Invalid setting.'));
   if (allowed === PASSWORD_LOGIN) return;
   await settings.change(() => {
-    if (allowed && !vault.ready) throw new HttpError(503, tx('Auf dem Server fehlt der geheime Schlüssel (siehe README). Ohne ihn ist die Anmeldung mit Passwort nicht möglich.'));
-    if (!allowed && !OIDC.enabled) throw new HttpError(400, tx('Richte zuerst SSO ein. Sonst käme niemand mehr hinein.'));
-    if (!allowed && !ssoProven(req, user)) throw new HttpError(400, tx('Melde dich zuerst per SSO mit einem Administrator-Konto an. So steht fest, dass danach noch jemand hineinkommt.'));
+    if (allowed && !vault.ready) throw new HttpError(503, tx('The secret key is missing on the server (see README). Without it, signing in with a password is not possible.'));
+    if (!allowed && !OIDC.enabled) throw new HttpError(400, tx('Set up SSO first. Otherwise nobody could get in any more.'));
+    if (!allowed && !ssoProven(req, user)) throw new HttpError(400, tx('First sign in via SSO with an administrator account. This makes sure that someone can still get in afterwards.'));
     return { passwordLogin: allowed };
   }, () => {
     PASSWORD_LOGIN = allowed;
     if (allowed) return;
-    // Ab jetzt nur noch SSO: Wer mit Passwort oder Passkey angemeldet ist, muss sich neu anmelden
+    // From now on SSO only: whoever is signed in with a password or passkey has to sign in again
     tickets.clear();
     for (const [k, s] of Object.entries(sessions)) if (s.via !== 'sso') delete sessions[k];
     saveSessions();
   });
-  settings.logChange(txLog('Anmeldung mit Passwort'), user);
+  settings.logChange(txLog('password sign-in'), user);
 }
 
-// ---------- Allgemeine Einstellungen aus der App ----------
-// Bewusst eine feste Liste: Zugangsdaten und Schlüssel (ADMIN_…, SECRET_KEY…) tauchen hier nie auf, auch nicht dem Namen nach
+// ---------- General settings from the app ----------
+// Deliberately a fixed list: credentials and keys (ADMIN_…, SECRET_KEY…) never appear here, not even by name
 function generalView(req) {
   const docker = ['PUID', 'PGID', 'FIX_PERMISSIONS'].filter(k => settings.fromEnv(k)).map(name => ({ name, value: settings.fromEnv(name) }));
   return {
@@ -695,52 +695,52 @@ function generalView(req) {
 }
 const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
 async function saveGeneral(req, b, by) {
-  const next = {}, origin = str(req.headers.origin);   // Adresse, die im Browser steht – unabhängig davon, was ein Proxy meldet
-  for (const k of Object.keys(settings.server)) if (b[k] !== undefined) throw new HttpError(409, tx`${settings.server[k].name} lässt sich nur auf dem Server ändern (Umgebungsvariable oder settings.json).`);
+  const next = {}, origin = str(req.headers.origin);   // address shown in the browser – regardless of what a proxy reports
+  for (const k of Object.keys(settings.server)) if (b[k] !== undefined) throw new HttpError(409, tx`${settings.server[k].name} can only be changed on the server (environment variable or settings.json).`);
   for (const [k, g] of Object.entries(settings.GENERAL)) {
     if (b[k] === undefined) continue;
-    if (settings.generalLocked.includes(k)) throw new HttpError(409, tx`Das ist über die Umgebungsvariable ${g.env} eingestellt und lässt sich hier nicht ändern.`);
-    if (ONE_OF[k]) { if (!ONE_OF[k].includes(b[k])) throw new HttpError(400, tx('Ungültige Einstellung.')); next[k] = b[k]; }
+    if (settings.generalLocked.includes(k)) throw new HttpError(409, tx`This is set by the environment variable ${g.env} and can’t be changed here.`);
+    if (ONE_OF[k]) { if (!ONE_OF[k].includes(b[k])) throw new HttpError(400, tx('Invalid setting.')); next[k] = b[k]; }
     else if (k === 'sessionDays') {
-      if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 365) throw new HttpError(400, tx('Die Anmeldedauer muss zwischen 1 und 365 Tagen liegen.'));
+      if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 365) throw new HttpError(400, tx('The session length must be between 1 and 365 days.'));
       next[k] = b[k];
     } else if (k === 'totpIssuer') next[k] = oneLine(b[k], 40);
     else if (k === 'baseUrl') {
       const v = oneLine(b[k], 300);
       let u; if (v) try { u = new URL(v); } catch {}
-      if (v && (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || u.pathname !== '/' || u.search || u.hash)) throw new HttpError(400, tx('Die Adresse ist ungültig. Beispiel: https://notes.example.com (ohne Pfad).'));
+      if (v && (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || u.pathname !== '/' || u.search || u.hash)) throw new HttpError(400, tx('The address is invalid. Example: https://notes.example.com (without a path).'));
       next[k] = u ? u.origin : '';
     }
   }
-  // Das Formular schickt immer alle Felder – übrig bleibt, was sich wirklich ändert
+  // The form always sends all fields – what remains is what really changes
   for (const k of Object.keys(next)) if (settings.effective(k, next[k]) === general[k]) delete next[k];
   if (!Object.keys(next).length) return;
-  // Mit „immer“ verwirft der Browser das Anmelde-Cookie bei http:// – dann käme man über diese Adresse nicht mehr hinein
-  if (next.cookieSecure === 'true' && !origin.startsWith('https://')) throw new HttpError(400, tx('„Nur über HTTPS“ lässt sich nur einschalten, wenn du MD Notes gerade über https:// geöffnet hast.'));
-  if (next.cookieSecure === 'false' && origin.startsWith('https://')) throw new HttpError(400, tx('„Nie“ geht nicht, solange du MD Notes über https:// benutzt: Das Anmelde-Cookie würde dann auch unverschlüsselt gesendet. „Automatisch“ passt hier.'));
-  // Neue öffentliche Adresse: SSO und Passkeys funktionieren danach nur noch dort. Eine falsche würde beides lahmlegen.
+  // With “always”, the browser discards the sign-in cookie on http:// – then nobody could get in via this address any more
+  if (next.cookieSecure === 'true' && !origin.startsWith('https://')) throw new HttpError(400, tx('“Always” can only be turned on if you have opened MD Notes over https://.'));
+  if (next.cookieSecure === 'false' && origin.startsWith('https://')) throw new HttpError(400, tx('“Never” is not possible while you use MD Notes over https://: the sign-in cookie would then also be sent unencrypted. “Automatic” is right here.'));
+  // New public address: SSO and passkeys will then only work there. A wrong one would disable both.
   if (next.baseUrl) {
     const host = new URL(next.baseUrl).hostname, why = [];
     if (next.baseUrl !== origin) {
-      if (!PASSWORD_LOGIN) throw new HttpError(400, tx`Du hast MD Notes gerade unter ${origin || tx('einer anderen Adresse')} geöffnet. Weil nur SSO erlaubt ist, lässt sich die neue Adresse nur ändern, wenn du sie dort eingibst. So steht fest, dass sie funktioniert.`);
-      why.push(tx`Du hast MD Notes gerade unter ${origin || tx('einer anderen Adresse')} geöffnet. SSO und Passkeys funktionieren danach nur noch unter ${next.baseUrl}.`);
+      if (!PASSWORD_LOGIN) throw new HttpError(400, tx`You have opened MD Notes at ${origin || tx('another address')}. Because only SSO is allowed, the new address can only be changed if you enter it there. This makes sure that it works.`);
+      why.push(tx`You have opened MD Notes at ${origin || tx('another address')}. SSO and passkeys will then only work at ${next.baseUrl}.`);
     }
     const stuck = db.users.filter(u => !u.disabled && !u.passwordHash && !u.oidc && keysOf(u).length && !keysOf(u).some(k => k.rpId === host));
-    if (stuck.length) why.push(tx`${stuck.length === 1 ? tx('Ein Konto hat') : stuck.length + ` ${tx('Konten haben')}`} kein Passwort und nur Passkeys für eine andere Adresse (${stuck.slice(0, 5).map(u => u.username).join(', ')}${stuck.length > 5 ? ' …' : ''}). Sie kämen nicht mehr hinein, bis du ihren Zugang zurücksetzt.`);
+    if (stuck.length) why.push(tx`${stuck.length === 1 ? tx('One account has') : stuck.length + ` ${tx('accounts have')}`} no password and only passkeys for another address (${stuck.slice(0, 5).map(u => u.username).join(', ')}${stuck.length > 5 ? ' …' : ''}). They could no longer get in until you reset their access.`);
     if (why.length && b.force !== true) throw new HttpError(422, why.join(' '));
   }
   await settings.change(() => next, () => {
     settings.loadGeneral();
     capSessions(); saveSessions();
   });
-  settings.logChange(txLog('Server'), by);
+  settings.logChange(txLog('server'), by);
 }
 
-// ---------- SSO-Einstellungen aus der App ----------
-const OIDC_CTX = 'oidc-client-secret';   // wofür der verschlüsselte Eintrag gilt (siehe vault.seal)
-let oidcSecretBad = false;               // gespeichertes Secret passt nicht zum SECRET_KEY
+// ---------- SSO settings from the app ----------
+const OIDC_CTX = 'oidc-client-secret';   // what the encrypted entry is valid for (see vault.seal)
+let oidcSecretBad = false;               // the saved secret does not match SECRET_KEY
 
-// settings.json übernehmen (beim Start und nach jeder Änderung)
+// apply settings.json (at startup and after every change)
 async function loadOidc() {
   const s = settings.get('oidc');
   if (oidcFromEnv.length || !s) return;
@@ -748,20 +748,20 @@ async function loadOidc() {
   oidcSecretBad = false;
   if (s.secret) {
     try { clientSecret = vault.unseal(s.secret, OIDC_CTX); }
-    catch { oidcSecretBad = true; console.error(txLog('FEHLER: Das Client-Secret für SSO passt nicht zum eingetragenen SECRET_KEY. SSO ist aus, bis der bisherige Schlüssel wieder eingetragen oder das Secret neu eingegeben ist.')); }
-    if (!oidcSecretBad && vault.ready && !vault.isCurrent(s.secret)) {   // nach einem Schlüsselwechsel (SECRET_KEY_OLD)
+    catch { oidcSecretBad = true; console.error(txLog('ERROR: The client secret for SSO does not match the configured SECRET_KEY. SSO is off until the previous key is entered again or the secret is entered anew.')); }
+    if (!oidcSecretBad && vault.ready && !vault.isCurrent(s.secret)) {   // after changing the key (SECRET_KEY_OLD)
       await settings.change(() => ({ oidc: { ...s, secret: vault.seal(clientSecret, OIDC_CTX) } }));
-      console.log(txLog('Client-Secret für SSO mit dem neuen Schlüssel verschlüsselt.'));
+      console.log(txLog('Client secret for SSO encrypted with the new key.'));
     }
   }
   for (const k of Object.keys(OIDC_VARS)) if (k !== 'clientSecret' && s[k] !== undefined) OIDC[k] = s[k];
   OIDC.clientSecret = clientSecret;
   OIDC.on = !!s.on && !oidcSecretBad;
-  // Alles vom bisherigen Anbieter vergessen, auch angefangene Anmeldungen
+  // Forget everything from the previous provider, including sign-ins in progress
   oidcGen++; discovery = jwks = null; pending.clear();
 }
 
-// Was die App anzeigt. Das Secret selbst verlässt den Server nie.
+// What the app shows. The secret itself never leaves the server.
 function oidcView(req, user) {
   const { clientSecret, enabled, on, ...values } = OIDC;
   return {
@@ -776,25 +776,25 @@ function cleanIssuer(v) {
   const s = oneLine(v, 500).replace(/\/\.well-known\/openid-configuration\/?$/, '').replace(/\/+$/, '');
   if (!s) return '';
   let u; try { u = new URL(s); } catch {}
-  if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) throw new HttpError(400, tx('Die Issuer-URL ist ungültig. Beispiel: https://auth.example.com/application/o/mdnotes'));
+  if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) throw new HttpError(400, tx('The issuer URL is invalid. Example: https://auth.example.com/application/o/mdnotes'));
   return s;
 }
-// Antwortet unter dieser Adresse ein OIDC-Anbieter? (Client-ID und Secret lassen sich so nicht prüfen, das zeigt erst eine Anmeldung.)
+// Does an OIDC provider respond at this address? (Client ID and secret can't be checked this way, only a sign-in shows that.)
 async function probeOidc(issuer) {
-  if (!issuer) throw new HttpError(400, tx('Bitte trag die Issuer-URL ein.'));
+  if (!issuer) throw new HttpError(400, tx('Please enter the issuer URL.'));
   let d;
   try { d = await fetchDiscovery(issuer); }
   catch (e) {
-    if (e.mismatch) throw new HttpError(400, e.message + ` ${tx('Trag als Issuer-URL genau das ein, was der Anbieter nennt.')}`);
-    const why = e.name === 'TimeoutError' ? tx('keine Antwort nach 10 Sekunden') : e instanceof SyntaxError ? tx('die Antwort ist keine OIDC-Beschreibung')
-      : { ENOTFOUND: tx('Adresse nicht gefunden'), EAI_AGAIN: tx('Adresse nicht gefunden'), ECONNREFUSED: tx('Verbindung abgelehnt') }[e.cause?.code] || e.cause?.code || (e.message === 'fetch failed' ? tx('nicht erreichbar') : e.message);
-    throw new HttpError(422, tx`Unter dieser Adresse antwortet kein OIDC-Anbieter: ${String(why).slice(0, 150)}`);
+    if (e.mismatch) throw new HttpError(400, e.message + ` ${tx('Enter exactly what the provider states as the issuer URL.')}`);
+    const why = e.name === 'TimeoutError' ? tx('no response after 10 seconds') : e instanceof SyntaxError ? tx('the response is not an OIDC description')
+      : { ENOTFOUND: tx('address not found'), EAI_AGAIN: tx('address not found'), ECONNREFUSED: tx('connection refused') }[e.cause?.code] || e.cause?.code || (e.message === 'fetch failed' ? tx('not reachable') : e.message);
+    throw new HttpError(422, tx`No OIDC provider responds at this address: ${String(why).slice(0, 150)}`);
   }
-  if (!d || !['issuer', 'authorization_endpoint', 'token_endpoint', 'jwks_uri'].every(k => typeof d[k] === 'string')) throw new HttpError(422, tx('Der Anbieter antwortet, aber seine OIDC-Beschreibung ist unvollständig.'));
+  if (!d || !['issuer', 'authorization_endpoint', 'token_endpoint', 'jwks_uri'].every(k => typeof d[k] === 'string')) throw new HttpError(422, tx('The provider responds, but its OIDC description is incomplete.'));
   return { issuer: d.issuer.slice(0, 300) };
 }
 async function saveOidc(b, by) {
-  if (oidcFromEnv.length) throw new HttpError(409, tx`SSO ist über Umgebungsvariablen eingestellt (${oidcFromEnv.join(', ')}) und lässt sich hier nicht ändern.`);
+  if (oidcFromEnv.length) throw new HttpError(409, tx`SSO is configured by environment variables (${oidcFromEnv.join(', ')}) and can’t be changed here.`);
   const old = settings.get('oidc') || {}, issuer = cleanIssuer(b.issuer), gen = oidcGen;
   const scopes = oneLine(b.scopes).split(/\s+/).filter(Boolean).join(' ') || 'openid profile email';
   const next = {
@@ -803,31 +803,31 @@ async function saveOidc(b, by) {
     adminGroup: oneLine(b.adminGroup), allowedGroups: oneLine(b.allowedGroups, 2000).split(',').map(s => s.trim()).filter(Boolean),
     defaultRole: b.defaultRole === 'viewer' ? 'viewer' : 'editor', autoCreate: b.autoCreate !== false, autoRedirect: b.autoRedirect === true,
   };
-  if (next.on && !(issuer && next.clientId)) throw new HttpError(400, tx('Issuer-URL und Client-ID werden gebraucht.'));
-  if (!scopes.split(' ').includes('openid')) throw new HttpError(400, tx('Unter Scopes muss „openid“ stehen.'));
+  if (next.on && !(issuer && next.clientId)) throw new HttpError(400, tx('Issuer URL and client ID are required.'));
+  if (!scopes.split(' ').includes('openid')) throw new HttpError(400, tx('The scopes must include “openid”.'));
   const force = b.force === true;
-  const keepWayIn = () => { if (!next.on && !PASSWORD_LOGIN) throw new HttpError(400, tx('Die Anmeldung mit Passwort ist abgeschaltet. Ohne SSO käme niemand mehr hinein.')); };
+  const keepWayIn = () => { if (!next.on && !PASSWORD_LOGIN) throw new HttpError(400, tx('Password sign-in is turned off. Without SSO, nobody could get in any more.')); };
   keepWayIn();
-  // Secret: neuer Wert, null = entfernen, leer = behalten
+  // Secret: new value, null = remove, empty = keep
   const secret = oneLine(b.clientSecret, 1000);
   if (secret) {
-    if (!vault.ready) throw new HttpError(503, tx('Das Client-Secret kann nicht gespeichert werden, weil auf dem Server der geheime Schlüssel fehlt (siehe README).'));
+    if (!vault.ready) throw new HttpError(503, tx('The client secret can’t be saved because the secret key is missing on the server (see README).'));
     next.secret = vault.seal(secret, OIDC_CTX);
   } else if (b.clientSecret !== null && old.secret && issuer) {
-    // Sonst könnte jemand mit einer fremden Issuer-URL das gespeicherte Secret an sich schicken lassen
-    if (issuer !== old.issuer) throw new HttpError(400, tx('Die Issuer-URL hat sich geändert. Bitte gib das Client-Secret neu ein.'));
-    if (oidcSecretBad && next.on) throw new HttpError(400, tx('Das gespeicherte Client-Secret ist nicht mehr lesbar. Bitte gib es neu ein.'));
+    // Otherwise someone could have the saved secret sent to themselves with a foreign issuer URL
+    if (issuer !== old.issuer) throw new HttpError(400, tx('The issuer URL has changed. Please enter the client secret again.'));
+    if (oidcSecretBad && next.on) throw new HttpError(400, tx('The saved client secret can no longer be read. Please enter it again.'));
     next.secret = old.secret;
   }
-  if (settings.get('oidc') && JSON.stringify(Object.entries(next).sort()) === JSON.stringify(Object.entries(old).sort())) return;   // nichts geändert
-  // Ohne Passwort-Anmeldung würde eine falsche Adresse alle aussperren – dann gibt es kein „trotzdem speichern“
-  // „Trotzdem“ gilt nur, wenn der Anbieter gerade nicht erreichbar ist (422) – nicht, wenn er sich falsch nennt
+  if (settings.get('oidc') && JSON.stringify(Object.entries(next).sort()) === JSON.stringify(Object.entries(old).sort())) return;   // nothing changed
+  // Without password sign-in, a wrong address would lock everyone out – then there is no “save anyway”
+  // “Anyway” only applies if the provider can't be reached right now (422) – not if it calls itself something else
   let checked = true;
   if (next.on) try { await probeOidc(issuer); } catch (e) { if (e.status !== 422 || !force || !PASSWORD_LOGIN) throw e; checked = false; }
   await settings.change(() => {
-    if (gen !== oidcGen) throw new HttpError(409, tx('Die SSO-Einstellungen wurden gerade von jemand anderem geändert. Bitte neu öffnen.'));
-    keepWayIn();   // die Anmeldung mit Passwort kann inzwischen abgeschaltet worden sein
-    if (!checked && !PASSWORD_LOGIN) throw new HttpError(409, tx('Die Anmeldung mit Passwort wurde gerade abgeschaltet. Bitte neu öffnen.'));
+    if (gen !== oidcGen) throw new HttpError(409, tx('Someone else just changed the SSO settings. Please open them again.'));
+    keepWayIn();   // password sign-in may have been turned off in the meantime
+    if (!checked && !PASSWORD_LOGIN) throw new HttpError(409, tx('Password sign-in was just turned off. Please open the settings again.'));
     return { oidc: next };
   }, loadOidc);
   settings.logChange('SSO', by);
@@ -840,7 +840,7 @@ const redirectUri = req => env.OIDC_REDIRECT_URI || baseUrl(req) + '/auth/oidc/c
 
 async function verifyIdToken(idToken, nonce) {
   const parts = String(idToken).split('.');
-  if (parts.length !== 3) throw new Error(tx('Ungültiges ID-Token'));
+  if (parts.length !== 3) throw new Error(tx('Invalid ID token'));
   const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
   const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
   const data = Buffer.from(parts[0] + '.' + parts[1]);
@@ -848,11 +848,11 @@ async function verifyIdToken(idToken, nonce) {
   const alg = header.alg;
   let ok = false;
   if (/^HS(256|384|512)$/.test(alg)) {
-    if (!OIDC.clientSecret) throw new Error(tx('HS-signierte ID-Tokens brauchen ein Client-Secret'));
+    if (!OIDC.clientSecret) throw new Error(tx('HS-signed ID tokens need a client secret'));
     const mac = crypto.createHmac('sha' + alg.slice(2), OIDC.clientSecret).update(data).digest();
     ok = mac.length === sig.length && crypto.timingSafeEqual(mac, sig);
   } else {
-    if (!/^(RS|PS|ES)(256|384|512)$|^EdDSA$/.test(alg)) throw new Error(`${tx('Nicht unterstützter Signatur-Algorithmus:')} ` + alg);
+    if (!/^(RS|PS|ES)(256|384|512)$|^EdDSA$/.test(alg)) throw new Error(`${tx('Unsupported signature algorithm:')} ` + alg);
     const check = keys => {
       const jwk = keys.find(k => (!header.kid || k.kid === header.kid) && (!k.use || k.use === 'sig'));
       if (!jwk) return null;
@@ -864,20 +864,20 @@ async function verifyIdToken(idToken, nonce) {
       return crypto.verify(null, data, key, sig);
     };
     let r = check(await getJwks());
-    // Schlüssel fehlt oder passt nicht (z. B. Schlüsseltausch beim Anbieter) → Schlüssel einmal neu laden
+    // Key missing or not matching (e.g. key rotation at the provider) → reload the keys once
     if (r !== true) r = check(await getJwks(true));
-    if (r === null) throw new Error(tx('Kein passender Schlüssel für das ID-Token'));
+    if (r === null) throw new Error(tx('No matching key for the ID token'));
     ok = r;
   }
-  if (!ok) throw new Error(tx('Signatur des ID-Tokens ist ungültig'));
+  if (!ok) throw new Error(tx('The signature of the ID token is invalid'));
   const d = await getDiscovery();
   const now = Date.now() / 1000;
-  if (claims.iss !== d.issuer) throw new Error(tx('Falscher Aussteller (iss) im ID-Token'));
+  if (claims.iss !== d.issuer) throw new Error(tx('Wrong issuer (iss) in the ID token'));
   const aud = [].concat(claims.aud);
-  if (!aud.includes(OIDC.clientId)) throw new Error(tx('ID-Token ist nicht für diese Anwendung (aud)'));
-  if (aud.length > 1 && claims.azp && claims.azp !== OIDC.clientId) throw new Error(tx('Falscher azp im ID-Token'));
-  if (typeof claims.exp !== 'number' || claims.exp < now - 60) throw new Error(tx('ID-Token ist abgelaufen'));
-  if (claims.nonce !== nonce) throw new Error(tx('Nonce stimmt nicht überein'));
+  if (!aud.includes(OIDC.clientId)) throw new Error(tx('The ID token is not for this application (aud)'));
+  if (aud.length > 1 && claims.azp && claims.azp !== OIDC.clientId) throw new Error(tx('Wrong azp in the ID token'));
+  if (typeof claims.exp !== 'number' || claims.exp < now - 60) throw new Error(tx('The ID token has expired'));
+  if (claims.nonce !== nonce) throw new Error(tx('The nonce does not match'));
   return claims;
 }
 
@@ -890,18 +890,18 @@ function groupsOf(claims) {
 async function oidcUser(claims) {
   const groups = groupsOf(claims);
   if (OIDC.allowedGroups.length && !groups.some(g => OIDC.allowedGroups.includes(g)))
-    throw new HttpError(403, tx('Dein Konto ist für MD Notes nicht freigeschaltet (fehlende Gruppe).'));
+    throw new HttpError(403, tx('Your account is not enabled for MD Notes (missing group).'));
   const iss = claims.iss, sub = String(claims.sub);
   let user = db.users.find(u => u.oidc && u.oidc.iss === iss && u.oidc.sub === sub);
   if (!user && claims.email && claims.email_verified === true) {
-    // vorhandenes Konto (vom Admin angelegt) über bestätigte E-Mail verknüpfen
-    // nur E-Mails, die ein Administrator eingetragen hat – sonst könnte jemand die Adresse eines Kollegen in sein
-    // eigenes Konto schreiben und dessen ersten SSO-Login auf sich umleiten
+    // link an existing account (created by the admin) via a confirmed email address
+    // only email addresses entered by an administrator – otherwise someone could put a colleague's address into their
+    // own account and redirect that person's first SSO sign-in to themselves
     user = db.users.find(u => !u.oidc && u.email && !u.emailBySelf && u.email.toLowerCase() === String(claims.email).toLowerCase());
     if (user) user.oidc = { iss, sub };
   }
   if (!user) {
-    if (!OIDC.autoCreate) throw new HttpError(403, tx('Für dieses Konto gibt es keinen Benutzer in MD Notes. Bitte einen Administrator fragen.'));
+    if (!OIDC.autoCreate) throw new HttpError(403, tx('There is no user in MD Notes for this account. Please ask an administrator.'));
     let base;
     try { base = cleanUsername(claims[OIDC.usernameClaim] || claims.preferred_username || (claims.email || '').split('@')[0] || sub); }
     catch { base = 'user-' + sub.slice(0, 8); }
@@ -913,9 +913,9 @@ async function oidcUser(claims) {
       role: first ? 'admin' : (OIDC.adminGroup && groups.includes(OIDC.adminGroup) ? 'admin' : OIDC.defaultRole),
       oidc: { iss, sub },
     });
-    if (user.email && claims.email_verified !== true) user.emailBySelf = true;   // unbestätigt → nie zum Verknüpfen verwenden
+    if (user.email && claims.email_verified !== true) user.emailBySelf = true;   // not confirmed → never use it for linking
   }
-  if (user.disabled) throw new HttpError(403, tx('Dieses Konto ist deaktiviert.'));
+  if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
   if (cleanName(claims.name)) user.name = cleanName(claims.name);
   if (cleanEmail(claims.email) && !user.email) { user.email = cleanEmail(claims.email); if (claims.email_verified !== true) user.emailBySelf = true; }
   if (OIDC.adminGroup) {
@@ -930,11 +930,11 @@ async function oidcUser(claims) {
 
 async function readJson(req) {
   const chunks = []; let size = 0;
-  for await (const c of req) { size += c.length; if (size > 64 * 1024) throw new HttpError(413, tx('Zu groß')); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > 64 * 1024) throw new HttpError(413, tx('Too large')); chunks.push(c); }
   let body;
   try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; }
-  catch { throw new HttpError(400, tx('Ungültiges JSON')); }
-  if (!body || typeof body !== 'object') throw new HttpError(400, tx('Ungültiges JSON'));
+  catch { throw new HttpError(400, tx('Invalid JSON')); }
+  if (!body || typeof body !== 'object') throw new HttpError(400, tx('Invalid JSON'));
   return body;
 }
 function json(res, status, body) {
@@ -942,17 +942,17 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 function redirect(res, to) { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); }
-// Nur Pfade auf dieser Seite: „/…“, aber nicht „//…“ oder „/\…“ (Browser machen daraus eine fremde Adresse) und ohne Steuerzeichen
+// Only paths on this site: “/…”, but not “//…” or “/\…” (browsers turn those into another address) and without control characters
 const safeNext = n => (typeof n === 'string' && n.length <= 2000 && /^\/(?![\/\\])[^\\\s]*$/.test(n) ? n : '/');
 
-// Meldung für die Login-Seite: in einem kurzlebigen Cookie statt in der Adresse – sonst könnte jeder mit einem
-// präparierten Link beliebigen Text auf der echten Login-Seite anzeigen
+// Message for the login page: in a short-lived cookie instead of the address – otherwise anyone could show any
+// text on the real login page with a crafted link
 function loginError(res, msg) {
   addCookie(res, `mdn_msg=${encodeURIComponent(String(msg).slice(0, 300))}; Path=/login; SameSite=Lax; Max-Age=60`);
   redirect(res, '/login?error=1');
 }
 
-// Anmeldung ohne zweiten Schritt: Das Konto hat keinen und braucht keinen
+// Sign-in without a second step: the account has none and needs none
 async function passwordOnly(req, res, user) {
   rememberDevice(req, res, user);
   startSession(req, res, user, 'password');
@@ -960,7 +960,7 @@ async function passwordOnly(req, res, user) {
   json(res, 200, { ok: true });
 }
 
-// Öffentliche Routen: /login, /auth/*. Gibt true zurück, wenn behandelt.
+// Public routes: /login, /auth/*. Returns true if handled.
 async function handlePublic(req, res, url, serveStatic) {
   const p = url.pathname, m = req.method;
 
@@ -979,9 +979,9 @@ async function handlePublic(req, res, url, serveStatic) {
     return true;
   }
 
-  // Ersteinrichtung: erster Administrator
+  // Initial setup: first administrator
   if (p === '/auth/setup' && m === 'POST') {
-    if (db.users.length) throw new HttpError(403, tx('Die Einrichtung ist bereits abgeschlossen.'));
+    if (db.users.length) throw new HttpError(403, tx('The setup is already completed.'));
     needVault();
     const b = await readJson(req);
     const user = await createUser({ username: b.username, name: b.name, password: b.password, role: 'admin', onlyFirst: true });
@@ -1003,12 +1003,12 @@ async function handlePublic(req, res, url, serveStatic) {
       const ok = u?.passwordHash ? await checkPassword(u, str(b.password), true) : (await verifyPassword(str(b.password), await dummyHash), false);
       if (ok) return u;
       keys.forEach(noteFail);
-      throw new HttpError(401, tx('Benutzername oder Passwort ist falsch.'));
+      throw new HttpError(401, tx('The username or password is wrong.'));
     });
-    if (!PASSWORD_LOGIN) throw passwordOff();   // während der Prüfung abgeschaltet
-    if (user.disabled) throw new HttpError(403, tx('Dieses Konto ist deaktiviert.'));
+    if (!PASSWORD_LOGIN) throw passwordOff();   // turned off during the check
+    if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
     keys.forEach(k => fails.delete(k));
-    // Passwort stimmt. Mit zweitem Faktor (eingerichtet oder Pflicht) ist man aber erst nach dem nächsten Schritt angemeldet.
+    // The password is correct. With a second factor (set up or required) you are only signed in after the next step, though.
     if (hasSecond(user)) {
       const here = passkeysHere(req);
       json(res, 200, { step: 'code', token: newTicket(user, 'code'), totp: !!user.totp, passkey: keysOf(user).some(k => k.rpId === here), recoveryLeft: (user.recovery || []).length });
@@ -1019,7 +1019,7 @@ async function handlePublic(req, res, url, serveStatic) {
     return true;
   }
 
-  // Passkey: Aufgabe für den Browser – ohne Ticket zum direkten Anmelden, mit Ticket als zweiter Schritt bzw. zum Einrichten
+  // Passkey: challenge for the browser – without a ticket for signing in directly, with a ticket as the second step or for setting it up
   if (p === '/auth/passkey/options' && m === 'POST') {
     const b = await readJson(req);
     if (!b.token) { json(res, 200, askOptions(req, 'login')); return true; }
@@ -1031,7 +1031,7 @@ async function handlePublic(req, res, url, serveStatic) {
     const b = await readJson(req);
     await applyResetFile();
     const user = checkPasskey(b.passkey, 'login');
-    if (user.disabled) throw new HttpError(403, tx('Dieses Konto ist deaktiviert.'));
+    if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
     rememberDevice(req, res, user);
     startSession(req, res, user, 'passkey');
     await saveUsersP;
@@ -1039,12 +1039,12 @@ async function handlePublic(req, res, url, serveStatic) {
     return true;
   }
 
-  // Schritt 2: Code aus der App, Passkey oder Wiederherstellungscode – bzw. App oder Passkey neu einrichten
+  // Step 2: code from the app, passkey or recovery code – or setting up the app or a passkey
   if (p === '/auth/2fa' && m === 'POST') {
-    const b = await readJson(req);   // Tickets gibt es nur nach einem erlaubten ersten Schritt
+    const b = await readJson(req);   // Tickets only exist after a permitted first step
     const { t, user, drop } = useTicket(b.token, ['code', 'setup']);
-    if (t.kind === 'setup' ? hasSecond(user) : !hasSecond(user)) { drop(); throw new HttpError(410, tx('Die 2FA dieses Kontos wurde inzwischen geändert. Bitte melde dich noch einmal an.')); }
-    if (++t.tries > TICKET_TRIES) { drop(); throw new HttpError(410, tx('Zu viele falsche Codes. Bitte melde dich noch einmal an.')); }
+    if (t.kind === 'setup' ? hasSecond(user) : !hasSecond(user)) { drop(); throw new HttpError(410, tx('The 2FA of this account was changed in the meantime. Please sign in again.')); }
+    if (++t.tries > TICKET_TRIES) { drop(); throw new HttpError(410, tx('Too many wrong codes. Please sign in again.')); }
     const ctx = `${t.kind}:${sha(str(b.token))}`;
     let recovery, used;
     if (t.kind === 'setup') recovery = b.passkey ? addPasskey(req, user, b.passkey, b.name, ctx) : confirmSecret(user, t.secret, b.code);
@@ -1052,7 +1052,7 @@ async function handlePublic(req, res, url, serveStatic) {
     else used = checkSecond(user, b.code);
     drop();
     rememberDevice(req, res, user);
-    startSession(req, res, user, '2fa');   // speichert auch den Benutzer (verbrauchter Code, neuer Schlüssel)
+    startSession(req, res, user, '2fa');   // also saves the user (used code, new key)
     await saveUsersP;
     json(res, 200, { ok: true, recovery, usedRecovery: used === 'recovery', recoveryLeft: user.recovery.length });
     return true;
@@ -1067,14 +1067,14 @@ async function handlePublic(req, res, url, serveStatic) {
   }
 
   if (p === '/auth/oidc/start' && m === 'GET') {
-    if (!OIDC.enabled) return loginError(res, tx('OIDC ist nicht eingerichtet.')), true;
+    if (!OIDC.enabled) return loginError(res, tx('OIDC is not configured.')), true;
     try {
       const d = await getDiscovery();
       const state = crypto.randomBytes(24).toString('base64url');
       const nonce = crypto.randomBytes(24).toString('base64url');
       const verifier = crypto.randomBytes(48).toString('base64url');
       const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-      for (const [k, v] of pending) { if (v.exp >= Date.now()) break; pending.delete(k); }   // älteste zuerst
+      for (const [k, v] of pending) { if (v.exp >= Date.now()) break; pending.delete(k); }   // oldest first
       while (pending.size > 5000) pending.delete(pending.keys().next().value);
       pending.set(state, { verifier, nonce, next: safeNext(url.searchParams.get('next')), exp: Date.now() + 10 * 60e3, redirect: redirectUri(req) });
       addCookie(res, cookieStr(req, 'mdn_oidc', state, 600));
@@ -1085,7 +1085,7 @@ async function handlePublic(req, res, url, serveStatic) {
       redirect(res, d.authorization_endpoint + (d.authorization_endpoint.includes('?') ? '&' : '?') + q);
     } catch (e) {
       console.error('OIDC:', e.message);
-      loginError(res, e.mismatch ? tx('SSO ist falsch eingerichtet. Bitte informiere einen Administrator.') : tx('Der Anmeldedienst ist nicht erreichbar.'));
+      loginError(res, e.mismatch ? tx('SSO is misconfigured. Please tell an administrator.') : tx('The sign-in service can’t be reached.'));
     }
     return true;
   }
@@ -1096,8 +1096,8 @@ async function handlePublic(req, res, url, serveStatic) {
     const st = pending.get(state);
     pending.delete(state);
     addCookie(res, cookieStr(req, 'mdn_oidc', '', 0));
-    if (!st || st.exp < Date.now() || parseCookies(req).mdn_oidc !== state) return loginError(res, tx('Die Anmeldung ist abgelaufen. Bitte erneut versuchen.')), true;
-    if (sp.get('error')) return loginError(res, `${tx('Anmeldung abgebrochen:')} ` + (sp.get('error_description') || sp.get('error'))), true;
+    if (!st || st.exp < Date.now() || parseCookies(req).mdn_oidc !== state) return loginError(res, tx('The sign-in has expired. Please try again.')), true;
+    if (sp.get('error')) return loginError(res, `${tx('Sign-in cancelled:')} ` + (sp.get('error_description') || sp.get('error'))), true;
     try {
       const d = await getDiscovery();
       const body = new URLSearchParams({ grant_type: 'authorization_code', code: sp.get('code') || '', redirect_uri: st.redirect, code_verifier: st.verifier });
@@ -1109,7 +1109,7 @@ async function handlePublic(req, res, url, serveStatic) {
       } else { body.set('client_id', OIDC.clientId); body.set('client_secret', OIDC.clientSecret); }
       const r = await fetch(d.token_endpoint, { method: 'POST', headers, body });
       const tok = await r.json().catch(() => ({}));
-      if (!r.ok || !tok.id_token) throw new Error(`${tx('Token-Abruf fehlgeschlagen:')} ` + (tok.error_description || tok.error || 'HTTP ' + r.status));
+      if (!r.ok || !tok.id_token) throw new Error(`${tx('Token request failed:')} ` + (tok.error_description || tok.error || 'HTTP ' + r.status));
       let claims = await verifyIdToken(tok.id_token, st.nonce);
       if (d.userinfo_endpoint && tok.access_token) {
         try {
@@ -1122,14 +1122,14 @@ async function handlePublic(req, res, url, serveStatic) {
       redirect(res, st.next);
     } catch (e) {
       console.error('OIDC:', e.message);
-      loginError(res, e instanceof HttpError ? e.message : `${tx('Anmeldung fehlgeschlagen:')} ` + e.message);
+      loginError(res, e instanceof HttpError ? e.message : `${tx('Sign-in failed:')} ` + e.message);
     }
     return true;
   }
   return false;
 }
 
-// Geschützte Benutzer-API: /api/me, /api/users
+// Protected user API: /api/me, /api/users
 async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
@@ -1141,15 +1141,15 @@ async function handleApi(req, res, url, user) {
     const b = await readJson(req);
     const newName = cleanName(b.name);
     if (newName && newName !== user.name) {
-      if (nameTaken(newName, user)) throw new HttpError(409, tx('So heißt schon ein anderes Konto. Bitte wähl einen anderen Anzeigenamen.'));
+      if (nameTaken(newName, user)) throw new HttpError(409, tx('Another account already has this name. Please choose a different display name.'));
       user.name = newName;
     }
     if (typeof b.email === 'string' && cleanEmail(b.email) !== (user.email || '')) {
       const mail = cleanEmail(b.email);
       if (/@mdnotes\.local$/i.test(mail) || (mail && db.users.some(u => u !== user && (u.email || '').toLowerCase() === mail.toLowerCase())))
-        throw new HttpError(409, tx('Diese E-Mail-Adresse kann nicht verwendet werden.'));
+        throw new HttpError(409, tx('This email address can’t be used.'));
       user.email = mail;
-      user.emailBySelf = true;   // selbst eingetragen → nicht für die SSO-Verknüpfung verwenden
+      user.emailBySelf = true;   // entered by the user → don't use it for SSO linking
     }
     if (b.prefs && typeof b.prefs === 'object') {
       const pr = { ...(user.prefs || {}) };
@@ -1162,14 +1162,14 @@ async function handleApi(req, res, url, user) {
       if (b.prefs.page === 'sanft' || b.prefs.page === 'blatt') pr.page = b.prefs.page;
       if (['schmal', 'normal', 'breit', 'voll'].includes(b.prefs.width)) pr.width = b.prefs.width;
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
-      if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = Sprache des Browsers
+      if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;
     }
     if (b.newPassword !== undefined) {
-      // SSO-Konten: kein selbst gesetztes Passwort. Sonst käme man nach einer Sperre beim Anbieter weiter hinein,
-      // und eine gestohlene Sitzung ließe sich in einen dauerhaften Zugang verwandeln.
-      if (!user.passwordHash) throw new HttpError(403, keysOf(user).length ? tx('Dein Konto hat kein Passwort.') : tx('Du meldest dich über SSO an. Ein Passwort kann nur ein Administrator vergeben.'));
-      await confirmPassword(user, str(b.currentPassword), tx('Das aktuelle Passwort ist falsch.'));
+      // SSO accounts: no password set by the user. Otherwise people could still get in after being blocked at the provider,
+      // and a stolen session could be turned into permanent access.
+      if (!user.passwordHash) throw new HttpError(403, keysOf(user).length ? tx('Your account has no password.') : tx('You sign in via SSO. Only an administrator can assign a password.'));
+      await confirmPassword(user, str(b.currentPassword), tx('The current password is wrong.'));
       checkPasswordRules(b.newPassword);
       user.passwordHash = await hashPassword(b.newPassword);
       dropSessionsOf(user.id, req.sessionKey);
@@ -1181,8 +1181,8 @@ async function handleApi(req, res, url, user) {
 
   if (p === '/api/me/confirm' && m === 'POST') {
     const b = await readJson(req);
-    // Eine neue SSO-Anmeldung zählt ebenfalls als Bestätigung (startSession)
-    if (!PASSWORD_LOGIN || !(user.passwordHash || keysOf(user).length)) throw new HttpError(400, tx('Melde dich zur Bestätigung noch einmal über SSO an.'));
+    // A new SSO sign-in counts as confirmation too (startSession)
+    if (!PASSWORD_LOGIN || !(user.passwordHash || keysOf(user).length)) throw new HttpError(400, tx('Sign in via SSO once more to confirm.'));
     await confirmIdentity(req, user, b);
     const s = sessions[req.sessionKey];
     if (s) { s.sudo = Date.now(); saveSessions(); }
@@ -1191,10 +1191,10 @@ async function handleApi(req, res, url, user) {
     return true;
   }
 
-  // Anmeldewege im eigenen Konto. Jede Änderung braucht eine frische Bestätigung (confirmIdentity).
+  // Ways to sign in for your own account. Every change needs a fresh confirmation (confirmIdentity).
   if (p.startsWith('/api/me/2fa/') && m === 'POST') {
     const b = await readJson(req);
-    if (!user.passwordHash) throw new HttpError(400, tx('Die 2FA gibt es nur bei Anmeldung mit Passwort.'));
+    if (!user.passwordHash) throw new HttpError(400, tx('2FA is only available when signing in with a password.'));
     if (p === '/api/me/2fa/start') {
       needVault();
       await confirmIdentity(req, user, b);
@@ -1204,20 +1204,20 @@ async function handleApi(req, res, url, user) {
     }
     if (p === '/api/me/2fa/confirm') {
       const { t, user: owner, drop } = useTicket(b.token, ['change']);
-      if (owner.id !== user.id || t.sess !== req.sessionKey) throw new HttpError(410, tx('Dieser Schritt ist abgelaufen. Bitte fang noch einmal an.'));
-      if (++t.tries > TICKET_TRIES) { drop(); throw new HttpError(410, tx('Zu viele falsche Codes. Bitte fang noch einmal an.')); }
+      if (owner.id !== user.id || t.sess !== req.sessionKey) throw new HttpError(410, tx('This step has expired. Please start again.'));
+      if (++t.tries > TICKET_TRIES) { drop(); throw new HttpError(410, tx('Too many wrong codes. Please start again.')); }
       const recovery = confirmSecret(user, t.secret, b.code);
-      drop(); dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);   // andere Geräte müssen sich neu anmelden
+      drop(); dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);   // other devices have to sign in again
       upgradeSession(req);
       await saveUsers();
       json(res, 200, { ok: true, recovery });
       return true;
     }
     if (p === '/api/me/2fa/disable') {
-      if (!user.totp) throw new HttpError(400, tx('Codes aus der App sind nicht eingerichtet.'));
-      if (needs2fa(user) && !keysOf(user).length) throw new HttpError(400, tx('Für dein Konto ist ein zweiter Faktor Pflicht. Richte zuerst einen Passkey ein.'));
+      if (!user.totp) throw new HttpError(400, tx('Codes from the app are not set up.'));
+      if (needs2fa(user) && !keysOf(user).length) throw new HttpError(400, tx('A second factor is required for your account. Set up a passkey first.'));
       await confirmIdentity(req, user, b);
-      if (needs2fa(user) && !keysOf(user).length) throw new HttpError(409, tx('Die Anmeldung wurde inzwischen geändert.'));
+      if (needs2fa(user) && !keysOf(user).length) throw new HttpError(409, tx('The sign-in was changed in the meantime.'));
       user.totp = null;
       if (!hasSecond(user)) user.recovery = [];
       dropTicketsOf(user.id);
@@ -1226,7 +1226,7 @@ async function handleApi(req, res, url, user) {
       return true;
     }
     if (p === '/api/me/2fa/recovery') {
-      if (!hasSecond(user)) throw new HttpError(400, tx('Für dieses Konto ist noch keine 2FA eingerichtet.'));
+      if (!hasSecond(user)) throw new HttpError(400, tx('2FA is not set up for this account yet.'));
       if (b.passkey) checkPasskey(b.passkey, confirmCtx(req, user), user); else checkSecond(user, b.code);
       const recovery = newRecoveryFor(user);
       await saveUsers();
@@ -1235,11 +1235,11 @@ async function handleApi(req, res, url, user) {
     }
   }
 
-  // Passkeys und Passwort im eigenen Konto
+  // Passkeys and password in your own account
   if (/^\/api\/me\/(passkeys|password)\//.test(p) && m === 'POST') {
     const b = await readJson(req), here = keysOf(user);
-    // Reine SSO-Konten nicht: Sonst käme man nach einer Sperre beim Anbieter mit dem Passkey weiter hinein
-    if (!user.passwordHash && !here.length) throw new HttpError(403, tx('Du meldest dich über SSO an. Passkeys verwaltest du dort.'));
+    // Not for SSO-only accounts: otherwise people could still get in with the passkey after being blocked at the provider
+    if (!user.passwordHash && !here.length) throw new HttpError(403, tx('You sign in via SSO. You manage passkeys there.'));
     const regCtx = `new:${user.id}:${req.sessionKey}`;
     if (p === '/api/me/passkeys/ask') { json(res, 200, askOptions(req, confirmCtx(req, user), user)); return true; }
     if (p === '/api/me/passkeys/start') {
@@ -1252,7 +1252,7 @@ async function handleApi(req, res, url, user) {
     if (p === '/api/me/passkeys/add') {
       const first = !hasSecond(user);
       const recovery = addPasskey(req, user, b.passkey, b.name, regCtx);
-      if (first) { dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey); }   // ab jetzt reicht das Passwort allein nicht mehr
+      if (first) { dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey); }   // from now on the password alone is no longer enough
       upgradeSession(req);
       await saveUsers();
       json(res, 200, { ok: true, recovery });
@@ -1261,34 +1261,34 @@ async function handleApi(req, res, url, user) {
     if (p === '/api/me/passkeys/remove') {
       const id = str(b.id);
       const check = () => {
-        if (!keysOf(user).some(k => k.id === id)) throw new HttpError(404, tx('Diesen Passkey gibt es nicht mehr.'));
+        if (!keysOf(user).some(k => k.id === id)) throw new HttpError(404, tx('This passkey no longer exists.'));
         if (keysOf(user).length > 1) return;
-        if (!user.passwordHash) throw new HttpError(400, tx('Das ist dein einziger Zugang. Richte zuerst einen weiteren Passkey ein oder setz ein Passwort.'));
-        if (needs2fa(user) && !user.totp) throw new HttpError(400, tx('Für dein Konto ist ein zweiter Faktor Pflicht. Richte zuerst die Authenticator-App oder einen weiteren Passkey ein.'));
+        if (!user.passwordHash) throw new HttpError(400, tx('This is your only way in. Set up another passkey or set a password first.'));
+        if (needs2fa(user) && !user.totp) throw new HttpError(400, tx('A second factor is required for your account. Set up the authenticator app or another passkey first.'));
       };
       check();
       await confirmIdentity(req, user, b);
-      check();   // während der Bestätigung kann sich etwas geändert haben
+      check();   // something may have changed during the confirmation
       user.passkeys = keysOf(user).filter(k => k.id !== id);
       if (!hasSecond(user)) user.recovery = [];
-      dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);   // das Gerät ist vielleicht verloren
+      dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);   // the device may be lost
       await saveUsers();
       json(res, 200, { ok: true });
       return true;
     }
-    // Passwort löschen: nur mit frisch bestätigtem Passkey. Damit steht fest, dass er funktioniert.
+    // Delete the password: only with a freshly confirmed passkey. This proves that it works.
     if (p === '/api/me/password/remove') {
-      if (!user.passwordHash) throw new HttpError(400, tx('Dein Konto hat kein Passwort.'));
-      if (!here.length) throw new HttpError(400, tx('Richte zuerst einen Passkey ein.'));
+      if (!user.passwordHash) throw new HttpError(400, tx('Your account has no password.'));
+      if (!here.length) throw new HttpError(400, tx('Set up a passkey first.'));
       checkPasskey(b.passkey, confirmCtx(req, user), user);
-      user.passwordHash = null; user.totp = null; user.recovery = [];   // beides gilt nur zusammen mit einem Passwort
+      user.passwordHash = null; user.totp = null; user.recovery = [];   // both are only valid together with a password
       dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);
       await saveUsers();
       json(res, 200, { ok: true, user: publicUser(user) });
       return true;
     }
     if (p === '/api/me/password/set') {
-      if (user.passwordHash) throw new HttpError(400, tx('Dein Konto hat schon ein Passwort.'));
+      if (user.passwordHash) throw new HttpError(400, tx('Your account already has a password.'));
       checkPasswordRules(b.newPassword);
       checkPasskey(b.passkey, confirmCtx(req, user), user);
       user.passwordHash = await hashPassword(b.newPassword);
@@ -1300,22 +1300,22 @@ async function handleApi(req, res, url, user) {
     }
   }
 
-  // Anmelde-Einstellungen
+  // Sign-in settings
   if (p === '/api/settings/general' && (m === 'GET' || m === 'PUT')) {
-    if (user.role !== 'admin') throw new HttpError(403, tx('Nur für Administratoren.'));
+    if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     if (m === 'PUT') { needSudo(req); await saveGeneral(req, await readJson(req), user); }
     json(res, 200, generalView(req));
     return true;
   }
   if (p === '/api/settings/password' && m === 'PUT') {
-    if (user.role !== 'admin') throw new HttpError(403, tx('Nur für Administratoren.'));
+    if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     needSudo(req);
     await setPasswordLogin(req, user, (await readJson(req)).allowed);
     json(res, 200, oidcView(req, user));
     return true;
   }
   if (p === '/api/settings/oidc' || p === '/api/settings/oidc/test') {
-    if (user.role !== 'admin') throw new HttpError(403, tx('Nur für Administratoren.'));
+    if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     if (p.endsWith('/test') && m === 'POST') {
       const b = await readJson(req);
       json(res, 200, { ok: true, ...await probeOidc(oidcFromEnv.length ? OIDC.issuer : cleanIssuer(b.issuer)) });
@@ -1328,7 +1328,7 @@ async function handleApi(req, res, url, user) {
   }
 
   if (p.startsWith('/api/users')) {
-    if (user.role !== 'admin') throw new HttpError(403, tx('Nur für Administratoren.'));
+    if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     if (m !== 'GET') needSudo(req);
     if (p === '/api/users' && m === 'GET') {
       json(res, 200, { users: db.users.map(publicUser), roles: ROLES, totpUnreadable: db.users.filter(u => u.totp && !vault.isCurrent(u.totp.secret)).length, oidc: OIDC.enabled ? { name: OIDC.name, adminGroup: OIDC.adminGroup } : null });
@@ -1336,7 +1336,7 @@ async function handleApi(req, res, url, user) {
     }
     if (p === '/api/users' && m === 'POST') {
       const b = await readJson(req);
-      if (!b.password && !OIDC.enabled) throw new HttpError(400, tx('Bitte ein Passwort vergeben.'));
+      if (!b.password && !OIDC.enabled) throw new HttpError(400, tx('Please assign a password.'));
       const u = await createUser({ username: b.username, name: b.name, email: b.email, role: b.role || 'editor', password: b.password || null });
       json(res, 201, { ok: true, user: publicUser(u) });
       return true;
@@ -1344,29 +1344,29 @@ async function handleApi(req, res, url, user) {
     const mm = /^\/api\/users\/([\w-]+)$/.exec(p);
     if (mm) {
       const target = findUser(mm[1]);
-      if (!target) throw new HttpError(404, tx('Benutzer nicht gefunden.'));
+      if (!target) throw new HttpError(404, tx('User not found.'));
       if (m === 'PATCH') {
         const b = await readJson(req);
         const lastAdmin = target.role === 'admin' && admins().length <= 1;
         if (b.reset2fa && target.id !== user.id && !b.password && !target.passwordHash && !target.oidc)
-          throw new HttpError(400, tx('Dieses Konto hat kein Passwort. Vergib gleichzeitig ein neues, sonst kommt niemand mehr hinein.'));
+          throw new HttpError(400, tx('This account has no password. Assign a new one at the same time, otherwise nobody can get in any more.'));
         if (b.role !== undefined) {
-          if (!ROLES.includes(b.role)) throw new HttpError(400, tx('Ungültige Rolle.'));
-          if (lastAdmin && b.role !== 'admin') throw new HttpError(400, tx('Es muss mindestens einen Administrator geben.'));
+          if (!ROLES.includes(b.role)) throw new HttpError(400, tx('Invalid role.'));
+          if (lastAdmin && b.role !== 'admin') throw new HttpError(400, tx('There must be at least one administrator.'));
           target.role = b.role;
         }
         if (b.disabled !== undefined) {
-          if (target.id === user.id) throw new HttpError(400, tx('Du kannst dich nicht selbst deaktivieren.'));
-          if (lastAdmin && b.disabled) throw new HttpError(400, tx('Es muss mindestens einen Administrator geben.'));
+          if (target.id === user.id) throw new HttpError(400, tx('You can’t deactivate yourself.'));
+          if (lastAdmin && b.disabled) throw new HttpError(400, tx('There must be at least one administrator.'));
           target.disabled = !!b.disabled;
           if (target.disabled) dropSessionsOf(target.id);
         }
         if (cleanName(b.name)) target.name = cleanName(b.name);
-        // Nur eine wirklich geänderte Adresse gilt als vom Administrator eingetragen (das Formular schickt sie immer mit)
+        // Only an address that really changed counts as entered by the administrator (the form always sends it)
         if (typeof b.email === 'string' && cleanEmail(b.email) !== (target.email || '')) { target.email = cleanEmail(b.email); delete target.emailBySelf; }
         if (b.username !== undefined && b.username !== target.username) {
           const n = cleanUsername(b.username);
-          if (byName(n) && byName(n) !== target) throw new HttpError(409, tx('Benutzername ist bereits vergeben.'));
+          if (byName(n) && byName(n) !== target) throw new HttpError(409, tx('The username is already taken.'));
           target.username = n;
         }
         if (b.password) {
@@ -1376,25 +1376,25 @@ async function handleApi(req, res, url, user) {
         }
         if (b.unlinkSso) target.oidc = null;
         if (b.reset2fa) {
-          if (target.id === user.id) throw new HttpError(400, tx('Deine eigene 2FA änderst du unter „Mein Konto“.'));
-          clearSecond(target, txLog`durch ${user.username}`);
+          if (target.id === user.id) throw new HttpError(400, tx('You change your own 2FA under “My account”.'));
+          clearSecond(target, txLog`by ${user.username}`);
         }
         await saveUsers();
         json(res, 200, { ok: true, user: publicUser(target) });
         return true;
       }
       if (m === 'DELETE') {
-        if (target.id === user.id) throw new HttpError(400, tx('Du kannst dich nicht selbst löschen.'));
-        if (target.role === 'admin' && admins().length <= 1) throw new HttpError(400, tx('Es muss mindestens einen Administrator geben.'));
+        if (target.id === user.id) throw new HttpError(400, tx('You can’t delete yourself.'));
+        if (target.role === 'admin' && admins().length <= 1) throw new HttpError(400, tx('There must be at least one administrator.'));
         db.users = db.users.filter(u => u !== target);
         dropTicketsOf(target.id);
         dropSessionsOf(target.id);
         await saveUsers();
-        // erst danach seine privaten Dateien entfernen (er kann sich ab jetzt nicht mehr anmelden)
+        // only then remove their private files (they can no longer sign in from now on)
         let removed = null;
         if (hooks.userDeleted) {
           try { removed = await hooks.userDeleted(target); }
-          catch (e) { console.error(txLog('Private Dateien konnten nicht gelöscht werden:'), e.message); removed = { error: true }; }
+          catch (e) { console.error(txLog('Private files could not be deleted:'), e.message); removed = { error: true }; }
         }
         json(res, 200, { ok: true, privateRemoved: !!(removed && !removed.error), privateError: !!(removed && removed.error) });
         return true;
@@ -1405,7 +1405,7 @@ async function handleApi(req, res, url, user) {
 }
 
 const canWrite = u => u && (u.role === 'admin' || u.role === 'editor');
-// Rückmeldungen an den Server (z. B. private Notizen beim Löschen eines Benutzers entfernen)
+// Callbacks to the server (e.g. remove private notes when a user is deleted)
 let hooks = {};
 const setHooks = h => { hooks = { ...hooks, ...h }; };
 

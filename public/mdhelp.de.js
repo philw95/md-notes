@@ -1,4 +1,4 @@
-/* Inhalte der Markdown-Hilfe (aus /tmp/gen/help.py erzeugt) */
+/* German version of mdhelp.js (same entries, same order) */
 window.MDN_HELP = [
  {
   "group": "Markdown",

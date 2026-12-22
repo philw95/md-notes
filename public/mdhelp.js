@@ -1,4 +1,4 @@
-/* Contents of the Markdown help, English version of mdhelp.js (same entries, same order) */
+/* Contents of the Markdown help. The German version is mdhelp.de.js (same entries, same order) */
 window.MDN_HELP = [
  {
   "group": "Markdown",

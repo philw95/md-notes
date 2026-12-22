@@ -1,5 +1,5 @@
-// Browser-Teil für das gemeinsame Live-Bearbeiten.
-// Wird mit `npm run build` zu public/vendor/collab.js gebündelt.
+// Browser part for editing together live.
+// Bundled into public/vendor/collab.js with `npm run build`.
 import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -9,8 +9,8 @@ import { CodemirrorBinding } from 'y-codemirror';
 
 const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_CONTROL = 100;
 
-// Verbindung zum Server für genau eine Notiz.
-// Kümmert sich um Sync, Anwesenheit, Neuverbinden und Server-Neustarts (Epoche).
+// Connection to the server for exactly one note.
+// Takes care of sync, presence, reconnecting and server restarts (epoch).
 class CollabSession {
   constructor({ path, user, onStatus, onControl, onSynced, onReset }) {
     this.path = path;
@@ -23,7 +23,7 @@ class CollabSession {
     this.synced = false;
     this.closed = false;
     this.retry = 0;
-    this.unsynced = false; // lokale Änderungen, die der Server noch nicht bestätigt hat
+    this.unsynced = false; // local changes the server has not confirmed yet
     this._newDoc();
     this.connect();
   }
@@ -34,7 +34,7 @@ class CollabSession {
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     this.awareness.setLocalState({ user: this.user });
     this.doc.on('update', (update, origin) => {
-      if (origin === this) return; // kam vom Server
+      if (origin === this) return; // came from the server
       this.unsynced = true;
       const enc = encoding.createEncoder();
       encoding.writeVarUint(enc, MSG_SYNC);
@@ -69,7 +69,7 @@ class CollabSession {
       if (ev.code === 4001) { this.onControl({ type: 'deleted' }); return; }
       if (ev.code === 4004) { this.onStatus('error'); return; }
       this.onStatus('offline');
-      // Neu verbinden mit wachsender Wartezeit (max. 10 s)
+      // Reconnect with increasing waiting time (max. 10 s)
       const wait = Math.min(10000, 500 * 2 ** this.retry++);
       this.reconnectTimer = setTimeout(() => this.connect(), wait);
     };
@@ -98,7 +98,7 @@ class CollabSession {
         this.retry = 0;
         this.onStatus('online');
         if (this._pendingText !== undefined) {
-          // nach Server-Neustart: eigene, noch nicht gespeicherte Änderungen wieder einspielen
+          // after a server restart: apply our own unsaved changes again
           const local = this._pendingText;
           this._pendingText = undefined;
           this.onSynced(true, local);
@@ -112,8 +112,8 @@ class CollabSession {
   _hello(msg) {
     this.readonly = msg.readonly;
     if (this.epoch && this.epoch !== msg.epoch) {
-      // Der Server hat das Dokument neu geladen (z. B. Neustart). Lokales Dokument verwerfen,
-      // ungespeicherte Änderungen merken und nach dem Sync wieder anwenden.
+      // The server has reloaded the document (e.g. restart). Discard the local document,
+      // remember unsaved changes and apply them again after the sync.
       const local = this.text.toString();
       const hadUnsynced = this.unsynced;
       const oldAwareness = this.awareness.getLocalState();
@@ -130,7 +130,7 @@ class CollabSession {
     encoding.writeVarUint(enc, MSG_SYNC);
     syncProtocol.writeSyncStep1(enc, this.doc);
     this.ws.send(encoding.toUint8Array(enc));
-    // eigenen Stand gleich mitschicken (offline gemachte Änderungen)
+    // send our own state right away (changes made offline)
     const enc2 = encoding.createEncoder();
     encoding.writeVarUint(enc2, MSG_SYNC);
     syncProtocol.writeSyncStep2(enc2, this.doc);
@@ -164,7 +164,7 @@ class CollabSession {
   }
 }
 
-// Text minimal ändern (für das Wiedereinspielen und Wiederherstellen)
+// Change the text minimally (for reapplying and restoring)
 function applyText(ytext, next, origin) {
   const cur = ytext.toString();
   if (cur === next) return;

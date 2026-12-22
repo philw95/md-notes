@@ -1,4 +1,4 @@
-// Oberfläche im echten Browser (Chromium). Schlägt ein Test fehl, liegt ein Bild davon in test/browser/screenshots/.
+// Interface in a real browser (Chromium). If a test fails, a picture of it is in test/browser/screenshots/.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,8 +11,8 @@ let browser;
 test.before(async () => { browser = await chromium.launch(); });
 test.after(() => browser?.close());
 
-// Öffnet die App, auf Wunsch schon angemeldet, mit einem virtuellen Passkey-Gerät
-async function open(server, cookie, locale = 'de-DE') {
+// Opens the app, already signed in if requested, with a virtual passkey device
+async function open(server, cookie, locale = 'en-US') {
   const context = await browser.newContext({ viewport: { width: 1200, height: 1000 }, locale });
   if (cookie) await context.addCookies([{ name: 'mdn_session', value: decodeURIComponent(cookie.slice('mdn_session='.length)), url: server.url }]);
   const page = await context.newPage();
@@ -27,53 +27,53 @@ async function open(server, cookie, locale = 'de-DE') {
 }
 const menu = async (page, item) => { await page.click('#btnUser'); await page.click(`#menu >> text=${item}`); };
 
-// Wie test(), prüft aber zusätzlich auf Skriptfehler und macht bei einem Fehlschlag ein Bild
+// Like test(), but also checks for script errors and takes a picture if it fails
 const ui = (name, run) => test(name, async () => {
   const pages = [];
   try {
     await run(async (...args) => { const p = await open(...args); pages.push(p); return p; });
-    assert.deepEqual(pages.flatMap(p => p.errors), [], 'Skriptfehler auf der Seite');
+    assert.deepEqual(pages.flatMap(p => p.errors), [], 'script errors on the page');
   } catch (e) {
     for (const [i, p] of pages.entries()) await p.screenshot({ path: path.join(__dirname, 'screenshots', `${name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${i + 1}.png`) }).catch(() => {});
     throw e;
   } finally { for (const p of pages) await p.context().close(); }
 });
 
-ui('Einrichten mit Passkey, abmelden, mit Passkey anmelden', async open => {
+ui('Setup with a passkey, sign out, sign in with the passkey', async open => {
   const s = await startServer(), page = await open(s);
   await page.fill('#name', 'Anna Admin'); await page.fill('#username', 'anna');
-  await page.fill('#password', 'anna-passwort-1'); await page.fill('#password2', 'anna-passwort-1');
+  await page.fill('#password', 'anna-password-1'); await page.fill('#password2', 'anna-password-1');
   await page.click('#submit');
-  await page.click('text=Stattdessen einen Passkey einrichten');
+  await page.click('text=Set up a passkey instead');
   await page.click('#step2Btn');
   await page.check('[data-kept]');
   await page.click('#step2Btn');
   await page.waitForSelector('#dashboard h1');
-  await menu(page, 'Abmelden');
+  await menu(page, 'Sign out');
   await page.click('#pkBtn');
   await page.waitForSelector('#dashboard h1');
 });
 
-ui('Passwort löschen: Warnung mit Häkchen', async open => {
+ui('Deleting the password: warning with a checkbox', async open => {
   const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), page = await open(s, bob.cookie);
-  await menu(page, 'Mein Konto');
+  await menu(page, 'My account');
   await page.click('[data-pk-add]');
   await page.fill('#idPw', bob.password); await page.click('[data-ok]');
   await page.waitForSelector('#pkName'); await page.click('[data-ok]');
   await page.check('[data-kept]'); await page.click('[data-ok]');
-  await menu(page, 'Mein Konto');
+  await menu(page, 'My account');
   await page.click('[data-pw-del]');
   await page.click('[data-ok]');
   await page.waitForSelector('.m-err:not([hidden])');
-  assert.equal((await s.get('/api/me', bob.cookie)).body.user.hasPassword, true, 'ohne Häkchen passiert nichts');
+  assert.equal((await s.get('/api/me', bob.cookie)).body.user.hasPassword, true, 'nothing happens without the tick');
   await page.check('#pwGone'); await page.click('[data-ok]');
   await page.waitForSelector('.pk-only');
   assert.equal((await s.get('/api/me', bob.cookie)).body.user.hasPassword, false);
 });
 
-ui('Server-Einstellungen: gesperrte Werte, Warnung bei 2FA', async open => {
+ui('Server settings: locked values, warning about 2FA', async open => {
   const s = await startServer({ env: { SESSION_DAYS: '14' } }), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
-  await menu(page, 'Server-Einstellungen');
+  await menu(page, 'Server settings');
   await page.waitForSelector('#sv-sessionDays');
   assert.equal(await page.isEditable('#sv-sessionDays'), false);
   assert.match(await page.textContent('.sv-table'), /PORT.*HOST.*NOTES_DIR.*DATA_DIR/s);
@@ -83,105 +83,111 @@ ui('Server-Einstellungen: gesperrte Werte, Warnung bei 2FA', async open => {
   assert.equal((await s.get('/api/settings/general', admin.cookie)).body.values.require2fa, 'admin');
 });
 
-ui('Bestätigung nach 10 Minuten: das offene Formular bleibt erhalten', async open => {
+ui('Confirmation after 10 minutes: the open form is kept', async open => {
   const first = await startServer(), admin = await first.setupAdmin();
   await first.stop();
   const sessions = first.read('sessions.json');
   for (const x of Object.values(sessions)) x.sudo = 0;
   const s = await startServer({ dir: first.dir, env: { SECRET_KEY: first.key }, files: { 'sessions.json': sessions } }), page = await open(s, admin.cookie);
-  await menu(page, 'Server-Einstellungen');
+  await menu(page, 'Server settings');
   await page.fill('#sv-sessionDays', '21'); await page.click('[data-save]');
   await page.waitForSelector('.sudo');
   await page.keyboard.press('Escape');
   assert.equal(await page.inputValue('#sv-sessionDays'), '21');
   await page.click('[data-save]');
-  // Sofort lostippen: Das Fenster darf den Cursor nicht nachträglich zurück ins Passwortfeld holen
+  // Start typing right away: the window must not take the cursor back to the password field afterwards
   await page.waitForSelector('#suCode');
   await page.evaluate(() => { const i = document.querySelector('#suCode'); i.focus(); });
   await page.waitForTimeout(60);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'suCode');
   await page.fill('#suPw', admin.password); await page.fill('#suCode', admin.recovery[0]);
   await page.click('.sudo [type=submit]');
-  await page.waitForSelector('text=Gespeichert');
+  await page.waitForSelector('text=Saved');
   assert.equal((await s.get('/api/settings/general', admin.cookie)).body.values.sessionDays, 21);
 });
 
-ui('Notizen: Schadcode läuft nicht, Diagramme und Formeln werden gezeichnet', async open => {
+ui('Notes: malicious code does not run, diagrams and formulas are drawn', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
-  const bad = 'window.angriff=1';
+  const bad = 'window.attacked=1';
   await s.put('/api/file', { path: 'test.md', content: [
-    '# Test', `<img src=x onerror="${bad}">`, `<script>${bad}</script>`, `[klick](javascript:${bad})`, `<svg onload="${bad}"></svg>`, `<iframe srcdoc="<script>parent.${bad}</script>"></iframe>`,
+    '# Test', `<img src=x onerror="${bad}">`, `<script>${bad}</script>`, `[click](javascript:${bad})`, `<svg onload="${bad}"></svg>`, `<iframe srcdoc="<script>parent.${bad}</script>"></iframe>`,
     `[[a"><img src=x onerror=${bad}>]]`, '$E = mc^2$',
-    '```mermaid', 'flowchart LR', `  A["<img src=x onerror=${bad}>"] --> B[Ende]`, `  click B href "javascript:${bad}"`, '```',
-    '```mermaid', 'sequenceDiagram', '  Anna->>Bob: Hallo', '```',
+    '```mermaid', 'flowchart LR', `  A["<img src=x onerror=${bad}>"] --> B[End]`, `  click B href "javascript:${bad}"`, '```',
+    '```mermaid', 'sequenceDiagram', '  Anna->>Bob: Hello', '```',
   ].join('\n\n').replace(/(```mermaid[\s\S]*?```)/g, m => m.replace(/\n\n/g, '\n')) }, admin.cookie);
   const page = await open(s, admin.cookie);
   await page.goto(s.url + '/#/test.md'); await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('#preview .mermaid-box svg').length === 2);
   await page.waitForSelector('#preview .katex');
   for (const a of await page.$$('#preview a')) await a.evaluate(x => x.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
-  assert.equal(await page.evaluate(() => window.angriff), undefined);
+  assert.equal(await page.evaluate(() => window.attacked), undefined);
   assert.equal(await page.locator('#preview script, #preview iframe, #preview [onerror], #preview [onload]').count(), 0);
 });
 
-ui('Schreiben im Editor landet in der Datei', async open => {
+ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
-  await s.put('/api/file', { path: 'neu.md', content: 'Anfang' }, admin.cookie);
+  await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);
   const page = await open(s, admin.cookie);
-  await page.goto(s.url + '/#/neu.md'); await page.reload();
-  await page.waitForSelector('#preview >> text=Anfang');
+  await page.goto(s.url + '/#/new.md'); await page.reload();
+  await page.waitForSelector('#preview >> text=Start');
   await page.click('#btnEdit');
   await page.click('#viewSeg [data-view=edit]');
   await page.click('.CodeMirror-lines');
-  await page.keyboard.press('Control+End'); await page.keyboard.type(' und mehr');
+  await page.keyboard.press('Control+End'); await page.keyboard.type(' and more');
   await page.waitForTimeout(1800);
-  assert.equal((await s.get('/api/file?path=neu.md', admin.cookie)).body.content, 'Anfang und mehr');
+  assert.equal((await s.get('/api/file?path=new.md', admin.cookie)).body.content, 'Start and more');
 });
 
-// Alles, was man auf der Seite lesen kann, auch Tooltips und Platzhalter
+// Everything people can read on the page, including tooltips and placeholders
 const visibleText = page => page.evaluate(() => {
   const out = [document.title];
   for (const el of document.querySelectorAll('body *')) {
-    if (['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName) && el.closest('#pLang, #sv-serverLang') || ['SCRIPT', 'STYLE'].includes(el.tagName)) continue;
+    if (['SCRIPT', 'STYLE'].includes(el.tagName) || el.tagName === 'OPTION' && el.closest('#pLang, #sv-serverLang') || el.closest('#preview, #live, .CodeMirror, #tree, code')) continue;
     for (const a of ['title', 'placeholder', 'aria-label']) if (el.getAttribute(a)) out.push(el.getAttribute(a));
     for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) out.push(n.data.trim());
   }
   return out;
 });
-// Deutsch ist, was Umlaute enthält oder im Wörterbuch nur auf der deutschen Seite vorkommt
-const { en: EN } = require('../../i18n').DICT;
-const words = list => list.flatMap(t => t.replace(/<[^>]*>/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []);
-const english = new Set(words([...Object.values(EN), fs.readFileSync(path.join(__dirname, '../../welcome.md'), 'utf8')])), german = new Set(words(Object.keys(EN)).filter(w => !english.has(w)));
-const isGerman = text => /[äöüÄÖÜß„]/.test(text) || words([text.replace(/\b[A-Z_]{2,}\b/g, ' ')]).some(w => german.has(w));   // ohne Namen wie NOTES_DIR und „AM“
+// A text is in the wrong language if it contains words that only occur on the other side of the dictionary
+const { de: DE } = require('../../i18n').DICT;
+const words = list => new Set(list.flatMap(t => t.replace(/<[^>]*>|\b[A-Z_]{2,}\b|https?:\S+|(?:^|\s)\/\S+/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []));
+const help = f => fs.readFileSync(path.join(__dirname, '../../public', f), 'utf8').replace(/\\n/g, ' ');
+const both = { en: words([...Object.keys(DE), help('mdhelp.js')]), de: words([...Object.values(DE), help('mdhelp.de.js')]) };
+const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 'groups'];   // the same in both languages: names of designs, technical values
+const foreign = (lang, text) => { if (SAME.includes(text)) return false; const other = lang === 'en' ? 'de' : 'en'; return [...words([text])].some(w => both[other].has(w) && !both[lang].has(w)); };
 
-ui('Englischer Browser: nirgends bleibt deutscher Text stehen', async open => {
-  const s = await startServer({ env: { GIT: 'auto', TRUST_PROXY: 'false' } }), admin = await s.setupAdmin(), page = await open(s, admin.cookie, 'en-US');
-  await s.addUser(admin, 'bob', 'viewer');
-  const check = async where => assert.deepEqual((await visibleText(page)).filter(isGerman), [], where);
+const NAMES = {
+  en: ['Welcome', 'My account', 'Choose design', 'User management', 'Sign-in and SSO', 'Versioning (Git)', 'Server settings'],
+  de: ['Willkommen', 'Mein Konto', 'Design wählen', 'Benutzerverwaltung', 'Anmeldung und SSO', 'Versionierung (Git)', 'Server-Einstellungen'],
+};
+for (const [locale, lang] of [['en-US', 'en'], ['de-DE', 'de']]) ui(`Browser language ${lang}: no text in the other language`, async open => {
+  const s = await startServer({ env: { GIT: 'auto' } }), admin = await s.setupAdmin(), [welcome, ...items] = NAMES[lang], page = await open(s, admin.cookie, locale);
+  const check = async where => { await page.waitForTimeout(120); assert.deepEqual((await visibleText(page)).filter(t => foreign(lang, t)), [], where); };
   await page.waitForSelector('#dashboard h1');
-  assert.equal(await page.getAttribute('html', 'lang'), 'en');
-  await page.click('.tree >> text=Welcome'); await page.waitForSelector('#preview h1'); await check('Notiz');
+  assert.equal(await page.getAttribute('html', 'lang'), lang);
+  await page.click(`.tree >> text=${welcome}`); await page.waitForSelector('#preview h1'); await check('note');
   await page.click('#btnEdit');
-  for (const view of ['live', 'edit', 'split']) { await page.click(`#viewSeg [data-view=${view}]`); await page.waitForTimeout(150); await check(view); }
-  await page.click('.CodeMirror-lines'); await page.keyboard.type('x'); await page.click('.CodeMirror-lines', { button: 'right' }); await page.waitForTimeout(100); await check('Kontextmenü');
-  await page.keyboard.press('Escape'); await page.mouse.click(5, 990);
-  for (const rail of ['search', 'tags', 'comments', 'files', 'home']) { await page.click(`[data-rail=${rail}]`); await page.waitForTimeout(150); await check(rail); }
-  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(120); if (await page.isVisible('#modal')) await page.locator('#modal [data-cancel], #modal [data-close], #modal .m-close').first().click(); };
-  for (const item of ['My account', 'Choose design', 'User management', 'Sign-in and SSO', 'Versioning (Git)', 'Server settings']) { await menu(page, item); await page.waitForSelector('#modal:not([hidden]) h3'); await page.waitForTimeout(150); await check(item); await close(); }
+  for (const view of ['live', 'edit', 'split']) { await page.click(`#viewSeg [data-view=${view}]`); await check(view); }
+  for (const cmd of ['headmenu', 'callout', 'diagram', 'math']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#menu:not([hidden])'); await check('menu ' + cmd); await page.mouse.click(600, 985); }
+  for (const cmd of ['image', 'help']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#modal:not([hidden])'); await check(cmd); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
+  await page.click('.CodeMirror-lines'); await page.click('.CodeMirror-lines', { button: 'right' }); await check('context menu'); await page.keyboard.press('Escape');
+  for (const rail of ['search', 'tags', 'comments', 'files', 'home']) { await page.click(`[data-rail=${rail}]`); await check(rail); }
+  await s.addUser(admin, 'bob', 'viewer');
+  for (const item of items) { await menu(page, item); await page.waitForSelector('#modal:not([hidden]) h3'); await check(item); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
   if (!(await page.isVisible('#btnTrash'))) await page.click('[data-rail=files]');
-  await page.click('#btnTrash'); await page.waitForTimeout(200); await check('Papierkorb'); await close();
-  await page.click('#btnNewNote'); await page.waitForTimeout(100); await check('Neue Notiz'); await page.click('#dialogCancel');
-  await page.click('.tree >> text=Welcome', { button: 'right' }); await page.waitForTimeout(100); await check('Menü im Dateibaum');
+  await page.click('#btnTrash'); await check('trash'); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' });
+  await page.click('#btnNewNote'); await check('new note'); await page.click('#dialogCancel');
+  await page.click(`.tree >> text=${welcome}`, { button: 'right' }); await check('menu in the file tree');
 });
 
-ui('Sprache unter „Mein Konto“ umstellen – gilt danach auch auf der Login-Seite', async open => {
+ui('Changing the language under “My account” – also applies to the login page', async open => {
   const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), page = await open(s, bob.cookie);
-  await menu(page, 'Mein Konto');
-  await page.selectOption('#pLang', 'en');
+  await menu(page, 'My account');
+  await page.selectOption('#pLang', 'de');
   await Promise.all([page.waitForEvent('load'), page.click('[data-save]')]);
-  await page.waitForSelector('text=Daily note');
-  await menu(page, 'Sign out');
-  await page.waitForSelector('text=Welcome back.');
+  await page.waitForSelector('text=Tagesnotiz');
+  await menu(page, 'Abmelden');
+  await page.waitForSelector('text=Willkommen zurück.');
   await page.goto(s.url + '/login');
-  assert.equal(await page.textContent('#submit'), 'Sign in');
+  assert.equal(await page.textContent('#submit'), 'Anmelden');
 });

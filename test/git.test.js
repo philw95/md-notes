@@ -1,4 +1,4 @@
-// Versionierung mit Git und ihre Einstellungen
+// Versioning with Git and its settings
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,26 +13,32 @@ const settings = (s, admin, body) => s.put('/api/settings/git', body, admin.cook
 const write = (s, user, p, content) => s.put('/api/file', { path: p, content, force: true }, user.cookie);
 const commit = (s, user) => s.post('/api/git/commit', {}, user.cookie);
 
-test('Versionen tragen den echten Autor, private Namen stehen nie in der Nachricht', async () => {
+test('Versions carry the real author, private names never appear in the message', async () => {
   const s = await start(), bob = await s.addUser(await s.setupAdmin(), 'bob');
-  await write(s, bob, 'offen.md', 'x'); await commit(s, bob);
+  await write(s, bob, 'open.md', 'x'); await commit(s, bob);
   assert.equal(git(s.notes, 'log', '-1', '--format=%an'), 'bob');
-  await write(s, bob, `.private/${bob.id}/tagebuch.md`, 'x'); await commit(s, bob);
-  assert.ok(!git(s.notes, 'log', '--format=%B').includes('tagebuch'));
+  await write(s, bob, `.private/${bob.id}/diary.md`, 'x'); await commit(s, bob);
+  assert.ok(!git(s.notes, 'log', '--format=%B').includes('diary'));
 });
 
-test('Private Notizen ausschließen – der letzte Stand landet nicht mehr im Verlauf', async () => {
+test('The welcome note gets a version of its own', async () => {
+  const s = await start(), admin = await s.setupAdmin();
+  await write(s, admin, 'one.md', 'x'); await commit(s, admin);
+  assert.match(git(s.notes, 'log', '--format=%an: %s'), /^admin: Automatic: one\nMD Notes: Automatic: (\.gitignore, )?Welcome$/);
+});
+
+test('Excluding private notes – the latest state no longer ends up in the history', async () => {
   const s = await start(), admin = await s.setupAdmin(), own = `.private/${(await s.get('/api/me', admin.cookie)).body.user.id}/p.md`;
-  await write(s, admin, own, 'ERSTER'); await commit(s, admin);
-  await write(s, admin, own, 'ZWEITER');
+  await write(s, admin, own, 'FIRST'); await commit(s, admin);
+  await write(s, admin, own, 'SECOND');
   assert.equal((await settings(s, admin, { private: false })).body.privateVersioned, false);
   await commit(s, admin);
   assert.equal(git(s.notes, 'ls-files', '.private'), '');
-  assert.equal(git(s.notes, 'log', '--all', '-S', 'ZWEITER', '--oneline'), '');
-  assert.equal(fs.readFileSync(path.join(s.notes, own), 'utf8'), 'ZWEITER', 'die Datei selbst bleibt');
+  assert.equal(git(s.notes, 'log', '--all', '-S', 'SECOND', '--oneline'), '');
+  assert.equal(fs.readFileSync(path.join(s.notes, own), 'utf8'), 'SECOND', 'the file itself stays');
 });
 
-test('Private Notizen wieder einschließen – auch mit der früheren deutschen Zeile in der .gitignore', async () => {
+test('Including private notes again – also with the former German line in .gitignore', async () => {
   const s = await start(), admin = await s.setupAdmin(), file = path.join(s.notes, '.gitignore');
   await settings(s, admin, { private: false });
   assert.match(fs.readFileSync(file, 'utf8'), /# added by MD Notes: do not version private notes\n\.private\/\n/);
@@ -41,27 +47,27 @@ test('Private Notizen wieder einschließen – auch mit der früheren deutschen 
   assert.equal(fs.readFileSync(file, 'utf8'), '.trash/\n');
 });
 
-test('Übertragung: erst nach dem Einschalten, Zugangsdaten bleiben geheim', async () => {
+test('Push: only after turning it on, credentials stay secret', async () => {
   const s = await start(), admin = await s.setupAdmin(), remote = tempDir(), files = () => git(remote, 'ls-tree', '-r', '--name-only', 'main');
   git(remote, 'init', '-q', '--bare');
-  await write(s, admin, 'eins.md', 'x'); await commit(s, admin);
+  await write(s, admin, 'one.md', 'x'); await commit(s, admin);
   git(s.notes, 'branch', '-M', 'main'); git(s.notes, 'remote', 'add', 'origin', remote); git(s.notes, 'push', '-q', '-u', 'origin', 'main');
-  await write(s, admin, 'zwei.md', 'x'); await commit(s, admin); await sleep(300);
-  assert.ok(!files().includes('zwei.md'));
+  await write(s, admin, 'two.md', 'x'); await commit(s, admin); await sleep(300);
+  assert.ok(!files().includes('two.md'));
   await settings(s, admin, { push: true });
-  await until(() => files().includes('zwei.md'), 'Übertragung');
-  git(s.notes, 'remote', 'set-url', 'origin', 'http://nutzer:geheimes-token@127.0.0.1:9/x.git');
-  await write(s, admin, 'drei.md', 'x'); await commit(s, admin);
-  const view = await until(async () => { const v = (await s.get('/api/settings/git', admin.cookie)).body; return v.pushError && v; }, 'Fehlermeldung');
-  assert.ok(!JSON.stringify(view).includes('geheimes-token') && !s.log().includes('geheimes-token'));
+  await until(() => files().includes('two.md'), 'push');
+  git(s.notes, 'remote', 'set-url', 'origin', 'http://user:secret-token@127.0.0.1:9/x.git');
+  await write(s, admin, 'three.md', 'x'); await commit(s, admin);
+  const view = await until(async () => { const v = (await s.get('/api/settings/git', admin.cookie)).body; return v.pushError && v; }, 'error message');
+  assert.ok(!JSON.stringify(view).includes('secret-token') && !s.log().includes('secret-token'));
 });
 
-test('Ausschalten sichert Offenes, einzelne Variablen sperren einzelne Werte', async () => {
+test('Turning it off saves open changes, single variables lock single values', async () => {
   const s = await start({ GIT_PUSH: 'false' }), admin = await s.setupAdmin();
   assert.equal((await settings(s, admin, { push: true })).status, 409);
   assert.equal((await settings(s, admin, { delay: 2 })).status, 400);
-  await write(s, admin, 'offen.md', 'x');
+  await write(s, admin, 'open.md', 'x');
   assert.equal((await settings(s, admin, { mode: 'off' })).body.enabled, false);
-  assert.match(git(s.notes, 'log', '-1', '--format=%s'), /offen/);
+  assert.match(git(s.notes, 'log', '-1', '--format=%s'), /open/);
   assert.equal((await commit(s, admin)).status, 400);
 });

@@ -1,11 +1,11 @@
-// MD Notes – Passkeys (WebAuthn): prüft, was der Browser beim Anlegen und beim Anmelden liefert. Nur Node-Bordmittel.
-// Verlangt immer die Bestätigung am Gerät (Fingerabdruck, Gesicht oder PIN) – ein Passkey zählt darum als zwei Faktoren.
+// MD Notes – passkeys (WebAuthn): verifies what the browser returns when creating a passkey and when signing in. Node built-ins only.
+// Always requires confirmation on the device (fingerprint, face or PIN) – that is why a passkey counts as two factors.
 'use strict';
 const crypto = require('crypto');
 const { tx } = require('./i18n');
 
 class PasskeyError extends Error {}
-const bad = why => new PasskeyError(tx`Der Passkey konnte nicht geprüft werden (${why}).`);
+const bad = why => new PasskeyError(tx`The passkey could not be verified (${why}).`);
 const sha256 = b => crypto.createHash('sha256').update(b).digest();
 
 function bytes(v, what) {
@@ -13,7 +13,7 @@ function bytes(v, what) {
   return Buffer.from(v, 'base64url');
 }
 
-// ---------- CBOR: nur der Teil, den WebAuthn benutzt (feste Längen, keine Kommazahlen) ----------
+// ---------- CBOR: only the part WebAuthn uses (fixed lengths, no floating-point numbers) ----------
 function cbor(buf, pos = 0, depth = 0) {
   if (depth > 8 || pos >= buf.length) throw bad('CBOR');
   const major = buf[pos] >> 5, info = buf[pos] & 31;
@@ -46,74 +46,74 @@ function cbor(buf, pos = 0, depth = 0) {
   throw bad('CBOR');
 }
 
-// ---------- Schlüssel ----------
+// ---------- Keys ----------
 const ALGS = [-7, -8, -257];   // ES256, Ed25519, RS256
 
-// Öffentlicher Schlüssel im COSE-Format → Node-Schlüssel. Node prüft dabei, ob er gültig ist (z. B. Punkt auf der Kurve).
+// Public key in COSE format → Node key. Node also checks whether it is valid (e.g. point on the curve).
 function publicKey(cose) {
-  if (!(cose instanceof Map)) throw bad(tx('Schlüssel'));
+  if (!(cose instanceof Map)) throw bad(tx('key'));
   const kty = cose.get(1), alg = cose.get(3);
-  const part = i => { const v = cose.get(i); if (!Buffer.isBuffer(v) || v.length > 1024) throw bad(tx('Schlüssel')); return v.toString('base64url'); };
+  const part = i => { const v = cose.get(i); if (!Buffer.isBuffer(v) || v.length > 1024) throw bad(tx('key')); return v.toString('base64url'); };
   let jwk;
   if (alg === -7 && kty === 2 && cose.get(-1) === 1) jwk = { kty: 'EC', crv: 'P-256', x: part(-2), y: part(-3) };
   else if (alg === -8 && kty === 1 && cose.get(-1) === 6) jwk = { kty: 'OKP', crv: 'Ed25519', x: part(-2) };
   else if (alg === -257 && kty === 3) jwk = { kty: 'RSA', n: part(-1), e: part(-2) };
-  else throw bad(tx('Schlüsselart wird nicht unterstützt'));
+  else throw bad(tx('key type is not supported'));
   let key;
-  try { key = crypto.createPublicKey({ key: jwk, format: 'jwk' }); } catch { throw bad(tx('Schlüssel')); }
-  if (jwk.kty === 'RSA' && key.asymmetricKeyDetails.modulusLength < 2048) throw bad(tx('Schlüssel zu kurz'));
+  try { key = crypto.createPublicKey({ key: jwk, format: 'jwk' }); } catch { throw bad(tx('key')); }
+  if (jwk.kty === 'RSA' && key.asymmetricKeyDetails.modulusLength < 2048) throw bad(tx('key too short'));
   return { alg, key: key.export({ type: 'spki', format: 'der' }).toString('base64url') };
 }
 
-// ---------- Gemeinsame Prüfungen ----------
+// ---------- Common checks ----------
 function authData(buf, rpId) {
-  if (buf.length < 37) throw bad(tx('Gerätedaten'));
-  if (!crypto.timingSafeEqual(buf.subarray(0, 32), sha256(rpId))) throw bad(tx('falsche Adresse'));
+  if (buf.length < 37) throw bad(tx('device data'));
+  if (!crypto.timingSafeEqual(buf.subarray(0, 32), sha256(rpId))) throw bad(tx('wrong address'));
   const flags = buf[32];
-  if (!(flags & 1)) throw bad(tx('nicht bestätigt'));
-  if (!(flags & 4)) throw new PasskeyError(tx('Dein Gerät hat dich nicht überprüft. Richte dort eine Displaysperre, PIN, Fingerabdruck oder Gesichtserkennung ein.'));
+  if (!(flags & 1)) throw bad(tx('not confirmed'));
+  if (!(flags & 4)) throw new PasskeyError(tx('Your device did not verify you. Set up a screen lock, PIN, fingerprint or face recognition there.'));
   return { count: buf.readUInt32BE(33), synced: !!(flags & 16), hasKey: !!(flags & 64) };
 }
-// challenge(wert) wirft, wenn die Aufgabe nicht vom Server stammt, abgelaufen oder verbraucht ist
+// challenge(value) throws if the challenge is not from the server, has expired or was already used
 function clientData(raw, type, rpId, origins, challenge) {
   let c;
-  try { c = JSON.parse(raw.toString('utf8')); } catch { throw bad(tx('Browserdaten')); }
-  if (!c || c.type !== type || typeof c.challenge !== 'string' || c.crossOrigin === true) throw bad(tx('Browserdaten'));
-  // Adresse genau vergleichen: Der Browser würde einen Passkey auch auf Unterdomains benutzen
+  try { c = JSON.parse(raw.toString('utf8')); } catch { throw bad(tx('browser data')); }
+  if (!c || c.type !== type || typeof c.challenge !== 'string' || c.crossOrigin === true) throw bad(tx('browser data'));
+  // Compare the address exactly: the browser would also use a passkey on subdomains
   let host = '';
   try { host = new URL(c.origin).hostname; } catch {}
-  if (host !== rpId || !origins.includes(c.origin)) throw new PasskeyError(tx`Dieser Passkey gilt nur unter ${origins[0]}.`);
+  if (host !== rpId || !origins.includes(c.origin)) throw new PasskeyError(tx`This passkey is only valid at ${origins[0]}.`);
   challenge(c.challenge);
   return c.origin;
 }
 
-// Neuer Passkey. Eine Herstellerbescheinigung wird weder verlangt noch ausgewertet (attestation: none).
+// New passkey. An attestation from the manufacturer is neither requested nor evaluated (attestation: none).
 function verifyRegistration(cred, { rpId, origins, challenge }) {
-  if (!cred || typeof cred !== 'object') throw bad(tx('Daten fehlen'));
-  const origin = clientData(bytes(cred.clientDataJSON, tx('Browserdaten')), 'webauthn.create', rpId, origins, challenge);
-  const [att] = cbor(bytes(cred.attestationObject, tx('Gerätedaten')));
+  if (!cred || typeof cred !== 'object') throw bad(tx('data missing'));
+  const origin = clientData(bytes(cred.clientDataJSON, tx('browser data')), 'webauthn.create', rpId, origins, challenge);
+  const [att] = cbor(bytes(cred.attestationObject, tx('device data')));
   const data = att instanceof Map && att.get('authData');
-  if (!Buffer.isBuffer(data)) throw bad(tx('Gerätedaten'));
+  if (!Buffer.isBuffer(data)) throw bad(tx('device data'));
   const info = authData(data, rpId);
-  if (!info.hasKey || data.length < 55) throw bad(tx('Schlüssel fehlt'));
+  if (!info.hasKey || data.length < 55) throw bad(tx('key missing'));
   const len = data.readUInt16BE(53), id = data.subarray(55, 55 + len);
-  if (!len || len > 1023 || id.length !== len) throw bad(tx('Kennung'));
+  if (!len || len > 1023 || id.length !== len) throw bad(tx('identifier'));
   const [cose] = cbor(data, 55 + len);
   const transports = (Array.isArray(cred.transports) ? cred.transports : []).filter(t => ['usb', 'nfc', 'ble', 'internal', 'hybrid', 'smart-card'].includes(t)).slice(0, 6);
   return { id: id.toString('base64url'), ...publicKey(cose), count: info.count, synced: info.synced, rpId, origin, transports };
 }
 
-// Anmeldung oder Bestätigung mit einem gespeicherten Passkey. Liefert den neuen Zählerstand.
+// Signing in or confirming with a stored passkey. Returns the new counter value.
 function verifyAssertion(cred, stored, { origins, challenge }) {
-  const raw = bytes(cred.clientDataJSON, tx('Browserdaten')), data = bytes(cred.authenticatorData, tx('Gerätedaten'));
+  const raw = bytes(cred.clientDataJSON, tx('browser data')), data = bytes(cred.authenticatorData, tx('device data'));
   clientData(raw, 'webauthn.get', stored.rpId, origins, challenge);
   const info = authData(data, stored.rpId);
   const key = crypto.createPublicKey({ key: Buffer.from(stored.key, 'base64url'), type: 'spki', format: 'der' });
   let ok = false;
-  try { ok = crypto.verify(stored.alg === -8 ? null : 'sha256', Buffer.concat([data, sha256(raw)]), key, bytes(cred.signature, tx('Signatur'))); } catch {}
-  if (!ok) throw bad(tx('Signatur'));
-  // Manche Sicherheitsschlüssel zählen mit. Steht der Zähler still oder läuft er zurück, gibt es vermutlich eine Kopie.
-  if ((info.count || stored.count) && info.count <= stored.count) throw bad(tx('Zähler – möglicherweise wurde der Schlüssel kopiert'));
+  try { ok = crypto.verify(stored.alg === -8 ? null : 'sha256', Buffer.concat([data, sha256(raw)]), key, bytes(cred.signature, tx('signature'))); } catch {}
+  if (!ok) throw bad(tx('signature'));
+  // Some security keys keep a counter. If it stands still or goes backwards, there is probably a copy.
+  if ((info.count || stored.count) && info.count <= stored.count) throw bad(tx('counter – the key may have been copied'));
   return { count: info.count, synced: info.synced };
 }
 

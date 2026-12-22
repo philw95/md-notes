@@ -728,7 +728,7 @@ vault.js         Encryption of the 2FA keys and the SSO secret
 collab.js        Editing together live (Yjs over WebSocket)
 zip.js           ZIP archive for downloading folders (no extra packages)
 i18n.js          Languages: chooses the language of a request and translates texts
-lang/            Translations (en.json: German text → English text)
+lang/            Translations (de.json: English text → German text)
 client/          Source of the browser part for live editing (npm run build → public/vendor/collab.js)
 public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
@@ -739,4 +739,4 @@ test/            Tests (npm test), test/browser/ = tests in the browser
 .github/         Checks on every push, Docker image for new versions
 ```
 
-**Changing texts:** in the code, texts are written in German inside `tx('…')`, the English version goes into `lang/en.json`. `npm test` reports missing and unused translations.
+**Changing texts:** in the code, texts are written in English inside `tx('…')`, the German version goes into `lang/de.json`. `npm test` reports missing and unused translations.

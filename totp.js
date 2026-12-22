@@ -1,10 +1,10 @@
-// MD Notes – Zwei-Faktor-Codes (TOTP nach RFC 6238) und Wiederherstellungscodes. Nur Node-Bordmittel.
+// MD Notes – two-factor codes (TOTP according to RFC 6238) and recovery codes. Node built-ins only.
 'use strict';
 const crypto = require('crypto');
 const { tx } = require('./i18n');
 
-const STEP = 30;       // Sekunden je Code
-const WINDOW = 1;      // ein Code davor/danach gilt auch (Uhren laufen nie ganz gleich)
+const STEP = 30;       // seconds per code
+const WINDOW = 1;      // one code before/after is valid too (clocks never match exactly)
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function base32(buf) {
@@ -21,7 +21,7 @@ function unbase32(str) {
   let bits = 0, value = 0; const out = [];
   for (const ch of String(str).toUpperCase().replace(/[\s=-]/g, '')) {
     const i = B32.indexOf(ch);
-    if (i < 0) throw new Error(tx('Ungültiger Schlüssel'));
+    if (i < 0) throw new Error(tx('Invalid key'));
     value = (value << 5) | i; bits += 5;
     if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
     value &= (1 << bits) - 1;
@@ -38,8 +38,8 @@ function codeAt(secret, step) {
 }
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-// Prüft einen Code. Liefert den Zeitschritt oder null. Schritte bis einschließlich „last“ sind verbraucht:
-// Ein mitgelesener Code lässt sich so kein zweites Mal benutzen.
+// Checks a code. Returns the time step or null. Steps up to and including “last” are used up:
+// this way, a code someone has seen can't be used a second time.
 function verify(secret, code, last = 0, now = Date.now(), window = WINDOW) {
   if (!/^\d{6}$/.test(code)) return null;
   const cur = Math.floor(now / 1000 / STEP);
@@ -47,7 +47,7 @@ function verify(secret, code, last = 0, now = Date.now(), window = WINDOW) {
   for (let s = cur - window; s <= cur + window; s++) if (same(codeAt(secret, s), code) && s > last && hit === null) hit = s;
   return hit;
 }
-// Wie weit geht die Uhr des Handys falsch? (nur für einen verständlichen Hinweis beim Einrichten, max. ±15 Minuten)
+// How far off is the phone's clock? (only for a helpful hint during setup, max. ±15 minutes)
 function drift(secret, code, now = Date.now()) {
   const s = verify(secret, code, 0, now, 30);
   return s === null ? null : (s - Math.floor(now / 1000 / STEP)) * STEP;
@@ -57,8 +57,8 @@ const newSecret = () => base32(crypto.randomBytes(20));
 const uri = (secret, account, issuer) => `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}`
   + `?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=${STEP}`;
 
-// ---------- Wiederherstellungscodes: je einmal gültig, gespeichert wird nur ihr Hash ----------
-const REC = 'abcdefghjkmnpqrstuvwxyz23456789';   // ohne leicht verwechselbare Zeichen (i, l, o, 0, 1)
+// ---------- Recovery codes: each valid once, only their hash is stored ----------
+const REC = 'abcdefghjkmnpqrstuvwxyz23456789';   // without characters that are easily confused (i, l, o, 0, 1)
 const cleanRec = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 const hashRec = s => crypto.createHash('sha256').update('mdn-recovery:' + cleanRec(s)).digest('hex');
 function newRecovery(n = 10) {

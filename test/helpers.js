@@ -1,4 +1,4 @@
-// Gemeinsame Helfer für die Tests: startet echte Server in leeren Ordnern und spricht mit ihnen wie ein Browser.
+// Shared helpers for the tests: starts real servers in empty folders and talks to them like a browser.
 'use strict';
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -8,7 +8,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { after } = require('node:test');
-// „localhost“ ist mancherorts zuerst ::1, der Testserver lauscht aber auf IPv4. Node 18 probiert nur die erste Adresse
+// In some places “localhost” is ::1 first, but the test server listens on IPv4. Node 18 only tries the first address
 require('dns').setDefaultResultOrder('ipv4first');
 const totp = require('../totp');
 
@@ -20,13 +20,13 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 async function until(check, what, ms = 15000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) { const v = await check(); if (v) return v; }
-  throw new Error(`Zeit abgelaufen: ${what}`);
+  throw new Error(`Timed out: ${what}`);
 }
 
-// Alles, was ein Test startet, wird am Ende der Testdatei wieder aufgeräumt
+// Everything a test starts is cleaned up at the end of the test file
 const cleanup = [];
 const cleanUp = () => { while (cleanup.length) try { cleanup.pop()(); } catch {} };
-after(cleanUp);                  // sonst hielten die laufenden Server den Testprozess offen
+after(cleanUp);                  // otherwise the running servers would keep the test process open
 process.on('exit', cleanUp);
 function tempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdnotes-test-'));
@@ -34,13 +34,13 @@ function tempDir() {
   return dir;
 }
 
-// env: zusätzliche Umgebungsvariablen · files: Dateien, die vor dem Start im Daten-Ordner liegen · dir: Ordner eines früheren Servers
-// mayFail: der Start darf scheitern (dann exitCode() und log() prüfen)
+// env: additional environment variables · files: files that are in the data folder before the start · dir: folder of an earlier server
+// mayFail: the start may fail (then check exitCode() and log())
 async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = false } = {}) {
   const data = path.join(dir, 'data'), notes = path.join(dir, 'notes'), port = await freePort();
   fs.mkdirSync(data, { recursive: true });
   for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(data, name), typeof content === 'string' ? content : JSON.stringify(content));
-  // Nur das Nötigste weitergeben, damit Variablen vom eigenen Rechner die Tests nicht verfälschen
+  // Only pass on the bare minimum so that variables from your own computer don't distort the tests
   const base = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'SystemRoot'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
   const all = { ...base, PORT: port, NOTES_DIR: notes, DATA_DIR: data, SECRET_KEY: newKey(), GIT: 'off', ...env };
   const child = spawn(process.execPath, [path.join(APP, 'server.js')], { env: all, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -48,19 +48,19 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
   for (const s of [child.stdout, child.stderr]) s.on('data', d => { log += d; });
   child.on('exit', c => { exit = c ?? -1; });
   cleanup.push(() => child.kill('SIGKILL'));
-  await until(() => exit !== null || /^(Notizen-Ordner|Notes folder): /m.test(log), 'Serverstart');
-  if (exit !== null && !mayFail) throw new Error('Der Server ist nicht gestartet:\n' + log);
+  await until(() => exit !== null || /^(Notizen-Ordner|Notes folder): /m.test(log), 'server start');
+  if (exit !== null && !mayFail) throw new Error('The server did not start:\n' + log);
 
   const url = `http://localhost:${port}`;
   const server = {
     url, port, dir, data, notes, key: all.SECRET_KEY,
     log: () => log, exitCode: () => exit,
     read: name => JSON.parse(fs.readFileSync(path.join(data, name), 'utf8')),
-    // Anfrage wie aus der Oberfläche. Liefert { status, body, cookie, headers }
+    // Request as from the interface. Returns { status, body, cookie, headers }
     async request(method, target, { cookie, body, raw, headers = {} } = {}) {
       const r = await fetch(url + target, {
         method, redirect: 'manual', body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
-        headers: { 'X-MDN': '1', 'Accept-Language': 'de', ...(cookie ? { Cookie: cookie } : {}), ...headers },
+        headers: { 'X-MDN': '1', 'Accept-Language': 'en', ...(cookie ? { Cookie: cookie } : {}), ...headers },
       });
       const text = await r.text();
       let parsed = text;
@@ -72,23 +72,23 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
     post: (target, body, cookie, headers) => server.request('POST', target, { body, cookie, headers }),
     put: (target, body, cookie, headers) => server.request('PUT', target, { body, cookie, headers }),
     patch: (target, body, cookie) => server.request('PATCH', target, { body, cookie }),
-    async stop() { if (exit === null) { child.kill('SIGTERM'); await until(() => exit !== null, 'Serverende'); } },
+    async stop() { if (exit === null) { child.kill('SIGTERM'); await until(() => exit !== null, 'server end'); } },
 
     login: (username, password, headers) => server.post('/auth/login', { username, password }, undefined, headers),
-    // Legt den ersten Administrator samt Authenticator-App an
+    // Creates the first administrator including an authenticator app
     async setupAdmin(username = 'admin') {
-      const password = `${username}-passwort-1`;
+      const password = `${username}-password-1`;
       const s = (await server.post('/auth/setup', { username, password })).body;
-      if (s.step !== 'setup') throw new Error('Einrichtung: ' + JSON.stringify(s));
+      if (s.step !== 'setup') throw new Error('Setup: ' + JSON.stringify(s));
       const code = codeFor(s.secret), r = await server.post('/auth/2fa', { token: s.token, code });
       if (!r.cookie) throw new Error('2FA: ' + JSON.stringify(r.body));
       return { username, password, secret: s.secret, usedCode: code, recovery: r.body.recovery, cookie: r.cookie };
     },
-    // Legt einen Benutzer an und meldet ihn an (nur Passwort)
+    // Creates a user and signs them in (password only)
     async addUser(admin, username, role = 'editor') {
-      const password = `${username}-passwort-1`;
+      const password = `${username}-password-1`;
       const r = await server.post('/api/users', { username, password, role }, admin.cookie);
-      if (r.status !== 201) throw new Error('Benutzer: ' + JSON.stringify(r.body));
+      if (r.status !== 201) throw new Error('User: ' + JSON.stringify(r.body));
       return { username, password, id: r.body.user.id, cookie: (await server.login(username, password)).cookie };
     },
     async addPasskey(user, key = new SoftKey()) {
@@ -97,15 +97,15 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
       if (r.status !== 200) throw new Error('Passkey: ' + JSON.stringify(r.body));
       return { key, recovery: r.body.recovery };
     },
-    // Bestätigung mit Passkey, wie sie „Mein Konto“ verlangt
+    // Confirmation with a passkey as required by “My account”
     confirmWith: async (key, cookie) => key.get((await server.post('/api/me/passkeys/ask', {}, cookie)).body, url),
-    // Kompletter Weg über den SSO-Anbieter. Liefert { cookie, message }
+    // The complete way via the SSO provider. Returns { cookie, message }
     async sso() {
-      let r = await fetch(url + '/auth/oidc/start', { redirect: 'manual', headers: { 'Accept-Language': 'de' } });
+      let r = await fetch(url + '/auth/oidc/start', { redirect: 'manual', headers: { 'Accept-Language': 'en' } });
       const state = (r.headers.getSetCookie()[0] || '').split(';')[0], to = r.headers.get('location');
       if (to.startsWith('/')) return { message: decodeURIComponent((r.headers.getSetCookie().join().match(/mdn_msg=([^;]*)/) || [])[1] || '') };
       r = await fetch(to, { redirect: 'manual' });
-      r = await fetch(r.headers.get('location'), { redirect: 'manual', headers: { cookie: state, 'Accept-Language': 'de' } });
+      r = await fetch(r.headers.get('location'), { redirect: 'manual', headers: { cookie: state, 'Accept-Language': 'en' } });
       const cookies = r.headers.getSetCookie();
       return {
         cookie: cookies.find(c => /^mdn_session=[^;]/.test(c))?.split(';')[0],
@@ -118,7 +118,7 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
 
 const codeFor = secret => totp.codeAt(secret, Math.floor(Date.now() / 1000 / totp.STEP));
 
-// ---------- Passkey-Gerät in Software ----------
+// ---------- Passkey device in software ----------
 const b64 = x => Buffer.from(x).toString('base64url');
 const sha256 = x => crypto.createHash('sha256').update(x).digest();
 const head = (major, n) => n < 24 ? Buffer.from([major << 5 | n]) : n < 256 ? Buffer.from([major << 5 | 24, n]) : Buffer.from([major << 5 | 25, n >> 8, n & 255]);
@@ -129,7 +129,7 @@ function cbor(v) {
   return Buffer.concat([head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)])]);
 }
 class SoftKey {
-  // alg: -7 ES256, -8 Ed25519, -257 RS256 · counts: false wie bei synchronisierten Passkeys, die keine Anmeldungen mitzählen
+  // alg: -7 ES256, -8 Ed25519, -257 RS256 · counts: false as for synced passkeys, which don't count sign-ins
   constructor(alg = -7, counts = true) {
     this.alg = alg; this.counts = counts; this.id = crypto.randomBytes(32); this.count = 0;
     this.pair = alg === -7 ? crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }) : alg === -8 ? crypto.generateKeyPairSync('ed25519') : crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -154,7 +154,7 @@ class SoftKey {
       attestationObject: b64(cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', data]]))),
     };
   }
-  // flags: 1 = Gerät berührt, 4 = Person überprüft (Fingerabdruck, PIN …)
+  // flags: 1 = device touched, 4 = person verified (fingerprint, PIN …)
   get(options, origin, { flags = 5, challenge = options.challenge, broken = false } = {}) {
     if (this.counts) this.count++;
     const data = this.authData(options.rpId, flags), client = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin, crossOrigin: false }));
@@ -164,8 +164,8 @@ class SoftKey {
   }
 }
 
-// ---------- SSO-Anbieter zum Testen: prüft Client-ID, Secret und PKCE ----------
-async function startIdp({ clientId = 'mdnotes', secret = 'geheim-123', claims = {}, issuer } = {}) {
+// ---------- SSO provider for testing: checks client ID, secret and PKCE ----------
+async function startIdp({ clientId = 'mdnotes', secret = 'secret-123', claims = {}, issuer } = {}) {
   const port = await freePort(), url = `http://localhost:${port}`, codes = new Map();
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const idp = { url, clientId, secret, claims, issuer: issuer || url, secretsSeen: [] };

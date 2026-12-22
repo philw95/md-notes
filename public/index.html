@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,49 +17,49 @@
 </head>
 <body>
 <div id="app" class="app">
-  <!-- Seitenleiste -->
-  <!-- Icon-Leiste -->
+  <!-- Side bar -->
+  <!-- Icon bar -->
   <nav class="rail" id="rail" aria-label="Navigation">
-    <button class="rail-logo" id="railLogo" title="MD Notes – Startseite">
+    <button class="rail-logo" id="railLogo" title="MD Notes – home page">
       <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8"/><path d="M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3"/></svg>
     </button>
-    <button class="rail-btn" data-rail="home" title="Startseite"><svg><use href="#i-home"/></svg><span>Start</span></button>
-    <button class="rail-btn" data-rail="files" title="Dateien"><svg><use href="#i-files"/></svg><span>Dateien</span></button>
-    <button class="rail-btn" data-rail="search" title="Suche (Strg+Umschalt+F)"><svg><use href="#i-search"/></svg><span>Suche</span></button>
+    <button class="rail-btn" data-rail="home" title="Home page"><svg><use href="#i-home"/></svg><span>Home</span></button>
+    <button class="rail-btn" data-rail="files" title="Files"><svg><use href="#i-files"/></svg><span>Files</span></button>
+    <button class="rail-btn" data-rail="search" title="Search (Ctrl+Shift+F)"><svg><use href="#i-search"/></svg><span>Search</span></button>
     <button class="rail-btn" data-rail="tags" title="Tags"><svg><use href="#i-tag"/></svg><span>Tags</span></button>
-    <button class="rail-btn" data-rail="comments" title="Offene Kommentare"><svg><use href="#i-comment"/></svg><span>Kommentare</span><i class="rail-dot" id="commentDot" hidden></i></button>
+    <button class="rail-btn" data-rail="comments" title="Open comments"><svg><use href="#i-comment"/></svg><span>Comments</span><i class="rail-dot" id="commentDot" hidden></i></button>
     <div class="rail-grow"></div>
-    <button class="rail-btn rail-theme" id="btnTheme" title="Hell / Dunkel"><svg><use href="#i-moon"/></svg><span>Hell/Dunkel</span></button>
-    <button class="rail-user" id="btnUser" title="Konto"><span class="avatar" id="userAvatar"></span></button>
+    <button class="rail-btn rail-theme" id="btnTheme" title="Light / dark"><svg><use href="#i-moon"/></svg><span>Light/dark</span></button>
+    <button class="rail-user" id="btnUser" title="Account"><span class="avatar" id="userAvatar"></span></button>
   </nav>
 
-  <!-- Ausklappbares Panel -->
+  <!-- Fold-out panel -->
   <aside class="panel" id="panel">
     <section class="pn" data-pn="files">
       <div class="pn-head">
-        <span>Dateien <span class="note-count" id="noteCount"></span></span>
+        <span>Files <span class="note-count" id="noteCount"></span></span>
         <span class="pn-actions">
-          <button class="icon-btn sm write-only" id="btnNewNote" title="Neue Notiz (Strg+Alt+N)"><svg><use href="#i-note-plus"/></svg></button>
-          <button class="icon-btn sm write-only" id="btnNewFolder" title="Neuer Ordner"><svg><use href="#i-folder-plus"/></svg></button>
-          <button class="icon-btn sm write-only" id="btnUpload" title="Hochladen: Notizen (.md, .txt, .html), Bilder (auch HEIC), ganze Ordner oder ZIP-Archive"><svg><use href="#i-upload"/></svg></button>
-          <button class="icon-btn sm" id="btnRefresh" title="Aktualisieren"><svg><use href="#i-refresh"/></svg></button>
+          <button class="icon-btn sm write-only" id="btnNewNote" title="New note (Ctrl+Alt+N)"><svg><use href="#i-note-plus"/></svg></button>
+          <button class="icon-btn sm write-only" id="btnNewFolder" title="New folder"><svg><use href="#i-folder-plus"/></svg></button>
+          <button class="icon-btn sm write-only" id="btnUpload" title="Upload: notes (.md, .txt, .html), images (HEIC too), whole folders or ZIP archives"><svg><use href="#i-upload"/></svg></button>
+          <button class="icon-btn sm" id="btnRefresh" title="Refresh"><svg><use href="#i-refresh"/></svg></button>
         </span>
       </div>
-      <nav class="tree" id="tree" aria-label="Dateien"></nav>
-      <button class="pn-trash write-only" id="btnTrash" title="Gelöschte Dateien ansehen und wiederherstellen"><svg><use href="#i-trash"/></svg>Papierkorb<b id="trashCount" hidden></b></button>
+      <nav class="tree" id="tree" aria-label="Files"></nav>
+      <button class="pn-trash write-only" id="btnTrash" title="View and restore deleted files"><svg><use href="#i-trash"/></svg>Trash<b id="trashCount" hidden></b></button>
     </section>
     <section class="pn" data-pn="search">
-      <div class="pn-head"><span>Suche</span></div>
-      <div class="pn-search"><svg><use href="#i-search"/></svg><input id="panelSearch" placeholder="Text, Dateiname oder #tag…" autocomplete="off" spellcheck="false"></div>
-      <div class="pn-list" id="panelSearchResults"><div class="pn-empty">Tippe, um alle Notizen zu durchsuchen.</div></div>
+      <div class="pn-head"><span>Search</span></div>
+      <div class="pn-search"><svg><use href="#i-search"/></svg><input id="panelSearch" placeholder="Text, file name or #tag…" autocomplete="off" spellcheck="false"></div>
+      <div class="pn-list" id="panelSearchResults"><div class="pn-empty">Type to search all notes.</div></div>
     </section>
     <section class="pn" data-pn="tags">
       <div class="pn-head"><span>Tags <span class="note-count" id="tagTotal"></span></span>
-        <span class="tag-sort" id="tagSort"><button data-sort="count" title="Nach Häufigkeit">Häufig</button><button data-sort="name" title="Alphabetisch">A–Z</button></span></div>
+        <span class="tag-sort" id="tagSort"><button data-sort="count" title="By frequency">Frequent</button><button data-sort="name" title="Alphabetical">A–Z</button></span></div>
       <div class="tag-cloud" id="tagCloud"></div>
     </section>
     <section class="pn" data-pn="comments">
-      <div class="pn-head"><span>Offene Kommentare <span class="note-count" id="commentTotal"></span></span></div>
+      <div class="pn-head"><span>Open comments <span class="note-count" id="commentTotal"></span></span></div>
       <div class="pn-list" id="commentList"></div>
     </section>
     <div class="pn-foot">
@@ -68,67 +68,67 @@
   </aside>
   <div class="sb-backdrop" id="sbBackdrop"></div>
 
-  <!-- Hauptbereich -->
+  <!-- Main area -->
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn mobile-only" id="btnMenu" title="Menü"><svg><use href="#i-menu"/></svg></button>
+      <button class="icon-btn mobile-only" id="btnMenu" title="Menu"><svg><use href="#i-menu"/></svg></button>
       <div class="crumbs" id="crumbs"></div>
       <div class="topbar-right">
         <span class="presence" id="presence" hidden></span>
         <span class="last-edit" id="lastEdit"></span>
-        <button class="icon-btn" id="btnHistory" title="Versionen (Git)" hidden><svg><use href="#i-history"/></svg></button>
-        <button class="icon-btn write-only edit-only save-btn" id="btnSave" title="Speichern (Strg+S)"><svg><use href="#i-save"/></svg><span class="save-dot" id="saveDot"></span></button>
-        <div class="seg edit-only" id="viewSeg" role="tablist" aria-label="Bearbeitungsmodus">
-          <button data-view="live" title="Formatiert bearbeiten: Absatz anklicken"><svg><use href="#i-live"/></svg><span>Live</span></button>
-          <button data-view="edit" title="Nur Markdown-Text"><svg><use href="#i-edit"/></svg><span>Text</span></button>
-          <button data-view="split" title="Text + Vorschau nebeneinander"><svg><use href="#i-split"/></svg><span>Geteilt</span></button>
+        <button class="icon-btn" id="btnHistory" title="Versions (Git)" hidden><svg><use href="#i-history"/></svg></button>
+        <button class="icon-btn write-only edit-only save-btn" id="btnSave" title="Save (Ctrl+S)"><svg><use href="#i-save"/></svg><span class="save-dot" id="saveDot"></span></button>
+        <div class="seg edit-only" id="viewSeg" role="tablist" aria-label="Editing mode">
+          <button data-view="live" title="Edit formatted text: click a paragraph"><svg><use href="#i-live"/></svg><span>Live</span></button>
+          <button data-view="edit" title="Markdown text only"><svg><use href="#i-edit"/></svg><span>Text</span></button>
+          <button data-view="split" title="Text + preview side by side"><svg><use href="#i-split"/></svg><span>Split</span></button>
         </div>
-        <button class="pill-btn edit-only" id="btnRead" title="Fertig – zur Leseansicht (Strg+E)"><svg><use href="#i-eye"/></svg><span>Lesen</span></button>
-        <button class="pill-btn primary read-only write-only" id="btnEdit" title="Bearbeiten (Strg+E)"><svg><use href="#i-edit"/></svg><span>Bearbeiten</span></button>
-        <button class="icon-btn" id="btnMore" title="Mehr"><svg><use href="#i-dots"/></svg></button>
+        <button class="pill-btn edit-only" id="btnRead" title="Done – back to reading (Ctrl+E)"><svg><use href="#i-eye"/></svg><span>Read</span></button>
+        <button class="pill-btn primary read-only write-only" id="btnEdit" title="Edit (Ctrl+E)"><svg><use href="#i-edit"/></svg><span>Edit</span></button>
+        <button class="icon-btn" id="btnMore" title="More"><svg><use href="#i-dots"/></svg></button>
       </div>
     </header>
 
     <div class="toolbar write-only" id="toolbar">
-      <button data-cmd="undo" id="tbUndo" title="Rückgängig (Strg+Z)"><svg><use href="#i-undo"/></svg></button>
-      <button data-cmd="redo" id="tbRedo" title="Wiederholen (Strg+Y / Strg+Umschalt+Z)"><svg><use href="#i-redo"/></svg></button>
+      <button data-cmd="undo" id="tbUndo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+      <button data-cmd="redo" id="tbRedo" title="Redo (Ctrl+Y / Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
       <span class="tb-sep"></span>
-      <div class="tb-group tb-std" role="group" aria-label="Markdown-Standard">
-        <span class="tb-label" title="Markdown-Standard (CommonMark) – funktioniert in jedem Markdown-Programm">Markdown</span>
-        <button data-cmd="headmenu" id="tbHead" class="tb-drop" title="Überschrift (H1–H6)" aria-haspopup="menu"><span id="tbHeadLabel">Überschrift</span><svg><use href="#i-chev"/></svg></button>
+      <div class="tb-group tb-std" role="group" aria-label="Markdown standard">
+        <span class="tb-label" title="Markdown standard (CommonMark) – works in every Markdown app">Markdown</span>
+        <button data-cmd="headmenu" id="tbHead" class="tb-drop" title="Heading (H1–H6)" aria-haspopup="menu"><span id="tbHeadLabel">Heading</span><svg><use href="#i-chev"/></svg></button>
         <span class="tb-sep"></span>
-        <button data-cmd="bold" title="Fett (Strg+B)"><svg><use href="#i-bold"/></svg></button>
-        <button data-cmd="italic" title="Kursiv (Strg+I)"><svg><use href="#i-italic"/></svg></button>
+        <button data-cmd="bold" title="Bold (Ctrl+B)"><svg><use href="#i-bold"/></svg></button>
+        <button data-cmd="italic" title="Italic (Ctrl+I)"><svg><use href="#i-italic"/></svg></button>
         <button data-cmd="code" title="Code"><svg><use href="#i-code"/></svg></button>
         <span class="tb-sep"></span>
-        <button data-cmd="ul" title="Liste"><svg><use href="#i-list"/></svg></button>
-        <button data-cmd="ol" title="Nummerierte Liste"><svg><use href="#i-olist"/></svg></button>
-        <button data-cmd="quote" title="Zitat"><svg><use href="#i-quote"/></svg></button>
+        <button data-cmd="ul" title="List"><svg><use href="#i-list"/></svg></button>
+        <button data-cmd="ol" title="Numbered list"><svg><use href="#i-olist"/></svg></button>
+        <button data-cmd="quote" title="Quote"><svg><use href="#i-quote"/></svg></button>
         <span class="tb-sep"></span>
-        <button data-cmd="link" title="Link (Strg+L)"><svg><use href="#i-link"/></svg></button>
-        <button data-cmd="image" title="Bild einfügen – hochladen, aus den Notizen oder per Link"><svg><use href="#i-image"/></svg></button>
-        <button data-cmd="codeblock" title="Code-Block"><svg><use href="#i-codeblock"/></svg></button>
-        <button data-cmd="hr" title="Trennlinie"><svg><use href="#i-hr"/></svg></button>
+        <button data-cmd="link" title="Link (Ctrl+L)"><svg><use href="#i-link"/></svg></button>
+        <button data-cmd="image" title="Insert image – upload, from your notes or by link"><svg><use href="#i-image"/></svg></button>
+        <button data-cmd="codeblock" title="Code block"><svg><use href="#i-codeblock"/></svg></button>
+        <button data-cmd="hr" title="Divider"><svg><use href="#i-hr"/></svg></button>
       </div>
       <div class="tb-group tb-gfm" role="group" aria-label="GitHub">
-        <span class="tb-label" title="Funktioniert auf GitHub (GFM plus GitHub-Erweiterungen) – eine Notiz damit wird dort richtig angezeigt, ebenso in Obsidian und vielen anderen Programmen">GitHub</span>
-        <button data-cmd="strike" title="Durchgestrichen · GitHub (GFM)"><svg><use href="#i-strike"/></svg></button>
-        <button data-cmd="task" title="Aufgabe · GitHub (GFM)"><svg><use href="#i-check"/></svg></button>
-        <button data-cmd="table" title="Tabelle · GitHub (GFM)"><svg><use href="#i-table"/></svg></button>
+        <span class="tb-label" title="Works on GitHub (GFM plus GitHub extensions) – a note using it is displayed correctly there, and also in Obsidian and many other apps">GitHub</span>
+        <button data-cmd="strike" title="Strikethrough · GitHub (GFM)"><svg><use href="#i-strike"/></svg></button>
+        <button data-cmd="task" title="Task · GitHub (GFM)"><svg><use href="#i-check"/></svg></button>
+        <button data-cmd="table" title="Table · GitHub (GFM)"><svg><use href="#i-table"/></svg></button>
         <span class="tb-sep"></span>
-        <button data-cmd="callout" title="Hinweis-Box · GitHub (Alerts), auch Obsidian"><svg><use href="#i-callout"/></svg></button>
-        <button data-cmd="footnote" title="Fußnote · GitHub, auch Obsidian und Pandoc"><svg><use href="#i-footnote"/></svg></button>
-        <button data-cmd="diagram" title="Diagramm (Mermaid) · GitHub, auch Obsidian"><svg><use href="#i-diagram"/></svg></button>
-        <button data-cmd="math" title="Formel (LaTeX) · GitHub, auch Obsidian"><svg><use href="#i-math"/></svg></button>
-        <button data-cmd="emoji" title="Emoji einfügen – oder einfach :name tippen · GitHub"><svg><use href="#i-emoji"/></svg></button>
+        <button data-cmd="callout" title="Callout · GitHub (alerts), also Obsidian"><svg><use href="#i-callout"/></svg></button>
+        <button data-cmd="footnote" title="Footnote · GitHub, also Obsidian and Pandoc"><svg><use href="#i-footnote"/></svg></button>
+        <button data-cmd="diagram" title="Diagram (Mermaid) · GitHub, also Obsidian"><svg><use href="#i-diagram"/></svg></button>
+        <button data-cmd="math" title="Formula (LaTeX) · GitHub, also Obsidian"><svg><use href="#i-math"/></svg></button>
+        <button data-cmd="emoji" title="Insert emoji – or just type :name · GitHub"><svg><use href="#i-emoji"/></svg></button>
       </div>
-      <div class="tb-group tb-ext" role="group" aria-label="Extras dieser App">
-        <span class="tb-label" title="Gibt es nur in dieser App (Wiki-Links auch in Obsidian) – auf GitHub erscheinen sie als normaler Text">Extras</span>
-        <button data-cmd="wikilink" title="Notiz verlinken [[ ]] · Extra (auch Obsidian)"><svg><use href="#i-brackets"/></svg></button>
-        <button data-cmd="spoiler" title="Spoiler-Box (aufklappbar) · Extra dieser App"><svg><use href="#i-spoiler"/></svg></button>
-        <button data-cmd="comment" title="Kommentar einfügen · Extra dieser App"><svg><use href="#i-comment"/></svg></button>
+      <div class="tb-group tb-ext" role="group" aria-label="Extras of this app">
+        <span class="tb-label" title="Only available in this app (wiki links also in Obsidian) – on GitHub they appear as plain text">Extras</span>
+        <button data-cmd="wikilink" title="Link a note [[ ]] · extra (also Obsidian)"><svg><use href="#i-brackets"/></svg></button>
+        <button data-cmd="spoiler" title="Spoiler box (expandable) · extra of this app"><svg><use href="#i-spoiler"/></svg></button>
+        <button data-cmd="comment" title="Insert comment · extra of this app"><svg><use href="#i-comment"/></svg></button>
       </div>
-      <button data-cmd="help" class="tb-help" title="Markdown-Hilfe: Beispiele zu allen Funktionen"><svg><use href="#i-help"/></svg><span>Hilfe</span></button>
+      <button data-cmd="help" class="tb-help" title="Markdown help: examples of all features"><svg><use href="#i-help"/></svg><span>Help</span></button>
       <span class="tb-grow"></span>
     </div>
 
@@ -140,35 +140,35 @@
       </div>
       <div class="pane live-pane" id="livePane">
         <article class="md live" id="live"></article>
-        <div class="live-add" id="liveAdd"><span>＋ Klicken, um weiterzuschreiben</span></div>
+        <div class="live-add" id="liveAdd"><span>＋ Click to continue writing</span></div>
       </div>
-      <div class="minimap" id="minimap" hidden aria-label="Überschriften"></div>
+      <div class="minimap" id="minimap" hidden aria-label="Headings"></div>
       <aside class="outline" id="outline" hidden>
-        <div class="ol-head"><span><svg><use href="#i-toc"/></svg>Inhalt</span></div>
-        <nav class="ol-tree" id="olTree" aria-label="Inhaltsverzeichnis"></nav>
+        <div class="ol-head"><span><svg><use href="#i-toc"/></svg>Contents</span></div>
+        <nav class="ol-tree" id="olTree" aria-label="Table of contents"></nav>
       </aside>
       <div class="dashboard" id="dashboard"></div>
     </section>
-    <footer class="statusbar" id="statusbar" aria-label="Statistik">
+    <footer class="statusbar" id="statusbar" aria-label="Statistics">
       <span class="sb-pos" id="cursorPos"></span>
       <span class="sb-grow"></span>
       <span class="stats" id="stats"></span>
       <span class="sb-sep" aria-hidden="true"></span>
-      <button class="sb-btn" id="btnToc" type="button" title="Inhaltsverzeichnis: angedockt, wenn Platz ist, oder immer eingeklappt"><svg><use href="#i-toc"/></svg><span id="tocLabel"></span></button>
-      <button class="sb-btn ed-style-btn" id="btnEdStyle" type="button" title="Darstellung beim Bearbeiten: reiner Text, nur Farben oder formatiert"><span class="aa">Aa</span><span id="edStyleLabel"></span></button>
+      <button class="sb-btn" id="btnToc" type="button" title="Table of contents: docked when there is room, or always collapsed"><svg><use href="#i-toc"/></svg><span id="tocLabel"></span></button>
+      <button class="sb-btn ed-style-btn" id="btnEdStyle" type="button" title="Appearance while editing: plain text, colours only or formatted"><span class="aa">Aa</span><span id="edStyleLabel"></span></button>
     </footer>
   </main>
 </div>
 
-<!-- Schnellsuche -->
+<!-- Quick search -->
 <div class="overlay" id="palette" hidden>
-  <div class="palette" role="dialog" aria-label="Suche">
+  <div class="palette" role="dialog" aria-label="Search">
     <div class="palette-input">
       <svg><use href="#i-search"/></svg>
-      <input id="paletteInput" placeholder="Notiz suchen, Volltext, #tag – oder neuen Namen eingeben…" autocomplete="off" spellcheck="false">
+      <input id="paletteInput" placeholder="Search notes, full text, #tag – or enter a new name…" autocomplete="off" spellcheck="false">
     </div>
     <div class="palette-list" id="paletteList"></div>
-    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span></div>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
   </div>
 </div>
 
@@ -180,23 +180,23 @@
     <p id="dialogText"></p>
     <input id="dialogInput" autocomplete="off" spellcheck="false">
     <div class="dialog-actions">
-      <button type="button" class="btn" id="dialogCancel">Abbrechen</button>
+      <button type="button" class="btn" id="dialogCancel">Cancel</button>
       <button type="submit" class="btn primary" id="dialogOk">OK</button>
     </div>
   </form>
 </div>
 
-<!-- Versionen -->
+<!-- Versions -->
 <div class="overlay" id="history" hidden>
-  <div class="history" role="dialog" aria-label="Versionen">
+  <div class="history" role="dialog" aria-label="Versions">
     <header class="h-head">
       <div>
-        <h3 id="hTitle">Versionen</h3>
+        <h3 id="hTitle">Versions</h3>
         <div class="h-sub" id="hSub"></div>
       </div>
       <div class="h-actions">
-        <button class="btn write-only" id="hSnapshot">Jetzt Version speichern</button>
-        <button class="icon-btn" id="hClose" title="Schließen"><svg><use href="#i-x"/></svg></button>
+        <button class="btn write-only" id="hSnapshot">Save version now</button>
+        <button class="icon-btn" id="hClose" title="Close"><svg><use href="#i-x"/></svg></button>
       </div>
     </header>
     <div class="h-body">
@@ -204,11 +204,11 @@
       <div class="h-view">
         <div class="h-viewbar">
           <div class="seg" id="hSeg">
-            <button data-mode="diff" class="on">Änderungen</button>
-            <button data-mode="content">Inhalt</button>
+            <button data-mode="diff" class="on">Changes</button>
+            <button data-mode="content">Contents</button>
           </div>
           <span class="h-info" id="hInfo"></span>
-          <button class="btn primary write-only" id="hRestore" disabled>Diese Version wiederherstellen</button>
+          <button class="btn primary write-only" id="hRestore" disabled>Restore this version</button>
         </div>
         <div class="h-content" id="hContent"></div>
       </div>
@@ -216,11 +216,11 @@
   </div>
 </div>
 
-<!-- Allgemeines Fenster (Profil, Benutzerverwaltung) -->
+<!-- General window (profile, user management) -->
 <div class="overlay" id="modal" hidden><div class="modal" id="modalBox"></div></div>
 
 <div class="menu" id="menu" hidden></div>
-<button class="focus-exit" id="focusExit" title="Fokus-Modus beenden (Esc)"><svg><use href="#i-focus"/></svg>Fokus beenden</button>
+<button class="focus-exit" id="focusExit" title="Leave focus mode (Esc)"><svg><use href="#i-focus"/></svg>Leave focus</button>
 <div class="toasts" id="toasts"></div>
 <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.avif,.bmp,.heic,.heif" multiple hidden>
 <input type="file" id="treeUpload" accept=".md,.markdown,.mdown,.mkd,.mkdn,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.avif,.bmp,.html,.htm,.heic,.heif,.zip" multiple hidden>

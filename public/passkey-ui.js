@@ -1,23 +1,23 @@
-// Passkeys im Browser (WebAuthn) – genutzt von der Login-Seite und von „Mein Konto“.
+// Passkeys in the browser (WebAuthn) – used by the login page and by “My account”.
 window.Passkey = (() => {
   const { tx } = window.MDN_I18N;
   const dec = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   const enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const ids = list => (list || []).map(c => ({ ...c, id: dec(c.id) }));
-  // Browser bieten Passkeys nur über HTTPS (oder auf localhost) an
+  // Browsers only offer passkeys over HTTPS (or on localhost)
   const supported = () => window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
 
   async function run(fn) {
-    if (!supported()) throw new Error(tx('Passkeys funktionieren nur über HTTPS und in einem aktuellen Browser.'));
+    if (!supported()) throw new Error(tx('Passkeys only work over HTTPS and in an up-to-date browser.'));
     try { return await fn(); }
     catch (e) {
       throw new Error({
-        NotAllowedError: tx('Abgebrochen oder Zeit abgelaufen. Bitte versuch es noch einmal.'),
-        InvalidStateError: tx('Auf diesem Gerät gibt es schon einen Passkey für dein Konto.'),
-        SecurityError: tx('Passkeys funktionieren unter dieser Adresse nicht.'),
-        NotSupportedError: tx('Dieses Gerät unterstützt keine passenden Passkeys.'),
-        ConstraintError: tx('Dieses Gerät kann keinen Passkey mit Fingerabdruck, Gesicht oder PIN speichern.'),
-      }[e.name] || `${tx('Der Passkey konnte nicht benutzt werden:')} ` + e.message);
+        NotAllowedError: tx('Cancelled or timed out. Please try again.'),
+        InvalidStateError: tx('This device already has a passkey for your account.'),
+        SecurityError: tx('Passkeys don’t work at this address.'),
+        NotSupportedError: tx('This device does not support suitable passkeys.'),
+        ConstraintError: tx('This device can’t store a passkey with fingerprint, face or PIN.'),
+      }[e.name] || `${tx('The passkey could not be used:')} ` + e.message);
     }
   }
   const create = o => run(async () => {
@@ -28,7 +28,7 @@ window.Passkey = (() => {
     const c = await navigator.credentials.get({ publicKey: { ...o, challenge: dec(o.challenge), allowCredentials: ids(o.allowCredentials) } }), r = c.response;
     return { id: enc(c.rawId), clientDataJSON: enc(r.clientDataJSON), authenticatorData: enc(r.authenticatorData), signature: enc(r.signature), userHandle: r.userHandle && r.userHandle.byteLength ? enc(r.userHandle) : null };
   });
-  // Vorschlag für den Namen, damit man mehrere Passkeys auseinanderhalten kann
+  // Suggested name so that several passkeys can be told apart
   function deviceName() {
     const ua = navigator.userAgent;
     return (/iPhone/.test(ua) && 'iPhone') || (/iPad/.test(ua) && 'iPad') || (/Android/.test(ua) && 'Android') || (/Windows/.test(ua) && 'Windows') || (/Mac/.test(ua) && 'Mac') || (/Linux/.test(ua) && 'Linux') || 'Passkey';

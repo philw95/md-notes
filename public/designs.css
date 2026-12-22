@@ -1,6 +1,6 @@
-/* Automatisch erzeugt: 13 Designs + Aufbau-Varianten (je hell + dunkel). Auswahl pro Benutzer über data-design am <html>. */
+/* Generated automatically: 13 designs + layout variants (each light + dark). Chosen per user via data-design on <html>. */
 body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
-/* ---- Aufbau „Karten“: Bereiche schweben als einzelne Karten (unabhängig vom Design) ---- */
+/* ---- Layout “Cards”: areas float as separate cards (independent of the design) ---- */
 @media (min-width: 861px) {
   [data-layout="karten"] body { background: var(--frame-bg); background-attachment: fixed; }
   [data-design="glas"][data-layout="karten"] body { background: var(--app-bg); background-attachment: fixed; }
@@ -75,7 +75,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
   --frame-bg: color-mix(in srgb, var(--sidebar), var(--text) 7%);
 }
 
-/* ---- Klar ---- */
+/* ---- Clear ---- */
 [data-design="klar"] {
   --bg: #ffffff;
   --bg-elev: #ffffff;
@@ -190,7 +190,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
   --frame-bg: color-mix(in srgb, var(--sidebar), var(--text) 7%);
 }
 
-/* ---- Glas ---- */
+/* ---- Glass ---- */
 [data-design="glas"] {
   --bg: rgba(255,255,255,.42);
   --bg-elev: rgba(255,255,255,.78);
@@ -252,7 +252,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
 [data-design="glas"] .md { background: var(--bg-elev); border-radius: 18px; margin-top: 18px; margin-bottom: 18px; box-shadow: var(--shadow); }
 [data-design="glas"] .editor-pane .md, [data-design="glas"] .db-wrap .md { background: none; box-shadow: none; }
 
-/* ---- Papier ---- */
+/* ---- Paper ---- */
 [data-design="papier"] {
   --bg: #f6f0e3;
   --bg-elev: #fbf7ee;
@@ -608,7 +608,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
 [data-design="neon"][data-theme="dark"] .md h1, [data-design="neon"][data-theme="dark"] .md h2 { text-shadow: 0 0 14px rgba(255,62,165,.45); }
 [data-design="neon"][data-theme="dark"] .rail-btn.on { box-shadow: 0 0 14px rgba(255,62,165,.35); }
 
-/* ---- Pastell ---- */
+/* ---- Pastel ---- */
 [data-design="pastell"] {
   --bg: #fbf8ff;
   --bg-elev: #ffffff;
@@ -666,7 +666,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
 [data-design="pastell"] .btn, [data-design="pastell"] .pill-btn, [data-design="pastell"] .seg, [data-design="pastell"] .seg button { border-radius: 999px; }
 [data-design="pastell"] .rail-btn { border-radius: 14px; }
 
-/* ---- Wald ---- */
+/* ---- Forest ---- */
 [data-design="wald"] {
   --bg: #f5f7f1;
   --bg-elev: #fcfdf9;
@@ -722,7 +722,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
   --frame-bg: color-mix(in srgb, var(--sidebar), var(--text) 7%);
 }
 
-/* ---- Ozean ---- */
+/* ---- Ocean ---- */
 [data-design="ozean"] {
   --bg: #f3f9fa;
   --bg-elev: #ffffff;

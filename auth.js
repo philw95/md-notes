@@ -11,6 +11,7 @@ const passkey = require('./passkey');
 const vaultLib = require('./vault');
 const settings = require('./settings');
 const { LANGS, tx, txLog } = require('./i18n');
+const { replace } = require('./notefile');
 
 const env = process.env;
 const { DATA_DIR, general } = settings;   // general: BASE_URL, SESSION_DAYS, REQUIRE_2FA … – can change while running
@@ -55,13 +56,15 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 let db = { users: [] };
 let sessions = {}; // sha256(sid) -> { uid, exp, created }
 
-async function writeJson(file, data) {
-  const tmp = file + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-  await fsp.writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  await fsp.rename(tmp, file);
-}
+const writeJson = (file, data) => replace(file, JSON.stringify(data, null, 2), { mode: 0o600 });
 let saveUsersP = Promise.resolve();
-const saveUsers = () => (saveUsersP = saveUsersP.then(() => writeJson(USERS_FILE, db)).catch(e => console.error('users.json:', e.message)));
+// Whoever waits for it also gets the error: with a full disk, the app must not say “saved” although a restart would undo the change
+const saveUsers = () => {
+  const p = saveUsersP.then(() => writeJson(USERS_FILE, db));
+  saveUsersP = p.catch(e => console.error('users.json:', e.message));
+  return p;
+};
+const saveUsersLater = () => { saveUsers().catch(() => {}); };   // for side effects of signing in, which must work even then
 let sessTimer = null;
 const saveSessions = () => { clearTimeout(sessTimer); sessTimer = setTimeout(() => writeJson(SESSIONS_FILE, sessions).catch(() => {}), 500); };
 
@@ -182,7 +185,7 @@ async function checkPassword(user, pw, renew = false) {
     if (!(await verifyPassword(pw, stored))) return false;
     const fresh = renew && roundsOf(stored) < COST.p ? await hashPassword(pw) : stored;
     if (user.passwordHash !== stored) continue;
-    if (fresh !== stored) { user.passwordHash = fresh; await saveUsers(); }
+    if (fresh !== stored) { user.passwordHash = fresh; saveUsersLater(); }
     return true;
   }
 }
@@ -251,7 +254,7 @@ async function createUser({ username, name, email, role, password, oidc, onlyFir
     role, passwordHash, totp: null, passkeys: [], recovery: [], oidc: oidc || null, created: Date.now(), lastLogin: null,
   };
   db.users.push(user);
-  await saveUsers();
+  try { await saveUsers(); } catch (e) { db.users = db.users.filter(u => u !== user); throw e; }
   return user;
 }
 
@@ -310,7 +313,7 @@ function startSession(req, res, user, via) {
   const sid = crypto.randomBytes(32).toString('base64url');
   sessions[sha(sid)] = { uid: user.id, exp: Date.now() + general.sessionDays * 864e5, created: Date.now(), sudo: Date.now(), via, ...(via === 'sso' ? { sso: oidcId() } : {}) };
   user.lastLogin = Date.now();
-  saveUsers(); saveSessions();
+  saveUsersLater(); saveSessions();
   addCookie(res, cookieStr(req, COOKIE, sid, Math.round(general.sessionDays * 86400)));
 }
 
@@ -504,7 +507,8 @@ async function applyResetFile() {
     if (pw) u.passwordHash = await hashPassword(pw);
     clearSecond(u, txLog('reset-2fa file'));
   }
-  await saveUsers();
+  saveUsersLater();
+  await saveUsersP;
 }
 
 // ---------- Passkeys ----------
@@ -614,7 +618,7 @@ async function confirmIdentity(req, user, b) {
   if (b.passkey) { checkPasskey(b.passkey, confirmCtx(req, user), user); return; }
   if (!user.passwordHash) throw new HttpError(400, tx('Please confirm this with your passkey.'));
   await confirmPassword(user, str(b.password), tx('The password is wrong.'));
-  if (hasSecond(user)) { try { checkSecond(user, b.code); } finally { saveUsers(); } }
+  if (hasSecond(user)) { try { checkSecond(user, b.code); } finally { saveUsersLater(); } }
 }
 
 // ---------- OIDC ----------
@@ -648,7 +652,7 @@ function sameOidc(gen) { if (gen !== oidcGen) throw new Error(tx('The SSO settin
 async function getJwks(force) {
   if (jwks && !force && Date.now() - jwksAt < 3600e3) return jwks;
   const gen = oidcGen, d = await getDiscovery();
-  const r = await fetch(d.jwks_uri);
+  const r = await fetch(d.jwks_uri, { signal: AbortSignal.timeout(10e3) });
   if (!r.ok) throw new Error(tx('JWKS could not be loaded'));
   const keys = (await r.json()).keys || [];
   sameOidc(gen);
@@ -922,7 +926,8 @@ async function oidcUser(claims) {
     if (groups.includes(OIDC.adminGroup)) user.role = 'admin';
     else if (user.role === 'admin' && admins().length > 1) user.role = OIDC.defaultRole;
   }
-  await saveUsers();
+  saveUsersLater();
+  await saveUsersP;
   return user;
 }
 
@@ -964,7 +969,7 @@ async function passwordOnly(req, res, user) {
 async function handlePublic(req, res, url, serveStatic) {
   const p = url.pathname, m = req.method;
 
-  if (p === '/login' && m === 'GET') {
+  if (p === '/login' && (m === 'GET' || m === 'HEAD')) {
     if (getUser(req)) return redirect(res, safeNext(url.searchParams.get('next'))), true;
     if (OIDC.enabled && OIDC.autoRedirect && db.users.length && !url.searchParams.has('error') && !url.searchParams.has('local')) {
       return redirect(res, '/auth/oidc/start?next=' + encodeURIComponent(safeNext(url.searchParams.get('next')))), true;
@@ -995,7 +1000,7 @@ async function handlePublic(req, res, url, serveStatic) {
     const b = await readJson(req);
     await applyResetFile();
     const name = str(b.username).trim().slice(0, 100), dev = knownDevice(req, byName(name));
-    const keys = dev ? ['geraet:' + dev] : ['ip:' + clientIp(req), 'u:' + name.toLowerCase()];
+    const keys = dev ? ['device:' + dev] : ['ip:' + clientIp(req), 'u:' + name.toLowerCase()];
     keys.forEach(checkThrottle);
     const user = await inTurn(async () => {
       keys.forEach(checkThrottle);
@@ -1107,13 +1112,13 @@ async function handlePublic(req, res, url, serveStatic) {
       else if (methods.includes('client_secret_basic') || !methods.includes('client_secret_post')) {
         headers.Authorization = 'Basic ' + Buffer.from(encodeURIComponent(OIDC.clientId) + ':' + encodeURIComponent(OIDC.clientSecret)).toString('base64');
       } else { body.set('client_id', OIDC.clientId); body.set('client_secret', OIDC.clientSecret); }
-      const r = await fetch(d.token_endpoint, { method: 'POST', headers, body });
+      const r = await fetch(d.token_endpoint, { method: 'POST', headers, body, signal: AbortSignal.timeout(10e3) });
       const tok = await r.json().catch(() => ({}));
       if (!r.ok || !tok.id_token) throw new Error(`${tx('Token request failed:')} ` + (tok.error_description || tok.error || 'HTTP ' + r.status));
       let claims = await verifyIdToken(tok.id_token, st.nonce);
       if (d.userinfo_endpoint && tok.access_token) {
         try {
-          const ui = await fetch(d.userinfo_endpoint, { headers: { Authorization: 'Bearer ' + tok.access_token } });
+          const ui = await fetch(d.userinfo_endpoint, { headers: { Authorization: 'Bearer ' + tok.access_token }, signal: AbortSignal.timeout(10e3) });
           if (ui.ok) { const info = await ui.json(); if (info.sub === claims.sub) claims = { ...info, ...claims, [OIDC.groupsClaim]: claims[OIDC.groupsClaim] ?? info[OIDC.groupsClaim] }; }
         } catch {}
       }
@@ -1139,18 +1144,27 @@ async function handleApi(req, res, url, user) {
   }
   if (p === '/api/me' && m === 'POST') {
     const b = await readJson(req);
-    const newName = cleanName(b.name);
-    if (newName && newName !== user.name) {
-      if (nameTaken(newName, user)) throw new HttpError(409, tx('Another account already has this name. Please choose a different display name.'));
-      user.name = newName;
-    }
-    if (typeof b.email === 'string' && cleanEmail(b.email) !== (user.email || '')) {
-      const mail = cleanEmail(b.email);
-      if (/@mdnotes\.local$/i.test(mail) || (mail && db.users.some(u => u !== user && (u.email || '').toLowerCase() === mail.toLowerCase())))
+    // Check everything first and only then change something – an error message must mean that nothing was saved
+    const newName = cleanName(b.name), mail = typeof b.email === 'string' ? cleanEmail(b.email) : user.email || '';
+    const check = () => {
+      if (newName && newName !== user.name && nameTaken(newName, user)) throw new HttpError(409, tx('Another account already has this name. Please choose a different display name.'));
+      if (mail !== (user.email || '') && (/@mdnotes\.local$/i.test(mail) || (mail && db.users.some(u => u !== user && (u.email || '').toLowerCase() === mail.toLowerCase()))))
         throw new HttpError(409, tx('This email address can’t be used.'));
-      user.email = mail;
-      user.emailBySelf = true;   // entered by the user → don't use it for SSO linking
+    };
+    check();
+    let newHash = null;
+    if (b.newPassword !== undefined) {
+      // SSO accounts: no password set by the user. Otherwise people could still get in after being blocked at the provider,
+      // and a stolen session could be turned into permanent access.
+      if (!user.passwordHash) throw new HttpError(403, keysOf(user).length ? tx('Your account has no password.') : tx('You sign in via SSO. Only an administrator can assign a password.'));
+      await confirmPassword(user, str(b.currentPassword), tx('The current password is wrong.'));
+      checkPasswordRules(b.newPassword);
+      newHash = await hashPassword(b.newPassword);
+      check();   // someone may have taken the name in the meantime
     }
+    if (newName) user.name = newName;
+    if (mail !== (user.email || '')) { user.email = mail; user.emailBySelf = true; }   // entered by the user → don't use it for SSO linking
+    if (newHash) { user.passwordHash = newHash; dropSessionsOf(user.id, req.sessionKey); }
     if (b.prefs && typeof b.prefs === 'object') {
       const pr = { ...(user.prefs || {}) };
       if (typeof b.prefs.design === 'string' && /^[a-z0-9-]{1,30}$/.test(b.prefs.design)) pr.design = b.prefs.design;
@@ -1164,15 +1178,6 @@ async function handleApi(req, res, url, user) {
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
       if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;
-    }
-    if (b.newPassword !== undefined) {
-      // SSO accounts: no password set by the user. Otherwise people could still get in after being blocked at the provider,
-      // and a stolen session could be turned into permanent access.
-      if (!user.passwordHash) throw new HttpError(403, keysOf(user).length ? tx('Your account has no password.') : tx('You sign in via SSO. Only an administrator can assign a password.'));
-      await confirmPassword(user, str(b.currentPassword), tx('The current password is wrong.'));
-      checkPasswordRules(b.newPassword);
-      user.passwordHash = await hashPassword(b.newPassword);
-      dropSessionsOf(user.id, req.sessionKey);
     }
     await saveUsers();
     json(res, 200, { ok: true, user: publicUser(user) });
@@ -1245,7 +1250,7 @@ async function handleApi(req, res, url, user) {
     if (p === '/api/me/passkeys/start') {
       relyingParty(req);
       await confirmIdentity(req, user, b);
-      saveUsers();
+      saveUsersLater();
       json(res, 200, createOptions(req, regCtx, user));
       return true;
     }
@@ -1347,38 +1352,29 @@ async function handleApi(req, res, url, user) {
       if (!target) throw new HttpError(404, tx('User not found.'));
       if (m === 'PATCH') {
         const b = await readJson(req);
-        const lastAdmin = target.role === 'admin' && admins().length <= 1;
-        if (b.reset2fa && target.id !== user.id && !b.password && !target.passwordHash && !target.oidc)
+        if (b.password) checkPasswordRules(b.password);
+        const newHash = b.password ? await hashPassword(b.password) : null;
+        // Check everything first and only then change something – an error message must mean that nothing was saved
+        const self = target.id === user.id, lastAdmin = target.role === 'admin' && admins().length <= 1;
+        const newUsername = b.username !== undefined && b.username !== target.username ? cleanUsername(b.username) : target.username;
+        if (!findUser(target.id)) throw new HttpError(404, tx('User not found.'));   // deleted in the meantime
+        if (b.reset2fa && self) throw new HttpError(400, tx('You change your own 2FA under “My account”.'));
+        if (b.reset2fa && !b.password && !target.passwordHash && !target.oidc)
           throw new HttpError(400, tx('This account has no password. Assign a new one at the same time, otherwise nobody can get in any more.'));
-        if (b.role !== undefined) {
-          if (!ROLES.includes(b.role)) throw new HttpError(400, tx('Invalid role.'));
-          if (lastAdmin && b.role !== 'admin') throw new HttpError(400, tx('There must be at least one administrator.'));
-          target.role = b.role;
-        }
-        if (b.disabled !== undefined) {
-          if (target.id === user.id) throw new HttpError(400, tx('You can’t deactivate yourself.'));
-          if (lastAdmin && b.disabled) throw new HttpError(400, tx('There must be at least one administrator.'));
-          target.disabled = !!b.disabled;
-          if (target.disabled) dropSessionsOf(target.id);
-        }
+        if (b.role !== undefined && !ROLES.includes(b.role)) throw new HttpError(400, tx('Invalid role.'));
+        if (b.disabled !== undefined && self) throw new HttpError(400, tx('You can’t deactivate yourself.'));
+        if (lastAdmin && ((b.role !== undefined && b.role !== 'admin') || b.disabled)) throw new HttpError(400, tx('There must be at least one administrator.'));
+        if (byName(newUsername) && byName(newUsername) !== target) throw new HttpError(409, tx('The username is already taken.'));
+
+        target.username = newUsername;
+        if (b.role !== undefined) target.role = b.role;
+        if (b.disabled !== undefined) { target.disabled = !!b.disabled; if (target.disabled) dropSessionsOf(target.id); }
         if (cleanName(b.name)) target.name = cleanName(b.name);
         // Only an address that really changed counts as entered by the administrator (the form always sends it)
         if (typeof b.email === 'string' && cleanEmail(b.email) !== (target.email || '')) { target.email = cleanEmail(b.email); delete target.emailBySelf; }
-        if (b.username !== undefined && b.username !== target.username) {
-          const n = cleanUsername(b.username);
-          if (byName(n) && byName(n) !== target) throw new HttpError(409, tx('The username is already taken.'));
-          target.username = n;
-        }
-        if (b.password) {
-          checkPasswordRules(b.password);
-          target.passwordHash = await hashPassword(b.password);
-          dropSessionsOf(target.id, target.id === user.id ? req.sessionKey : undefined);
-        }
+        if (newHash) { target.passwordHash = newHash; dropSessionsOf(target.id, self ? req.sessionKey : undefined); }
         if (b.unlinkSso) target.oidc = null;
-        if (b.reset2fa) {
-          if (target.id === user.id) throw new HttpError(400, tx('You change your own 2FA under “My account”.'));
-          clearSecond(target, txLog`by ${user.username}`);
-        }
+        if (b.reset2fa) clearSecond(target, txLog`by ${user.username}`);
         await saveUsers();
         json(res, 200, { ok: true, user: publicUser(target) });
         return true;

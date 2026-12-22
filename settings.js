@@ -5,8 +5,8 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const crypto = require('crypto');
 const { tx, txLog, setServerLang } = require('./i18n');
+const { replace } = require('./notefile');
 
 const env = process.env;
 const fromEnv = name => (env[name] || '').trim();   // empty = not set
@@ -97,9 +97,7 @@ function change(patch, apply = () => {}) {
       if (e.code !== 'ENOENT') throw Object.assign(new Error(tx('settings.json on the server can’t be read right now or is not valid JSON. Please check it there, nothing was saved.')), { status: 409 });
     }
     await fsp.mkdir(BASE_DIR, { recursive: true });
-    const tmp = `${FILE}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify({ ...disk, ...next }, null, 2), { mode: 0o600 });
-    await fsp.rename(tmp, FILE);
+    await replace(FILE, JSON.stringify({ ...disk, ...next }, null, 2), { mode: 0o600 });
     data = { ...data, ...next };
     await apply();
   });

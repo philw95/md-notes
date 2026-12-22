@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { startServer } = require('./helpers');
+const { startServer, sleep } = require('./helpers');
 const totp = require('../totp');
 
 test('TOTP follows RFC 6238', () => {
@@ -100,4 +100,31 @@ test('Emergency exit reset-2fa', async () => {
   assert.equal((await s.get('/api/me', admin.cookie)).status, 401);
   assert.ok(!fs.existsSync(path.join(s.data, 'reset-2fa')));
   assert.ok(!s.log().includes('brand-new-password'), 'the password must not appear in the log');
+});
+
+test('An error means that nothing was changed', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), eve = await s.addUser(admin, 'eve');
+  await s.post('/api/me', { email: 'eve@example.com' }, eve.cookie);
+  const user = async () => (await s.get('/api/users', admin.cookie)).body.users.find(u => u.id === bob.id), before = await user();
+  for (const wrong of [{ username: 'eve' }, { username: '!' }, { password: 'short' }, { role: 'boss' }])
+    assert.ok((await s.patch('/api/users/' + bob.id, { role: 'admin', name: 'New', email: 'new@example.com', disabled: true, ...wrong }, admin.cookie)).status >= 400, JSON.stringify(wrong));
+  for (const wrong of [{ email: 'eve@example.com' }, { newPassword: 'new-password-1', currentPassword: 'wrong' }, { newPassword: 'short', currentPassword: bob.password }])
+    assert.ok((await s.post('/api/me', { name: 'New', prefs: { theme: 'dark' }, ...wrong }, bob.cookie)).status >= 400, JSON.stringify(wrong));
+  assert.deepEqual(await user(), before);
+  const r = await s.patch('/api/users/' + bob.id, { role: 'viewer', name: 'New', username: 'bobby', password: 'new-password-1' }, admin.cookie);
+  assert.deepEqual([r.status, r.body.user.role, r.body.user.name, r.body.user.username], [200, 'viewer', 'New', 'bobby']);
+  assert.ok((await s.login('bobby', 'new-password-1')).cookie);
+});
+
+test('If accounts can not be saved, the app does not say “saved”', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), file = path.join(s.data, 'users.json');
+  await sleep(200);
+  fs.renameSync(file, file + '.away'); fs.mkdirSync(file); fs.writeFileSync(path.join(file, 'x'), '');   // writing fails from now on
+  assert.ok((await s.post('/api/users', { username: 'carl', password: 'carl-password-1' }, admin.cookie)).status >= 400);
+  assert.ok((await s.post('/api/me', { newPassword: 'new-password-1', currentPassword: bob.password }, bob.cookie)).status >= 400);
+  assert.ok((await s.login('bob', 'new-password-1')).cookie, 'signing in still works');
+  assert.deepEqual(fs.readdirSync(s.data).filter(f => /\.tmp$/.test(f)), [], 'no leftovers');
+  fs.rmSync(file, { recursive: true }); fs.renameSync(file + '.away', file);
+  assert.equal((await s.post('/api/users', { username: 'carl', password: 'carl-password-1' }, admin.cookie)).status, 201);
+  assert.ok(s.read('users.json').users.some(u => u.username === 'carl'));
 });

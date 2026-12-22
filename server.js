@@ -13,6 +13,7 @@ const i18n = require('./i18n');
 const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
 const auth = require('./auth');
+const notefile = require('./notefile');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
@@ -105,16 +106,25 @@ async function exists(p) {
   try { await fsp.access(p); return true; } catch { return false; }
 }
 
+// Files and folders may disappear while they are being listed (someone saves, renames, deletes), and single folders may be
+// unreadable. Neither may break the whole list.
+const readFolder = dir => fsp.readdir(dir, { withFileTypes: true }).catch(e => {
+  if (dir !== NOTES_DIR && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(e.code)) return [];
+  throw e;
+});
+const hidden = name => IGNORED.has(name) || name.startsWith('.') || notefile.TMP_RE.test(name);
+
 async function buildTree(dir) {
-  const entries = await fsp.readdir(dir, { withFileTypes: true });
+  const entries = await readFolder(dir);
   const out = [];
   for (const e of entries) {
-    if (IGNORED.has(e.name) || e.name.startsWith('.')) continue;
+    if (hidden(e.name)) continue;
     const abs = path.join(dir, e.name);
     if (e.isDirectory()) {
       out.push({ type: 'dir', name: e.name, path: relPath(abs), children: await buildTree(abs) });
     } else if (e.isFile()) {
-      const st = await fsp.stat(abs);
+      const st = await fsp.stat(abs).catch(() => null);
+      if (!st) continue;
       out.push({
         type: 'file', name: e.name, path: relPath(abs), mtime: st.mtimeMs, size: st.size,
         md: /\.md$/i.test(e.name),
@@ -126,9 +136,8 @@ async function buildTree(dir) {
 }
 
 async function walkMd(dir, list = []) {
-  const entries = await fsp.readdir(dir, { withFileTypes: true });
-  for (const e of entries) {
-    if (IGNORED.has(e.name) || e.name.startsWith('.')) continue;
+  for (const e of await readFolder(dir)) {
+    if (hidden(e.name)) continue;
     const abs = path.join(dir, e.name);
     if (e.isDirectory()) await walkMd(abs, list);
     else if (e.isFile() && /\.md$/i.test(e.name)) list.push(abs);
@@ -153,10 +162,12 @@ try { meta = JSON.parse(fs.readFileSync(META_FILE, 'utf8')); } catch {}
 let metaTimer = null;
 function saveMeta() {
   clearTimeout(metaTimer);
-  metaTimer = setTimeout(() => {
-    const tmp = META_FILE + '.tmp';
-    fsp.writeFile(tmp, JSON.stringify(meta)).then(() => fsp.rename(tmp, META_FILE)).catch(() => {});
-  }, 500);
+  metaTimer = setTimeout(flushMeta, 500);
+}
+async function flushMeta() {
+  if (!metaTimer) return;
+  clearTimeout(metaTimer); metaTimer = null;
+  await notefile.replace(META_FILE, JSON.stringify(meta)).catch(e => console.error('meta.json:', e.message));
 }
 function touchMeta(rel, user) {
   if (!user) return;
@@ -190,11 +201,24 @@ async function lastEdit(rel, mtime) {
 const TRASH_DIR = path.join(NOTES_DIR, '.trash');
 const TRASH_INDEX = path.join(TRASH_DIR, '.index.json');
 async function trashIndex() { try { return JSON.parse(await fsp.readFile(TRASH_INDEX, 'utf8')); } catch { return {}; } }
-async function saveTrashIndex(idx) { await fsp.mkdir(TRASH_DIR, { recursive: true }); await fsp.writeFile(TRASH_INDEX, JSON.stringify(idx, null, 1)); }
+// Not being able to write it (disk full) must not prevent deleting: the path can also be read from the name in the trash
+async function saveTrashIndex(idx) {
+  await fsp.mkdir(TRASH_DIR, { recursive: true });
+  await notefile.replace(TRASH_INDEX, JSON.stringify(idx, null, 1)).catch(e => console.error('.trash/.index.json:', e.message));
+}
+// Everything that first looks and then changes something (free name? still the same content?) runs one after the other.
+// Otherwise two simultaneous requests would overwrite each other's result.
+let fileQueue = Promise.resolve();
+const inOrder = fn => { const p = fileQueue.then(fn); fileQueue = p.catch(() => {}); return p; };
 async function trashList(user) {
   const all = await trashListAll();
   // only the owner sees private entries
   return all.filter(i => !(i.owner || isPrivRel(i.path)) || !!(user && (i.owner === user.id || (!i.owner && i.path.startsWith(privRel(user) + '/')))));
+}
+async function purgeTrash(items) {
+  const idx = await trashIndex();
+  for (const i of items) { await fsp.rm(path.join(TRASH_DIR, i.id), { recursive: true, force: true }); delete idx[i.id]; }
+  await saveTrashIndex(idx);
 }
 async function trashListAll() {
   let names;
@@ -202,7 +226,7 @@ async function trashListAll() {
   const idx = await trashIndex();
   const out = [];
   for (const e of names) {
-    if (e.name === '.index.json') continue;
+    if (e.name.startsWith('.index.json')) continue;
     const meta = idx[e.name];
     let orig = meta ? meta.path : null, time = meta ? meta.time : null;
     if (!orig) { // older entries without an index: read the path from the name
@@ -302,7 +326,7 @@ async function tagsOf(abs) {
   const st = await fsp.stat(abs);
   const c = tagCache.get(abs);
   if (c && c.mtime === st.mtimeMs) return c.tags;
-  const tags = extractTags(await fsp.readFile(abs, 'utf8'));
+  const tags = extractTags(await notefile.readText(abs));
   tagCache.set(abs, { mtime: st.mtimeMs, tags });
   return tags;
 }
@@ -311,6 +335,8 @@ async function tagsOf(abs) {
 
 const { execFile } = require('child_process');
 const GIT_MAX_WAIT = 5 * 60 * 1000;                                   // commit after 5 minutes at the latest
+const GIT_RETRY = 60 * 1000;                                          // next attempt after a failed commit
+const GIT_LOCK_AGE = 10 * 60 * 1000;                                  // Git holds its lock for seconds at most – after this long it is a leftover
 // Every value comes from the environment or, if the variable is not set, from the app (settings.json), otherwise the default applies
 const GIT_VARS = { mode: 'GIT', delay: 'GIT_DELAY', push: 'GIT_PUSH', private: 'GIT_PRIVATE', name: 'GIT_NAME', email: 'GIT_EMAIL' };
 const gitFromEnv = Object.entries(GIT_VARS).filter(([, v]) => (process.env[v] || '').trim()).map(([k]) => k);
@@ -344,7 +370,7 @@ const PRIVATE_MARK = '# added by MD Notes: do not version private notes';
 const PRIVATE_MARKS = [PRIVATE_MARK, '# von MD Notes: private Notizen nicht versionieren'];   // what the line was called earlier
 
 const git = {
-  enabled: false, error: '', pushError: '', privateVersioned: true, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
+  enabled: false, error: '', commitError: '', pushError: '', privateVersioned: true, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
   addCoauthor(u) { if (u) this.coauthors.set(u.id, gitIdent(u)); },
   run(args, opts = {}) {
     return new Promise((resolve, reject) => {
@@ -368,8 +394,8 @@ const git = {
       else if (this.enabled) await this.applyPrivate().catch(e => console.error(txLog('.gitignore could not be updated:'), gitError(e)));
     });
     if (gitCfg.mode === 'off') {
-      if (this.enabled) { try { await this.commit(); } catch (e) { console.error(txLog('Git commit failed:'), gitError(e)); } }   // still save open changes
-      this.enabled = false; this.error = ''; clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
+      if (this.enabled) await this.commit().catch(() => {});   // still save open changes
+      this.enabled = false; this.error = this.commitError = ''; clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
       return;
     }
     if (!this.enabled) return;
@@ -429,7 +455,7 @@ const git = {
   // If another user still has open changes, they are saved under that user's name first
   async beforeWrite(user) {
     if (this.enabled && this.timer && this.author && user && this.author.id !== user.id) {
-      try { await this.commit(); } catch (e) { console.error(txLog('Git commit failed:'), gitError(e)); }
+      await this.commit().catch(() => {});
     }
   },
 
@@ -440,17 +466,29 @@ const git = {
     if (!this.firstChange) this.firstChange = now;
     clearTimeout(this.timer);
     const wait = Math.max(0, Math.min(delay, this.firstChange + GIT_MAX_WAIT - now));
-    this.timer = setTimeout(() => this.commit().catch(e => console.error(txLog('Git commit failed:'), gitError(e))), wait);
+    this.timer = setTimeout(() => this.commit().catch(() => {}), wait);
   },
 
+  // If Git or the server was killed in the middle of something, Git's lock file stays and blocks every further version
+  async clearOldLock() {
+    const lock = path.resolve(NOTES_DIR, (await this.run(['rev-parse', '--git-path', 'index.lock'])).trim());
+    const st = await fsp.stat(lock).catch(() => null);
+    if (!st || Date.now() - st.mtimeMs < GIT_LOCK_AGE) return;
+    await fsp.unlink(lock);
+    console.log(txLog('Removed an old Git lock file (index.lock) left over from an interrupted process.'));
+  },
+
+  // Failures are logged once, shown in the settings, and the commit is tried again later
   commit(message, by) {
     if (!this.enabled) return Promise.resolve(null);
     clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
-    const author = by ? gitIdent(by) : (this.author || { name: gitCfg.name, email: gitCfg.email });
+    const before = this.author, helpers = [...this.coauthors];
+    const author = by ? gitIdent(by) : (before || { name: gitCfg.name, email: gitCfg.email });
     this.author = null;
-    const co = [...this.coauthors.values()].filter(c => c.email !== author.email);
+    const co = helpers.map(([, c]) => c).filter(c => c.email !== author.email);
     this.coauthors.clear();
     return this.serial(async () => {
+      await this.clearOldLock();
       await this.run(['add', '-A', '.']);
       const status = (await this.run(['status', '--porcelain', '-z', '--', '.']));
       const entries = status.split('\0').filter(Boolean).filter(s => /^[ MADRCU?]{2} /.test(s));
@@ -467,6 +505,15 @@ const git = {
       this.lastCommit = Date.now();
       if (gitCfg.push) this.push();
       return msg;
+    }).then(r => { this.commitError = ''; return r; }, e => {
+      const text = gitError(e).slice(0, 500);
+      if (text !== this.commitError) console.error(txLog('Git commit failed:'), gitError(e));
+      this.commitError = text;
+      // Who wrote it is still needed for the next attempt
+      this.author ||= before;
+      for (const [id, c] of helpers) if (!this.coauthors.has(id)) this.coauthors.set(id, c);
+      if (!this.timer) this.schedule(GIT_RETRY);
+      throw e;
     });
   },
 
@@ -528,20 +575,17 @@ auth.setHooks({
     if (!u || !u.id) return { files: 0 };
     const rel = privRel(u), abs = privAbs(u);
     await collab.flushAll().catch(() => {});
-    await collab.deleted(rel);                       // close open live connections
     let files = 0;
     try { files = (await streamCount(abs)); } catch {}
-    await fsp.rm(abs, { recursive: true, force: true });
+    await collab.exclusive(rel, async () => {
+      collab.deleted(rel);                           // close open live connections
+      await fsp.rm(abs, { recursive: true, force: true });
+    });
     // Trash: private entries of this user
-    const idx = await trashIndex();
-    let changed = false;
-    for (const it of await trashListAll()) {
-      if (it.owner === u.id || it.path === rel || it.path.startsWith(rel + '/')) {
-        await fsp.rm(path.join(TRASH_DIR, it.id), { recursive: true, force: true });
-        delete idx[it.id]; changed = true;
-      }
-    }
-    if (changed) await saveTrashIndex(idx);
+    await inOrder(async () => {
+      const gone = (await trashListAll()).filter(it => it.owner === u.id || it.path === rel || it.path.startsWith(rel + '/'));
+      if (gone.length) await purgeTrash(gone);
+    });
     for (const k of Object.keys(meta)) if (k === rel || k.startsWith(rel + '/')) delete meta[k];
     saveMeta();
     for (const k of tagCache.keys()) if (k === abs || k.startsWith(abs + path.sep)) tagCache.delete(k);
@@ -557,7 +601,8 @@ async function streamCount(dir) {
 }
 
 async function shutdown() {
-  try { await collab.flushAll(); } catch {}
+  try { await collab.flushAll(); await collab.close(); } catch {}
+  await flushMeta();
   try { await auth.flush(); } catch {}
   try { await git.commit(); } catch {}
   process.exit(0);
@@ -578,7 +623,7 @@ async function gitView() {
     } catch {}
   }
   return { env: gitFromEnv, vars: GIT_VARS, values: { ...gitCfg, mode: gitCfg.mode === 'off' ? 'off' : 'auto' }, enabled: git.enabled, error: tx(git.error),
-    remote, pushError: git.pushError, privateVersioned: git.privateVersioned, privateHistory, maxDelay: GIT_MAX_WAIT / 1000 };
+    remote, commitError: git.commitError, pushError: git.pushError, privateVersioned: git.privateVersioned, privateHistory, maxDelay: GIT_MAX_WAIT / 1000 };
 }
 // Checks what the app sends. Only known fields, and none that the environment sets.
 function cleanGit(b) {
@@ -666,7 +711,7 @@ async function api(req, res, url, user) {
   if (p === '/api/file' && m === 'GET') {
     const abs = safePath(q.get('path'), user);
     if (!(await fsp.stat(abs).catch(() => null))?.isFile()) throw new HttpError(404, tx('Not found'));
-    const [disk, st] = await Promise.all([fsp.readFile(abs, 'utf8'), fsp.stat(abs)]);
+    const [disk, st] = await Promise.all([notefile.readText(abs), fsp.stat(abs)]);
     const live = collab.currentText(relPath(abs));
     return send(res, 200, { path: relPath(abs), content: live ?? disk, live: live !== null, mtime: st.mtimeMs, lastEdit: await lastEdit(relPath(abs), st.mtimeMs) });
   }
@@ -678,17 +723,13 @@ async function api(req, res, url, user) {
     // The notes API only writes notes – images & co. only via the upload (with content check)
     if (!/\.md$/i.test(abs)) throw new HttpError(415, tx('Only notes (.md) can be saved this way.'));
     if (typeof body.content !== 'string') throw new HttpError(400, tx('Content is missing'));
-    if (body.mtime && !body.force && (await exists(abs))) {
-      const st = await fsp.stat(abs);
-      if (Math.abs(st.mtimeMs - body.mtime) > 1) {
-        return send(res, 409, { error: tx('The file was changed elsewhere in the meantime.'), mtime: st.mtimeMs });
-      }
-    }
-    await fsp.mkdir(path.dirname(abs), { recursive: true });
-    const tmp = abs + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-    await fsp.writeFile(tmp, body.content, 'utf8');
-    await fsp.rename(tmp, abs);
-    const st = await fsp.stat(abs);
+    const st = await inOrder(async () => {
+      const before = body.mtime && !body.force && await fsp.stat(abs).catch(() => null);
+      if (before && Math.abs(before.mtimeMs - body.mtime) > 1) { send(res, 409, { error: tx('The file was changed elsewhere in the meantime.'), mtime: before.mtimeMs }); return null; }
+      await notefile.write(abs, body.content);
+      return fsp.stat(abs);
+    });
+    if (!st) return;
     touchMeta(relPath(abs), user);
     await collab.fileChanged(relPath(abs));
     return send(res, 200, { ok: true, mtime: st.mtimeMs, lastEdit: { name: user.name || user.username, time: Date.now() } });
@@ -699,10 +740,10 @@ async function api(req, res, url, user) {
     const body = await readBody(req);
     const rel = ensureMd(body.path || '');
     const abs = safePath(rel, user);
-    if (await exists(abs)) throw new HttpError(409, tx('A file with this name already exists.'));
     await fsp.mkdir(path.dirname(abs), { recursive: true });
     const title = path.basename(rel).replace(/\.md$/i, '');
-    await fsp.writeFile(abs, typeof body.content === 'string' ? body.content : `# ${title}\n\n`, 'utf8');
+    await fsp.writeFile(abs, typeof body.content === 'string' ? body.content : `# ${title}\n\n`, { flag: 'wx' })   // wx: never overwrite
+      .catch(e => { throw e.code === 'EEXIST' ? new HttpError(409, tx('A file with this name already exists.')) : e; });
     touchMeta(relPath(abs), user);
     const st = await fsp.stat(abs);
     return send(res, 201, { ok: true, path: relPath(abs), mtime: st.mtimeMs });
@@ -727,13 +768,17 @@ async function api(req, res, url, user) {
     // Files keep their type: a note can't become e.g. an .html or .svg file (which would then be unchecked)
     if (fromSt.isFile() && path.extname(from).toLowerCase() !== path.extname(to).toLowerCase())
       throw new HttpError(400, tx('The file extension can’t be changed when renaming.'));
-    if (await exists(to)) throw new HttpError(409, tx('The target already exists.'));
-    await collab.flushAll();
-    await fsp.mkdir(path.dirname(to), { recursive: true });
-    await fsp.rename(from, to);
-    moveMeta(relPath(from), relPath(to));
     const toRel = relPath(to);
-    await collab.renamed(relPath(from), toRel, isPrivRel(toRel) ? u => !!u && toRel.startsWith(privRel(u) + '/') : null);
+    await inOrder(async () => {
+      if (await exists(to)) throw new HttpError(409, tx('The target already exists.'));
+      await collab.flushAll();
+      await fsp.mkdir(path.dirname(to), { recursive: true });
+      await collab.exclusive(relPath(from), async () => {
+        await fsp.rename(from, to);
+        collab.renamed(relPath(from), toRel, isPrivRel(toRel) ? u => !!u && toRel.startsWith(privRel(u) + '/') : null);
+      });
+      moveMeta(relPath(from), toRel);
+    });
     return send(res, 200, { ok: true, path: relPath(to) });
   }
 
@@ -743,18 +788,18 @@ async function api(req, res, url, user) {
     if (abs === NOTES_DIR || abs === privAbs(user)) throw new HttpError(400, tx('This folder can’t be deleted.'));
     if (!(await exists(abs))) throw new HttpError(404, tx('Not found'));
     await collab.flushAll();
-    await collab.deleted(relPath(abs));
-    await fsp.mkdir(TRASH_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     let flat = relPath(abs).replace(/\//g, '__');
     // File names may have at most 255 bytes – the full path is in the index
     if (Buffer.byteLength(flat) > 200) flat = Buffer.from(flat).subarray(0, 180).toString('utf8').replace(/\uFFFD+$/, '') + '~' + crypto.createHash('sha1').update(flat).digest('hex').slice(0, 12);
     const id = `${stamp}__${flat}`;
-    const isDir = (await fsp.stat(abs)).isDirectory();
-    await fsp.rename(abs, path.join(TRASH_DIR, id));
-    const idx = await trashIndex();
-    idx[id] = { path: relPath(abs), dir: isDir, time: Date.now(), by: user ? (user.name || user.username) : '', owner: isPrivRel(relPath(abs)) ? user.id : undefined };
-    await saveTrashIndex(idx);
+    await inOrder(async () => {
+      const isDir = (await fsp.stat(abs)).isDirectory(), idx = await trashIndex();
+      // First note where it came from, then move it: this way nothing is ever in the trash without its origin
+      idx[id] = { path: relPath(abs), dir: isDir, time: Date.now(), by: user ? (user.name || user.username) : '', owner: isPrivRel(relPath(abs)) ? user.id : undefined };
+      await saveTrashIndex(idx);
+      await collab.exclusive(relPath(abs), async () => { await fsp.rename(abs, path.join(TRASH_DIR, id)); collab.deleted(relPath(abs)); });
+    });
     return send(res, 200, { ok: true, id });
   }
 
@@ -764,30 +809,34 @@ async function api(req, res, url, user) {
   }
   if (p === '/api/trash/restore' && m === 'POST') {
     const body = await readBody(req);
-    const item = (await trashList(user)).find(i => i.id === body.id);
-    if (!item) throw new HttpError(404, tx('Not in the trash'));
-    let target = safePath(item.path, user);
-    if (await exists(target)) {
-      const ext = item.dir ? '' : path.extname(target);
-      const base = target.slice(0, target.length - ext.length);
-      let n = 1;
-      do { target = tx`${base} (restored${n > 1 ? ' ' + n : ''})${ext}`; n++; } while (await exists(target));
-    }
-    await fsp.mkdir(path.dirname(target), { recursive: true });
-    await fsp.rename(path.join(TRASH_DIR, item.id), target);
-    const idx = await trashIndex(); delete idx[item.id]; await saveTrashIndex(idx);
-    if (!item.dir) touchMeta(relPath(target), user);
-    return send(res, 200, { ok: true, path: relPath(target) });
+    const restored = await inOrder(async () => {
+      const item = (await trashList(user)).find(i => i.id === body.id);
+      if (!item) throw new HttpError(404, tx('Not in the trash'));
+      let target = safePath(item.path, user);
+      if (await exists(target)) {
+        const ext = item.dir ? '' : path.extname(target);
+        const base = target.slice(0, target.length - ext.length);
+        let n = 1;
+        do { target = tx`${base} (restored${n > 1 ? ' ' + n : ''})${ext}`; n++; } while (await exists(target));
+      }
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.rename(path.join(TRASH_DIR, item.id), target);
+      const idx = await trashIndex(); delete idx[item.id]; await saveTrashIndex(idx);
+      if (!item.dir) touchMeta(relPath(target), user);
+      return relPath(target);
+    });
+    return send(res, 200, { ok: true, path: restored });
   }
   if (p === '/api/trash' && m === 'DELETE') {
     const all = q.get('all') === '1';
-    const items = await trashList(user);
-    const sel = all ? items : items.filter(i => i.id === q.get('id'));
-    if (!sel.length) throw new HttpError(404, tx('Not in the trash'));
-    const idx = await trashIndex();
-    for (const i of sel) { await fsp.rm(path.join(TRASH_DIR, i.id), { recursive: true, force: true }); delete idx[i.id]; }
-    await saveTrashIndex(idx);
-    return send(res, 200, { ok: true, removed: sel.length });
+    const removed = await inOrder(async () => {
+      const items = await trashList(user);
+      const sel = all ? items : items.filter(i => i.id === q.get('id'));
+      if (!sel.length) throw new HttpError(404, tx('Not in the trash'));
+      await purgeTrash(sel);
+      return sel.length;
+    });
+    return send(res, 200, { ok: true, removed });
   }
 
   // Full-text search
@@ -797,19 +846,18 @@ async function api(req, res, url, user) {
     const re = new RegExp(escapeRegExp(term), 'i');
     const results = [];
     for (const abs of await userMdFiles(user)) {
-      const rel = relPath(abs);
-      let content; try { content = await fsp.readFile(abs, 'utf8'); } catch { continue; }
-      const nameHit = re.test(rel);
+      const rel = relPath(abs), nameHit = re.test(rel);
+      if (results.length >= 100 && !nameHit) continue;   // enough hits in the text – but still find notes by their name
+      let content; try { content = await notefile.readText(abs); } catch { continue; }
       const lines = content.split('\n');
       const hits = [];
       for (let i = 0; i < lines.length && hits.length < 3; i++) {
         if (re.test(lines[i])) hits.push({ line: i + 1, text: lines[i].trim().slice(0, 200) });
       }
       if (nameHit || hits.length) results.push({ path: rel, nameHit, hits });
-      if (results.length >= 100) break;
     }
     results.sort((a, b) => (b.nameHit - a.nameHit));
-    return send(res, 200, { results });
+    return send(res, 200, { results: results.slice(0, 100) });
   }
 
   // Backlinks: which notes link to [[name]]
@@ -821,7 +869,7 @@ async function api(req, res, url, user) {
     for (const abs of await userMdFiles(user)) {
       const rel = relPath(abs);
       if (rel.replace(/\.md$/i, '') === target) continue;
-      let content; try { content = await fsp.readFile(abs, 'utf8'); } catch { continue; }
+      let content; try { content = await notefile.readText(abs); } catch { continue; }
       const line = content.includes('[[') && content.split('\n').find(l => linksTo(l, names));
       if (line) results.push({ path: rel, text: line.trim().slice(0, 200) });
     }
@@ -840,16 +888,18 @@ async function api(req, res, url, user) {
     if (kind !== 'text' && !kind(buf)) throw new HttpError(415, tx`“${name}” is not a valid image (the content doesn’t match the extension).`);
     const absDir = safePath(dir, user);
     await fsp.mkdir(absDir, { recursive: true });
-    let abs = path.join(absDir, name);
     const ext = path.extname(name);
-    let i = 1;
-    while (await exists(abs)) abs = path.join(absDir, `${path.basename(name, ext)}-${i++}${ext}`);
-    safePath(relPath(abs), user);
-    if (kind === 'text') {
-      // Markdown/text: save as UTF-8 (remove the BOM, unify Windows line endings)
-      await fsp.writeFile(abs, decodeText(buf), 'utf8');
-      if (/\.md$/i.test(abs)) touchMeta(relPath(abs), user);
-    } else await fsp.writeFile(abs, buf);
+    // Markdown/text: save as UTF-8 (remove the BOM, unify Windows line endings)
+    const data = kind === 'text' ? decodeText(buf) : buf;
+    let abs = path.join(absDir, name);
+    // wx: fails if the name is taken – several uploads may arrive at the same time
+    for (let i = 1; ; i++) {
+      safePath(relPath(abs), user);
+      try { await fsp.writeFile(abs, data, { flag: 'wx' }); break; }
+      catch (e) { if (e.code !== 'EEXIST') { await fsp.unlink(abs).catch(() => {}); throw e; } }
+      abs = path.join(absDir, `${path.basename(name, ext)}-${i}${ext}`);
+    }
+    if (/\.md$/i.test(abs)) touchMeta(relPath(abs), user);
     return send(res, 201, { ok: true, path: relPath(abs), renamed: path.basename(abs) !== name });
   }
 
@@ -875,7 +925,7 @@ async function api(req, res, url, user) {
     for (const f of files.slice(0, 8)) recent.push({ path: f.rel, mtime: f.mtime, lastEdit: await lastEdit(f.rel, f.mtime) });
     const tasks = [], comments = [], tagCount = new Map();
     for (const f of files) {
-      let text; try { text = await fsp.readFile(f.abs, 'utf8'); } catch { continue; }
+      let text; try { text = await notefile.readText(f.abs); } catch { continue; }
       for (const t of await tagsOf(f.abs).catch(() => [])) tagCount.set(t, (tagCount.get(t) || 0) + 1);
       const lines = text.split('\n');
       let fence = false;
@@ -907,16 +957,18 @@ async function api(req, res, url, user) {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
     if (!/\.md$/i.test(abs) || !Number.isInteger(body.line) || body.line < 0) throw new HttpError(400, tx('Invalid task'));
-    await collab.flush(relPath(abs));
-    const text = await fsp.readFile(abs, 'utf8');
-    const lines = text.split('\n');
-    const l = lines[body.line];
-    const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
-    if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
-    lines[body.line] = mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
-    await fsp.writeFile(abs, lines.join('\n'), 'utf8');
-    touchMeta(relPath(abs), user);
-    await collab.fileChanged(relPath(abs));
+    await inOrder(async () => {
+      await collab.flush(relPath(abs));
+      const { text, eol } = await notefile.read(abs);
+      const lines = text.split('\n');
+      const l = lines[body.line];
+      const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
+      if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
+      lines[body.line] = mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
+      await notefile.write(abs, lines.join('\n'), eol);
+      touchMeta(relPath(abs), user);
+      await collab.fileChanged(relPath(abs));
+    });
     return send(res, 200, { ok: true });
   }
 
@@ -930,7 +982,7 @@ async function api(req, res, url, user) {
     if (!git.enabled) throw new HttpError(400, tx('Git versioning is not active.'));
     const body = await readBody(req);
     const msg = typeof body.message === 'string' && body.message.trim() ? body.message.trim().slice(0, 200) : '';
-    const r = await git.commit(msg, user);
+    const r = await git.commit(msg, user).catch(() => { throw new HttpError(503, tx('Git could not save the version. An administrator can see the reason under “Versioning (Git)”. It is tried again automatically.')); });
     return send(res, 200, { ok: true, committed: !!r, message: r });
   }
 
@@ -950,7 +1002,7 @@ async function api(req, res, url, user) {
     if (!git.enabled) throw new HttpError(400, tx('Git versioning is not active.'));
     const abs = safePath(q.get('path'), user);
     try {
-      const content = await git.show(q.get('rev') || '', relPath(abs));
+      const content = notefile.toLf(await git.show(q.get('rev') || '', relPath(abs)));
       return send(res, 200, { content });
     } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -1047,9 +1099,10 @@ async function handle(req, res) {
     let url;
     try { url = new URL(req.url, 'http://localhost'); decodeURIComponent(url.pathname); } catch { return send(res, 400, tx('Invalid address')); }
     const isApi = url.pathname.startsWith('/api/');
-    if (!isApi && req.method !== 'GET' && !url.pathname.startsWith('/auth/')) return send(res, 405, tx('Not allowed'));
+    const isRead = req.method === 'GET' || (req.method === 'HEAD' && !isApi);   // HEAD: e.g. monitoring tools
+    if (!isApi && !isRead && !url.pathname.startsWith('/auth/')) return send(res, 405, tx('Not allowed'));
     // CSRF protection: requests that change something must come from our own frontend
-    if (req.method !== 'GET' && req.headers['x-mdn'] !== '1') return send(res, 403, { error: tx('Invalid request') });
+    if (!isRead && req.headers['x-mdn'] !== '1') return send(res, 403, { error: tx('Invalid request') });
 
     // Public: login page and sign-in routes
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;

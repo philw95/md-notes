@@ -6,6 +6,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const zlib = require('zlib');
 const { tx } = require('./i18n');
+const { TMP_RE } = require('./notefile');
 
 const SKIP = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
 // Formats that are already compressed are only stored (faster, hardly larger)
@@ -30,10 +31,13 @@ function dosTime(d) {
   return { t, dt };
 }
 
+// Deleted or renamed while packing: leave it out. Any other error ends the download – an incomplete archive must not look complete
+const gone = value => e => { if (e.code === 'ENOENT') return value; throw e; };
+
 // All entries (folders + files) below dir, relative to base, sorted
 async function collect(dir, base, out = []) {
-  const entries = (await fsp.readdir(dir, { withFileTypes: true }))
-    .filter(e => !SKIP.has(e.name) && !e.name.startsWith('.') && !e.isSymbolicLink())
+  const entries = (await fsp.readdir(dir, { withFileTypes: true }).catch(gone([])))
+    .filter(e => !SKIP.has(e.name) && !e.name.startsWith('.') && !TMP_RE.test(e.name) && !e.isSymbolicLink())
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   for (const e of entries) {
     const abs = path.join(dir, e.name);
@@ -59,10 +63,10 @@ async function streamZip(rootAbs, res, prefix = '') {
     const name = Buffer.from(prefix + it.rel, 'utf8');
     let data = Buffer.alloc(0), comp = data, method = 0, crc = 0, mtime = new Date();
     if (!it.dir) {
-      const st = await fsp.stat(it.abs).catch(() => null);
-      if (!st) continue; // deleted in the meantime
+      const st = await fsp.stat(it.abs).catch(gone(null)), buf = st && await fsp.readFile(it.abs).catch(gone(null));
+      if (!buf) continue;
       mtime = st.mtime;
-      data = await fsp.readFile(it.abs);
+      data = buf;
       crc = crc32(data);
       if (!STORE.test(it.rel) && data.length > 64) {
         const d = zlib.deflateRawSync(data, { level: 6 });

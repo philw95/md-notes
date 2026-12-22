@@ -557,7 +557,8 @@ WebSocket connection at `/collab`.
 
 - **Saving** is done by the server: shortly after every change, the text is written to the `.md` file. The dot on the disk symbol shows the state (orange = being sent, green = saved,
   red = offline).
-- **Offline / lost connection:** you can keep writing; everything is sent as soon as the connection is back – even after the server was restarted.
+- **Offline / lost connection:** you can keep writing; everything is sent as soon as the connection is back – even after the server was restarted. Keep the page open until then.
+  If others have written something in the meantime, everything is merged. If two people changed the same line, both versions are kept one below the other.
 - **Changes from outside** (e.g. text editor, `git pull`) are detected every 2 seconds and applied for everyone, without losing simultaneous live changes elsewhere.
 - **Viewers** see changes live but can’t change anything (this is also checked on the server).
 - **Git:** if several people contributed to a version, the others are listed as `Co-authored-by` in the commit.
@@ -726,6 +727,7 @@ totp.js          Two-factor codes and recovery codes (no extra packages)
 passkey.js       Verification of passkeys (WebAuthn, no extra packages)
 vault.js         Encryption of the 2FA keys and the SSO secret
 collab.js        Editing together live (Yjs over WebSocket)
+notefile.js      Reads and writes notes (line endings, old encodings, never half a file)
 zip.js           ZIP archive for downloading folders (no extra packages)
 i18n.js          Languages: chooses the language of a request and translates texts
 lang/            Translations (de.json: English text → German text)

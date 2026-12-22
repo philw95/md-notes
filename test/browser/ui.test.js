@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { startServer } = require('../helpers');
+const { startServer, until } = require('../helpers');
 
 let browser;
 test.before(async () => { browser = await chromium.launch(); });
@@ -190,4 +190,80 @@ ui('Changing the language under “My account” – also applies to the login p
   await page.waitForSelector('text=Willkommen zurück.');
   await page.goto(s.url + '/login');
   assert.equal(await page.textContent('#submit'), 'Anmelden');
+});
+
+// Opens a note in the text editor
+async function edit(page, name) {
+  await page.click(`.tree-item[data-path="${name}"]`);
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=edit]');
+  await page.waitForSelector('#saveDot');
+  await page.click('.CodeMirror-lines');
+}
+const restart = (s, wait = 0) => s.stop().then(() => new Promise(r => setTimeout(r, wait))).then(() => startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key } }));
+
+ui('Ticks end up in the right line, also with tasks in boxes and lists', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), file = path.join(s.notes, 't.md');
+  const text = ['---', 'tags: [x]', '---', '# T', '', '> [!TIP] Box', '> - [ ] box', '', '> - [ ] quote', '', '<!-- @x', '- [ ] comment', '-->', '', '```', '- [ ] code', '```', '', ':::spoiler S', '- [ ] spoiler', ':::', '',
+    '- normal', '', '  Text', '', '  - [ ] nested', '- [ ] one', '- [ ] two', '', '1. [ ] number', '', '- [ ] last', ''];
+  fs.writeFileSync(file, text.join('\n'));
+  const page = await open(s, bob.cookie);
+  await page.click('.tree-item[data-path="t.md"]');
+  for (const view of ['#preview', '#live']) {
+    if (view === '#live') { await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); }
+    await page.waitForSelector(view + ' input[type=checkbox]', { state: 'attached' });
+    await page.evaluate(v => document.querySelectorAll(v + ' details').forEach(d => { d.open = true; }), view);
+    const names = ['box', 'quote', 'spoiler', 'nested', 'one', 'two', 'number', 'last'];
+    assert.equal(await page.locator(view + ' input[type=checkbox]').count(), names.length);
+    for (const [i, name] of names.entries()) {
+      const before = text.findIndex(l => l.endsWith('] ' + name));
+      text[before] = text[before].includes('[x]') ? text[before].replace('[x]', '[ ]') : text[before].replace('[ ]', '[x]');
+      await page.evaluate(v => document.querySelectorAll(v + ' details').forEach(d => { d.open = true; }), view);
+      await page.locator(view + ' input[type=checkbox]').nth(i).click();
+      await page.waitForFunction(t => document.querySelector('.CodeMirror').CodeMirror.getValue() === t, text.join('\n'));
+      await page.waitForTimeout(200);
+    }
+  }
+  await until(() => fs.readFileSync(file, 'utf8') === text.join('\n'), 'saved');
+});
+
+ui('Two notes clicked quickly: the last one is opened', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
+  for (const n of ['a', 'b']) fs.writeFileSync(path.join(s.notes, n + '.md'), '# Note ' + n);
+  const page = await open(s, bob.cookie);
+  await page.route(/api\/file\?path=a\.md/, async r => { await new Promise(x => setTimeout(x, 800)); await r.continue(); });
+  await page.click('.tree-item[data-path="a.md"]'); await page.click('.tree-item[data-path="b.md"]');
+  await page.waitForTimeout(1300);
+  assert.equal(await page.textContent('#preview h1'), 'Note b');
+});
+
+ui('Server restart: what several people wrote in the meantime is merged', async open => {
+  let s = await startServer();
+  const admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), file = path.join(s.notes, 'a.md'), disk = () => fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, '# A\n\nMiddle\n\nEnd\n');
+  const [a, b] = await Promise.all([open(s, admin.cookie), open(s, bob.cookie)]);
+  await edit(a, 'a.md'); await edit(b, 'a.md');
+  await a.keyboard.press('Control+End'); await b.keyboard.press('Control+Home'); await b.keyboard.press('End');
+  // Alice types without a pause, before, during and after the restart
+  const typing = a.keyboard.type('written without a pause while the server restarts', { delay: 60 });
+  await a.waitForTimeout(500);
+  const again = restart(s, 700);
+  await b.waitForTimeout(400); await b.keyboard.type(' by Bob');
+  s = await again; await typing;
+  await until(() => disk() === '# A by Bob\n\nMiddle\n\nEnd\nwritten without a pause while the server restarts', 'both changes saved: ' + JSON.stringify(disk()));
+});
+
+ui('Offline changes are not lost when another note is opened', async open => {
+  let s = await startServer();
+  const bob = await s.addUser(await s.setupAdmin(), 'bob');
+  for (const n of ['a', 'b']) fs.writeFileSync(path.join(s.notes, n + '.md'), '# Note ' + n + '\n');
+  const page = await open(s, bob.cookie);
+  await edit(page, 'a.md');
+  await s.stop();
+  await page.waitForSelector('#saveDot.error');
+  await page.keyboard.press('Control+End'); await page.keyboard.type('WRITTEN OFFLINE');
+  s = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key } });
+  await page.click('.tree-item[data-path="b.md"]');
+  await until(() => fs.readFileSync(path.join(s.notes, 'a.md'), 'utf8') === '# Note a\nWRITTEN OFFLINE', 'saved afterwards');
+  await page.waitForFunction(() => document.querySelector('#preview h1')?.textContent === 'Note b');
+  assert.equal(fs.readFileSync(path.join(s.notes, 'b.md'), 'utf8'), '# Note b\n');
 });

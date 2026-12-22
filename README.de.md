@@ -594,7 +594,8 @@ unter `/collab`.
 - **Speichern** übernimmt der Server: kurz nach jeder Änderung landet der Text in der `.md`-Datei.
   Der Punkt auf der Diskette zeigt den Stand (orange = wird übertragen, grün = gespeichert, rot = offline).
 - **Offline / Verbindungsabbruch:** Man kann weiterschreiben; alles wird nachgereicht, sobald die Verbindung wieder steht –
-  auch nach einem Neustart des Servers.
+  auch nach einem Neustart des Servers. Die Seite muss so lange offen bleiben. Haben andere inzwischen etwas geschrieben, wird
+  alles zusammengeführt. Haben zwei Personen dieselbe Zeile geändert, bleiben beide Fassungen untereinander stehen.
 - **Änderungen von außen** (z. B. Texteditor, `git pull`) werden alle 2 Sekunden erkannt und bei allen
   eingespielt, ohne gleichzeitige Live-Änderungen an anderer Stelle zu verlieren.
 - **Leser** sehen Änderungen live, können aber nichts ändern (wird auch auf dem Server geprüft).
@@ -773,6 +774,7 @@ totp.js          Zwei-Faktor-Codes und Wiederherstellungscodes (ohne Zusatzpaket
 passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
 vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
 collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
+notefile.js      Liest und schreibt Notizen (Zeilenenden, alte Zeichensätze, nie halbe Dateien)
 zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
 i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)

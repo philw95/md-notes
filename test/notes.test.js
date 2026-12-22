@@ -1,13 +1,10 @@
-// Notes: private areas, permissions, paths, uploads and editing together
+// Notes: private areas, permissions, paths, uploads and simultaneous requests
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const WebSocket = require('ws');
-const Y = require('yjs');
-const sync = require('y-protocols/sync');
-const encoding = require('lib0/encoding');
-const decoding = require('lib0/decoding');
-const { startServer, sleep, until } = require('./helpers');
+const fs = require('fs');
+const path = require('path');
+const { startServer } = require('./helpers');
 
 const enc = encodeURIComponent;
 const write = (s, user, path, content) => s.put('/api/file', { path, content, force: true }, user.cookie);
@@ -46,66 +43,6 @@ test('Uploads: only text and images, scripts in SVG never run', async () => {
   assert.match((await s.get('/files/image.svg', bob.cookie)).headers.get('content-security-policy'), /default-src 'none'.*sandbox/);
 });
 
-// Small client for editing together that behaves like the browser: only sync after “hello”
-async function connect(s, user, path) {
-  const ws = new WebSocket(`ws://localhost:${s.port}/collab?path=${enc(path)}`, { headers: { Cookie: user.cookie } });
-  ws.binaryType = 'arraybuffer';
-  const doc = new Y.Doc(), text = doc.getText('md');
-  let synced = false;
-  const pack = write => { const e = encoding.createEncoder(); encoding.writeVarUint(e, 0); write(e); return encoding.toUint8Array(e); };
-  ws.on('error', () => {});
-  ws.on('message', data => {
-    const d = decoding.createDecoder(new Uint8Array(data)), type = decoding.readVarUint(d);
-    if (type === 100 && JSON.parse(decoding.readVarString(d)).type === 'hello') ws.send(pack(e => sync.writeSyncStep1(e, doc)));
-    if (type !== 0) return;
-    const e = encoding.createEncoder();
-    encoding.writeVarUint(e, 0);
-    if (sync.readSyncMessage(d, e, doc, 'server') === sync.messageYjsSyncStep2) synced = true;
-    if (encoding.length(e) > 1 && ws.readyState === 1) ws.send(encoding.toUint8Array(e));
-  });
-  await until(() => synced, 'live connection');
-  return {
-    text: () => text.toString(),
-    // raw: write past the WebSocket – this is how an attacker could ignore that the connection is closed
-    insert(value, raw = false) {
-      let update;
-      doc.once('update', u => { update = u; });
-      text.insert(0, value);
-      const msg = Buffer.from(pack(e => sync.writeUpdate(e, update)));
-      if (!raw) return ws.send(msg);
-      const mask = [1, 2, 3, 4];
-      ws._socket.write(Buffer.concat([Buffer.from([0x82, 0x80 | msg.length, ...mask]), Buffer.from(msg.map((x, i) => x ^ mask[i % 4]))]));
-    },
-    ignoreClose() { ws._receiver.removeAllListeners('conclude'); ws._receiver.on('conclude', () => {}); },
-    close: () => ws.terminate(),
-  };
-}
-
-test('Editing together: everyone sees everything, viewers do not write', async () => {
-  const s = await startServer(), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob'), vera = await s.addUser(admin, 'vera', 'viewer');
-  await write(s, alice, 'team.md', 'TEXT');
-  const [a, b, v] = await Promise.all([connect(s, alice, 'team.md'), connect(s, bob, 'team.md'), connect(s, vera, 'team.md')]);
-  a.insert('A '); await until(() => b.text().includes('A '), 'change arrives');
-  b.insert('B '); await until(() => a.text() === 'B A TEXT' && v.text() === 'B A TEXT', 'change arrives');
-  v.insert('VERA ');
-  await sleep(1200);
-  assert.equal(await read(s, alice, 'team.md'), 'B A TEXT');
-  for (const c of [a, b, v]) c.close();
-});
-
-test('Moved to “Private”: old connections can no longer write to it', async () => {
-  const s = await startServer(), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob');
-  await write(s, alice, 'team.md', 'TEXT');
-  const b = await connect(s, bob, 'team.md');
-  b.ignoreClose();
-  assert.equal((await s.post('/api/rename', { from: 'team.md', to: `.private/${alice.id}/team.md` }, alice.cookie)).status, 200);
-  await sleep(150);
-  b.insert('BOB ', true);
-  await sleep(1200);
-  assert.equal(await read(s, alice, `.private/${alice.id}/team.md`), 'TEXT');
-  b.close();
-});
-
 test('Shared note: others do not see the private history', async () => {
   const s = await startServer({ env: { GIT: 'auto' } }), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob');
   const own = `.private/${alice.id}/plan.md`, commit = () => s.post('/api/git/commit', {}, alice.cookie);
@@ -117,4 +54,38 @@ test('Shared note: others do not see the private history', async () => {
   assert.equal(all.length, 3);
   assert.equal((await versions(bob)).length, 1);
   for (const v of all) assert.ok(!JSON.stringify((await s.get(`/api/version?rev=${v.hash}&path=plan.md`, bob.cookie)).body).includes('CONFIDENTIAL'));
+});
+
+test('Simultaneous requests do not overwrite each other', async () => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), all = fn => Promise.all(Array.from({ length: 12 }, (_, i) => fn(i)));
+  // The file tree stays complete while notes are being saved
+  await write(s, bob, 'x/a.md', '1');
+  let busy = true;
+  const saving = (async () => { while (busy) await write(s, bob, 'x/a.md', 'text'); })();
+  for (let i = 0; i < 100; i++) {
+    const r = await s.get('/api/tree', bob.cookie);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.tree.find(n => n.name === 'x').children.map(n => n.name), ['a.md']);
+  }
+  busy = false; await saving;
+  // Trash: every entry keeps its origin
+  await all(i => write(s, bob, `del/n__${i}.md`, 'x'));
+  await all(i => s.request('DELETE', '/api/file?path=' + enc(`del/n__${i}.md`), { cookie: bob.cookie }));
+  const items = (await s.get('/api/trash', bob.cookie)).body.items;
+  assert.equal(items.filter(i => /^del\/n__\d+\.md$/.test(i.path) && i.by === 'bob').length, 12);
+  assert.ok((await all(i => s.post('/api/trash/restore', { id: items[i].id }, bob.cookie))).every(r => r.status === 200));
+  assert.equal(fs.readdirSync(path.join(s.notes, 'del')).length, 12);
+  // Create and upload: nothing is lost if the name is the same
+  assert.equal((await all(i => s.post('/api/file', { path: 'new.md', content: 'x' + i }, bob.cookie))).filter(r => r.status === 201).length, 1);
+  await all(i => s.request('POST', '/api/upload?dir=up&name=a.md', { cookie: bob.cookie, raw: 'text ' + i }));
+  assert.equal(new Set(fs.readdirSync(path.join(s.notes, 'up')).map(f => fs.readFileSync(path.join(s.notes, 'up', f), 'utf8'))).size, 12);
+  // Tasks: every tick counts
+  await write(s, bob, 'todo.md', Array.from({ length: 12 }, (_, i) => `- [ ] task ${i}`).join('\n'));
+  await all(i => s.post('/api/task', { path: 'todo.md', line: i, text: `task ${i}`, done: true }, bob.cookie));
+  assert.equal((await read(s, bob, 'todo.md')).match(/\[x\]/g).length, 12);
+});
+
+test('Monitoring tools may use HEAD', async () => {
+  const s = await startServer();
+  for (const p of ['/login', '/app.css', '/lang.js']) assert.equal((await fetch(s.url + p, { method: 'HEAD' })).status, 200, p);
 });

@@ -10,6 +10,11 @@ const path = require('path');
 const { after } = require('node:test');
 // In some places “localhost” is ::1 first, but the test server listens on IPv4. Node 18 only tries the first address
 require('dns').setDefaultResultOrder('ipv4first');
+const WebSocket = require('ws');
+const Y = require('yjs');
+const sync = require('y-protocols/sync');
+const encoding = require('lib0/encoding');
+const decoding = require('lib0/decoding');
 const totp = require('../totp');
 
 const APP = path.join(__dirname, '..');
@@ -35,9 +40,11 @@ function tempDir() {
 }
 
 // env: additional environment variables · files: files that are in the data folder before the start · dir: folder of an earlier server
+// port: e.g. the one of an earlier server (restart)
 // mayFail: the start may fail (then check exitCode() and log())
-async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = false } = {}) {
-  const data = path.join(dir, 'data'), notes = path.join(dir, 'notes'), port = await freePort();
+async function startServer({ env = {}, files = {}, dir = tempDir(), port, mayFail = false } = {}) {
+  const data = path.join(dir, 'data'), notes = path.join(dir, 'notes');
+  port ||= await freePort();
   fs.mkdirSync(data, { recursive: true });
   for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(data, name), typeof content === 'string' ? content : JSON.stringify(content));
   // Only pass on the bare minimum so that variables from your own computer don't distort the tests
@@ -114,6 +121,42 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
     },
   };
   return server;
+}
+
+// ---------- Live editing ----------
+// Small client for editing together that behaves like the browser: only sync after “hello”
+async function connect(s, user, path) {
+  const ws = new WebSocket(`ws://localhost:${s.port}/collab?path=${encodeURIComponent(path)}`, { headers: { Cookie: user.cookie } });
+  ws.binaryType = 'arraybuffer';
+  const doc = new Y.Doc(), text = doc.getText('md');
+  let synced = false;
+  const pack = write => { const e = encoding.createEncoder(); encoding.writeVarUint(e, 0); write(e); return encoding.toUint8Array(e); };
+  ws.on('error', () => {});
+  ws.on('message', data => {
+    const d = decoding.createDecoder(new Uint8Array(data)), type = decoding.readVarUint(d);
+    if (type === 100 && JSON.parse(decoding.readVarString(d)).type === 'hello') ws.send(pack(e => sync.writeSyncStep1(e, doc)));
+    if (type !== 0) return;
+    const e = encoding.createEncoder();
+    encoding.writeVarUint(e, 0);
+    if (sync.readSyncMessage(d, e, doc, 'server') === sync.messageYjsSyncStep2) synced = true;
+    if (encoding.length(e) > 1 && ws.readyState === 1) ws.send(encoding.toUint8Array(e));
+  });
+  await until(() => synced, 'live connection');
+  return {
+    text: () => text.toString(),
+    // raw: write past the WebSocket – this is how an attacker could ignore that the connection is closed
+    insert(value, raw = false) {
+      let update;
+      doc.once('update', u => { update = u; });
+      text.insert(0, value);
+      const msg = Buffer.from(pack(e => sync.writeUpdate(e, update)));
+      if (!raw) return ws.send(msg);
+      const mask = [1, 2, 3, 4];
+      ws._socket.write(Buffer.concat([Buffer.from([0x82, 0x80 | msg.length, ...mask]), Buffer.from(msg.map((x, i) => x ^ mask[i % 4]))]));
+    },
+    ignoreClose() { ws._receiver.removeAllListeners('conclude'); ws._receiver.on('conclude', () => {}); },
+    close: () => ws.terminate(),
+  };
 }
 
 const codeFor = secret => totp.codeAt(secret, Math.floor(Date.now() / 1000 / totp.STEP));
@@ -199,4 +242,4 @@ async function startIdp({ clientId = 'mdnotes', secret = 'secret-123', claims = 
   return idp;
 }
 
-module.exports = { startServer, startIdp, SoftKey, codeFor, tempDir, sleep, until, newKey, APP };
+module.exports = { startServer, startIdp, connect, SoftKey, codeFor, tempDir, sleep, until, newKey, APP };

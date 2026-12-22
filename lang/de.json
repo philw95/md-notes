@@ -1136,5 +1136,16 @@
  "Pie chart": "Tortendiagramm",
  "States": "Zustände",
  "Database (ER)": "Datenbank (ER)",
- "“{0}”": "„{0}“"
+ "“{0}”": "„{0}“",
+ "Git could not save the version. An administrator can see the reason under “Versioning (Git)”. It is tried again automatically.": "Git konnte die Version nicht speichern. Den Grund sieht ein Administrator unter „Versionierung (Git)“. Es wird automatisch erneut versucht.",
+ "Removed an old Git lock file (index.lock) left over from an interrupted process.": "Alte Git-Sperrdatei (index.lock) entfernt, die von einem abgebrochenen Vorgang übrig war.",
+ "Your offline changes to “{0}” are saved now.": "Deine offline gemachten Änderungen an „{0}“ sind jetzt gespeichert.",
+ "Your offline changes could not be saved": "Deine offline gemachten Änderungen konnten nicht gespeichert werden",
+ "“{0}” no longer exists at its previous place. You can download your version.": "„{0}“ gibt es am bisherigen Ort nicht mehr. Du kannst deine Fassung herunterladen.",
+ "Discard": "Verwerfen",
+ "Your changes to “{0}” will be sent as soon as the connection is back. Please keep this page open until then.": "Deine Änderungen an „{0}“ werden gesendet, sobald die Verbindung wieder da ist. Lass diese Seite bitte so lange offen.",
+ "The server can’t save this note right now (disk full?). It keeps trying – please don’t close this page yet.": "Der Server kann diese Notiz gerade nicht speichern (Festplatte voll?). Er versucht es weiter – schließ diese Seite bitte noch nicht.",
+ "the archive has more than 500 MB unpacked": "das Archiv ist entpackt größer als 500 MB",
+ "No versions can be saved right now": "Gerade können keine Versionen gespeichert werden",
+ "It is tried again automatically. Git reports the error shown below.": "Es wird automatisch erneut versucht. Git meldet den Fehler, der unten steht."
 }

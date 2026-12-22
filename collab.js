@@ -7,8 +7,8 @@
 
 const fs = require('fs');
 const fsp = fs.promises;
-const path = require('path');
 const crypto = require('crypto');
+const notefile = require('./notefile');
 const { tx, txLog } = require('./i18n');
 const Y = require('yjs');
 const { WebSocketServer } = require('ws');
@@ -21,6 +21,8 @@ const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_CONTROL = 100;
 const SAVE_DELAY = 700;          // save this many ms after the last change
 const UNLOAD_DELAY = 30 * 1000;  // unload the document 30 s after the last connection ended
 const POLL_INTERVAL = 2000;      // check for external changes to the file
+const SAVE_MAX_WAIT = 5000;      // … but after 5 s at the latest, even if someone types without a pause
+const RETRY_DELAY = 5000;        // next attempt if saving failed (e.g. disk full)
 
 module.exports = function createCollab({ notesDir, safePath, relPath, auth, canWrite, onSaved }) {
   const docs = new Map(); // rel -> doc
@@ -56,7 +58,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
   async function loadDoc(rel) {
     if (docs.has(rel)) return docs.get(rel);
     const abs = safePath(rel);
-    const content = await fsp.readFile(abs, 'utf8');
+    const { text: content, eol } = await notefile.read(abs);
     const st = await fsp.stat(abs);
     if (docs.has(rel)) return docs.get(rel); // loaded in parallel
     const ydoc = new Y.Doc();
@@ -67,8 +69,11 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
       awareness: new awarenessProtocol.Awareness(ydoc),
       conns: new Map(),          // ws -> { user, ids:Set, readonly }
       epoch: crypto.randomBytes(8).toString('hex'), // changes with every reload from disk
-      diskText: content, diskMtime: st.mtimeMs,
+      diskText: content, diskMtime: st.mtimeMs, eol,
       saveTimer: null, unloadTimer: null, editors: new Map(), lastUser: null, saving: null,
+      hold: null,                // the file is being renamed or deleted right now: don't save until that is done
+      gone: false,               // deleted: never write it again
+      failed: false,             // the last attempt to save failed
     };
     d.awareness.setLocalState(null);
     ydoc.on('update', (update, origin) => {
@@ -96,14 +101,16 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
 
   function scheduleSave(d, delay = SAVE_DELAY) {
     clearTimeout(d.saveTimer);
-    d.saveTimer = setTimeout(() => save(d).catch(e => console.error(txLog('Live saving failed:'), e.message)), delay);
+    const now = Date.now();
+    d.changedAt ||= now;
+    d.saveTimer = setTimeout(() => save(d).catch(() => {}), Math.max(0, Math.min(delay, d.changedAt + SAVE_MAX_WAIT - now)));
   }
 
   async function save(d) {
-    clearTimeout(d.saveTimer); d.saveTimer = null;
-    if (d.saving) { await d.saving; }
-    const text = d.ytext.toString();
-    if (text === d.diskText) { broadcastControl(d, { type: 'saved', lastEdit: d.lastEditInfo || null }); return; }
+    clearTimeout(d.saveTimer); d.saveTimer = null; d.changedAt = 0;
+    while (d.hold || d.saving) await (d.hold || d.saving.catch(() => {}));
+    if (d.gone) return;
+    if (d.ytext.toString() === d.diskText) { d.failed = false; tellSaved(d); return; }
     d.saving = (async () => {
       const abs = safePath(d.rel);
       // first check whether the file was changed externally – only then apply
@@ -111,11 +118,8 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
         const st = await fsp.stat(abs);
         if (Math.abs(st.mtimeMs - d.diskMtime) > 1) await pullFromDisk(d, true);
       } catch {}
-      const out = d.ytext.toString();
-      await fsp.mkdir(path.dirname(abs), { recursive: true });
-      const tmp = abs + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-      await fsp.writeFile(tmp, out, 'utf8');
-      await fsp.rename(tmp, abs);
+      const out = d.ytext.toString(), seen = new Map([...d.conns].map(([ws, c]) => [ws, c.received]));
+      await notefile.write(abs, out, d.eol);
       d.diskText = out;
       d.diskMtime = (await fsp.stat(abs)).mtimeMs;
       const editors = [...d.editors.values()];
@@ -123,9 +127,19 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
       const user = d.lastUser;
       d.lastEditInfo = user ? { name: user.name || user.username, time: Date.now() } : null;
       if (onSaved) onSaved(d.rel, user, editors);
-      broadcastControl(d, { type: 'saved', lastEdit: d.lastEditInfo, mtime: d.diskMtime });
+      tellSaved(d, { mtime: d.diskMtime }, seen);
     })();
-    try { await d.saving; } finally { d.saving = null; }
+    try { await d.saving; d.failed = false; }
+    catch (e) {
+      // Tell everyone (once) and keep trying – the text only exists in memory until then
+      if (!d.failed) { d.failed = true; console.error(txLog('Live saving failed:'), e.message); broadcastControl(d, { type: 'savefailed' }); }
+      if (!d.gone && !d.saveTimer) scheduleSave(d, RETRY_DELAY);
+      throw e;
+    } finally { d.saving = null; }
+  }
+  // received: how many messages of this browser are included. If it has sent more since then, those are not saved yet
+  function tellSaved(d, more = {}, seen = null) {
+    d.conns.forEach((c, ws) => control(ws, { type: 'saved', lastEdit: d.lastEditInfo || null, ...more, received: seen ? seen.get(ws) || 0 : c.received }));
   }
 
   // File was changed outside → apply the content to the live document
@@ -134,8 +148,8 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     let st;
     try { st = await fsp.stat(abs); } catch { return; }
     if (!force && Math.abs(st.mtimeMs - d.diskMtime) <= 1) return;
-    const content = await fsp.readFile(abs, 'utf8');
-    d.diskMtime = st.mtimeMs;
+    const { text: content, eol } = await notefile.read(abs);
+    d.diskMtime = st.mtimeMs; d.eol = eol;
     if (content === d.diskText) return;
     const base = d.diskText;
     d.diskText = content;
@@ -176,9 +190,9 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     clearTimeout(d.unloadTimer);
     d.unloadTimer = setTimeout(async () => {
       if (d.conns.size) return;
-      try { await save(d); } catch {}
+      try { await save(d); } catch { return unload(d); }   // not saved yet → must stay in memory
       if (d.conns.size) return;
-      docs.delete(d.rel);
+      if (docs.get(d.rel) === d) docs.delete(d.rel);        // after “delete” + “restore”, the path belongs to a new document
       d.awareness.destroy();
       d.ydoc.destroy();
     }, UNLOAD_DELAY);
@@ -186,7 +200,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
 
   // Check for external changes regularly (e.g. git pull, text editor on the server)
   const poll = setInterval(() => {
-    for (const d of docs.values()) if (!d.saving) pullFromDisk(d).catch(() => {});
+    for (const d of docs.values()) if (!d.saving && !d.hold) pullFromDisk(d).catch(() => {});
   }, POLL_INTERVAL);
   poll.unref();
 
@@ -234,7 +248,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
       let state = JSON.parse(decoding.readVarString(dec));
       // don't touch other people's client IDs (they belong to another connection)
       let foreign = false;
-      for (const [w, c] of d.conns) if (c !== conn && c.ids.has(id)) { foreign = true; break; }
+      for (const c of d.conns.values()) if (c !== conn && c.ids.has(id)) { foreign = true; break; }
       if (foreign || (!conn.ids.has(id) && room-- <= 0)) continue;
       if (state && typeof state === 'object') {
         const u = state.user && typeof state.user === 'object' ? state.user : {};
@@ -257,7 +271,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     if (ws.readyState !== 1) { if (!d.conns.size) unload(d); return; }   // already disconnected again in the meantime
     clearTimeout(d.unloadTimer);
     const readonly = !canWrite(user);
-    const conn = { user, ids: new Set(), readonly };
+    const conn = { user, ids: new Set(), readonly, received: 0 };   // received: number of sync messages
     // Check session and permissions continuously: signed out, deactivated, deleted or made a viewer → effective immediately
     const relogin = tx('Please sign in again.');   // the user's language is still known here
     let checkedAt = Date.now();
@@ -298,6 +312,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
         const type = decoding.readVarUint(dec);
         if (!recheck()) return;
         if (type === MSG_SYNC) {
+          conn.received++;
           const out = encoding.createEncoder();
           encoding.writeVarUint(out, MSG_SYNC);
           if (conn.readonly) {
@@ -348,9 +363,18 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     // before reading/changing via the REST API: save open changes first
     async flush(rel) { const d = docs.get(rel); if (d && (d.saveTimer || d.saving)) await save(d); },
     async flushAll() { for (const d of docs.values()) if (d.saveTimer || d.saving) await save(d).catch(() => {}); },
+    // Rename, move or delete files (fn) without saving at the same moment – otherwise the file would be created again at its old place
+    async exclusive(rel, fn) {
+      const hit = [...docs.values()].filter(d => d.rel === rel || d.rel.startsWith(rel + '/'));
+      let release;
+      const hold = new Promise(r => { release = r; });
+      hit.forEach(d => { d.hold = hold; });
+      try { for (const d of hit) if (d.saving) await d.saving.catch(() => {}); return await fn(); }
+      finally { hit.forEach(d => { d.hold = null; }); release(); }
+    },
     // Rename/move (whole folders too)
     // allow(user): may this user still see the note in its new place? (e.g. after “Move to Private”)
-    async renamed(from, to, allow) {
+    renamed(from, to, allow) {
       for (const [rel, d] of [...docs]) {
         if (rel !== from && !rel.startsWith(from + '/')) continue;
         const next = to + rel.slice(from.length);
@@ -368,14 +392,20 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
         broadcastControl(d, { type: 'renamed', path: next });
       }
     },
-    async deleted(rel) {
+    deleted(rel) {
       for (const [r, d] of [...docs]) {
         if (r !== rel && !r.startsWith(rel + '/')) continue;
-        clearTimeout(d.saveTimer);
+        d.gone = true;
+        clearTimeout(d.saveTimer); d.saveTimer = null;
         broadcastControl(d, { type: 'deleted' });
         docs.delete(r);
         d.conns.forEach((_, ws) => ws.close(4001, 'deleted'));
       }
+    },
+    // Before the server ends: deliver what was just saved so that the browsers know where to continue after the restart
+    async close() {
+      wss.clients.forEach(ws => ws.close(1012, 'restart'));
+      for (let i = 0; i < 20 && wss.clients.size; i++) await new Promise(r => setTimeout(r, 25));
     },
     stats() { return [...docs.values()].map(d => ({ path: d.rel, users: [...d.conns.values()].map(c => c.user.username) })); },
   };

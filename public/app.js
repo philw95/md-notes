@@ -102,7 +102,7 @@
       };
       const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
       document.addEventListener('keydown', onKey, true);
-      form.onsubmit = e => { e.preventDefault(); const v = hasInput ? input.value.trim() : true; done(choice ? (v ? { value: v, choice: picked } : null) : v); };
+      form.onsubmit = e => { e.preventDefault(); const v = !hasInput || (type === 'password' ? input.value : input.value.trim()); done(choice ? (v ? { value: v, choice: picked } : null) : v); };
       $('#dialogCancel').onclick = () => done(null);
       ov.onmousedown = e => { if (e.target === ov) done(null); };
     });
@@ -989,6 +989,10 @@
   // HTML comments as a block (<!-- ... -->) are shown as a comment box
   marked.use({
     renderer: {
+      checkbox(checked) {
+        const line = taskQueue.shift();
+        return `<input type="checkbox" disabled${checked ? ' checked' : ''}${line === undefined ? '' : ` data-line="${line}"`}>`;
+      },
       html(html, block) {
         const src = typeof html === 'object' ? html.text : html;
         const m = /^\s*<!--([\s\S]*?)-->\s*$/.exec(src);
@@ -1007,15 +1011,19 @@
     },
   });
 
-  // Source lines of all tasks (outside code blocks), to write ticks back
-  function taskLines(text) {
-    const lines = text.split('\n'), out = [];
-    let fence = null;
-    lines.forEach((l, i) => {
-      const f = l.match(/^\s*(```|~~~)/);
-      if (f) { fence = fence ? (l.trim().startsWith(fence) ? null : fence) : f[1]; return; }
-      if (!fence && /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/.test(l)) out.push(i);
-    });
+  // In which line is each task? Counted along the parsed text (incl. lists in quotes and boxes), so that a tick never ends up in
+  // another line. The checkboxes take the lines in the same order when they are drawn (see renderer.checkbox).
+  let taskQueue = [];
+  const breaks = s => (s.match(/\n/g) || []).length;
+  function taskLines(tokens, line = 0, out = []) {
+    for (const t of tokens || []) {
+      if (t.type === 'list') {
+        let at = line;
+        for (const it of t.items) { if (it.task) out.push(at); taskLines(it.tokens, at, out); at += breaks(it.raw); }
+      } else if (t.type === 'blockquote') taskLines(t.tokens, line, out);
+      else if (t.type === 'callout' || t.type === 'spoiler') taskLines(t.tokens, line + 1, out);   // the first line is the title
+      line += breaks(t.raw);
+    }
     return out;
   }
 
@@ -1049,7 +1057,7 @@
   }
 
   // Post-processing of rendered Markdown (images, links, tasks)
-  function decorate(root, text) {
+  function decorate(root) {
     const noteDir = state.current ? dirname(state.current.path) : '';
     renderMath(root);
     prepareMermaid(root);
@@ -1088,10 +1096,8 @@
       if (/\.md$/i.test(target)) a.dataset.note = target;
       else { a.href = '/files/' + encPath(target); a.target = '_blank'; }
     });
-    const lines = taskLines(text);
-    root.querySelectorAll('input[type=checkbox]').forEach((cb, i) => {
+    root.querySelectorAll('input[type=checkbox]').forEach(cb => {
       cb.disabled = false;
-      cb.dataset.line = lines[i];
       const li = cb.closest('li');
       if (li) {
         li.classList.add('task');
@@ -1245,8 +1251,11 @@
     const fm = FM_RE.exec(text);
     const body = fm ? text.slice(fm[0].length) : text;
     const pv = $('#preview');
-    pv.innerHTML = sanitize((fm ? renderFM(fm[0]) : '') + marked.parse(body));
-    decorate(pv, text);
+    const tokens = marked.lexer(body);
+    taskQueue = taskLines(tokens, fm ? breaks(fm[0]) : 0);
+    pv.innerHTML = sanitize((fm ? renderFM(fm[0]) : '') + marked.parser(tokens));
+    taskQueue = [];
+    decorate(pv);
     buildOutline();
     updateStats(text);
   }
@@ -1321,14 +1330,6 @@
   window.addEventListener('resize', closeCtx);
   document.addEventListener('scroll', closeCtxOnScroll, true);
 
-  async function copyText(t) {
-    try { await navigator.clipboard.writeText(t); return true; }
-    catch {
-      const ta = Object.assign(document.createElement('textarea'), { value: t });
-      ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
-      const ok = document.execCommand('copy'); ta.remove(); return ok;
-    }
-  }
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : tx('Ctrl+');
   function insertCalloutType(type, label) {
     const ed = E(), sel = ed.getSelection();
@@ -1550,7 +1551,7 @@
     scanFootnotes(md);
     const fm = FM_RE.exec(md);
     el.innerHTML = sanitize((fm ? renderFM(fm[0]) : '') + marked.parse(fm ? md.slice(fm[0].length) : md));
-    decorate(el, md);
+    decorate(el);
     fn = saved;
   }
   const HELP_GROUPS = {
@@ -1774,6 +1775,7 @@
       line += n;
     }
     blocks.links = tokens.links;
+    blocks.tasks = taskLines(tokens, fm ? breaks(fm[0]) : 0);
     return blocks;
   }
 
@@ -1783,16 +1785,18 @@
     scanFootnotes(text);
     liveBlocks = splitBlocks(text);
     let html = '';
+    taskQueue = liveBlocks.tasks;
     liveBlocks.forEach((b, i) => {
       let inner;
       if (b.type === 'frontmatter') inner = renderFM(text.slice(b.start, b.end)) || `<p class="lv-empty">${tx('Properties (empty)')}</p>`;
       else { const arr = [b.token]; arr.links = liveBlocks.links; inner = marked.parser(arr); }
       html += `<div class="lv-block" data-i="${i}">${inner}</div>`;
     });
+    taskQueue = [];
     if (!liveBlocks.length) html = `<div class="lv-block lv-empty" data-i="-1"><p>${tx('Empty note – click to start writing')}</p></div>`;
     const lv = $('#live');
     lv.innerHTML = sanitize(html);
-    decorate(lv, text);
+    decorate(lv);
     spaceLiveBlocks(lv);
     addGrips();
     buildOutline();
@@ -1807,7 +1811,7 @@
       if (beforeBlock > 0) afterBlock = beforeBlock - 1;   // “before block b” = “after block b-1”
       else {
         if (liveEdit) finishLiveEdit(true);
-        var histSnap0 = snapHistory();
+        const before = snapHistory();
         // at the very start of the note
         state.liveSync = true;
         cm.replaceRange('\n\n', cm.posFromIndex(0), cm.posFromIndex(0), '+live');
@@ -1818,10 +1822,10 @@
         const nb = document.createElement('div');
         nb.className = 'lv-block'; nb.dataset.i = 0;
         $('#live').prepend(nb);
-        return startLiveEdit(0, { _created: true, _hist: histSnap0 });
+        return startLiveEdit(0, { _created: true, _hist: before });
       }
     }
-    if (arguments[1] && arguments[1]._created) { var createdFirst = true; var histSnap = arguments[1]._hist; }
+    let created = !!arguments[1]?._created, hist = arguments[1]?._hist || null;   // new, still empty paragraph and the history before it
     if (liveEdit) {
       const ei = liveEdit.i, oldCount = liveBlocks.length;
       finishLiveEdit(true);
@@ -1831,7 +1835,7 @@
     let start, end;
     if (afterBlock !== null && liveBlocks[afterBlock]) {
       // create a new, empty paragraph right after block “afterBlock”
-      var histSnap = snapHistory();
+      hist = snapHistory();
       const pos = liveBlocks[afterBlock].end;
       state.liveSync = true;
       cm.replaceRange('\n\n', cm.posFromIndex(pos), cm.posFromIndex(pos), '+live');
@@ -1845,10 +1849,10 @@
       el.dataset.i = afterBlock + 1;
       $(`#live .lv-block[data-i="${afterBlock}"]`).after(el);
       i = afterBlock + 1;
-      var createdBlock = true;
+      created = true;
     } else if (i < 0 || i >= liveBlocks.length) {
       // create a new paragraph at the end
-      var histSnap = snapHistory();
+      hist = snapHistory();
       const trimmed = text.replace(/\s+$/, '');
       const sep = trimmed ? '\n\n' : '';
       state.liveSync = true;
@@ -1862,7 +1866,7 @@
       $('#live').appendChild(el);
       $('#live .lv-empty')?.remove();
       i = liveBlocks.length;
-      var createdBlock = !!trimmed;
+      created = !!trimmed;
     } else {
       ({ start, end } = liveBlocks[i]);
     }
@@ -1900,7 +1904,7 @@
       },
     });
     liveEd = ed;
-    liveEdit = { i, start, el, created: (typeof createdBlock !== 'undefined' && createdBlock) || (typeof createdFirst !== 'undefined' && createdFirst), hist: typeof histSnap !== 'undefined' ? histSnap : null };
+    liveEdit = { i, start, el, created, hist };
     updateUndoButtons();
     setPresence({ live: start });
     setTimeout(updateCursorInfo, 0);
@@ -2030,15 +2034,14 @@
     if (anchor) { e.preventDefault(); scrollToHeading(anchor.dataset.anchor); return true; }
     const cb = e.target.closest('input[type=checkbox]');
     if (cb && !canWrite()) { e.preventDefault(); return true; }
-    if (cb && cb.dataset.line !== undefined && cb.dataset.line !== 'undefined') {
+    if (cb && cb.dataset.line !== undefined) {
       const ln = +cb.dataset.line;
-      const line = cm.getLine(ln);
-      const m = line.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])\]/);
+      const m = (cm.getLine(ln) || '').match(/^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)+\[)([ xX])\]/);
       if (m) {
         if (liveEdit) finishLiveEdit(false);
         cm.replaceRange(m[2] === ' ' ? 'x' : ' ', { line: ln, ch: m[1].length }, { line: ln, ch: m[1].length + 1 });
         if (state.view === 'live') renderLive();
-      }
+      } else e.preventDefault();   // the note has just changed
       return true;
     }
     const a = e.target.closest('a');
@@ -2289,24 +2292,30 @@
   }
 
   window.addEventListener('beforeunload', e => {
-    if (collab.binding) { if (collab.session.unsynced && !collab.session.online) { e.preventDefault(); e.returnValue = ''; } return; }
+    if (unsent.size) { e.preventDefault(); e.returnValue = ''; }
+    if (collab.binding) { if (collab.session.unsynced && (!collab.session.online || collab.saveFailed)) { e.preventDefault(); e.returnValue = ''; } return; }
     if (state.dirty) { save(); e.preventDefault(); e.returnValue = ''; }
   });
 
   // ---------- Open files ----------
+  let openTurn = 0;
   async function openFile(p, { force = false, line, keepView = false } = {}) {
+    const turn = ++openTurn;   // several notes clicked quickly: the last one counts, no matter which answer arrives first
     if (!force && state.current?.path === p) { if (line) jumpTo(line); return; }
     if (liveEdit) finishLiveEdit(false);
     if (state.dirty) await save();
     const file = state.files.find(f => f.path === p);
     if (file && !file.md) { window.open('/files/' + encPath(p), '_blank'); return; }
     if (force && collab.binding && state.current?.path === p) return; // a live note is always up to date
-    // Disconnect the live connection of the previous note BEFORE the editor is filled again –
-    // otherwise the new content would be transferred to the old note.
-    stopCollab();
     try {
       const r = await api('GET', '/api/file?path=' + encodeURIComponent(p));
-      if (collab.session) stopCollab(); // in case another note was opened in the meantime
+      if (turn !== openTurn) return;
+      if (liveEdit) finishLiveEdit(false);
+      if (state.dirty && !force) await save();   // written while the new note was loading
+      if (turn !== openTurn) return;
+      // Disconnect the live connection of the previous note BEFORE the editor is filled again –
+      // otherwise the new content would be transferred to the old note.
+      stopCollab();
       state.loading = true;
       state.current = { path: r.path, mtime: r.mtime, lastEdit: r.lastEdit };
       state.dirty = false;
@@ -2339,6 +2348,7 @@
       setTimeout(() => cm.refresh(), 0);
     } catch (e) {
       state.loading = false;
+      if (turn !== openTurn) return;
       if (e.status === 404) { toast(tx('Note not found'), true); store.set('last', null); showEmpty(); }
       else toast(`${tx('Opening failed:')} ` + e.message, true);
     }
@@ -2354,6 +2364,7 @@
   }
 
   function showEmpty() {
+    openTurn++;
     if (liveEdit) finishLiveEdit(false);
     stopCollab();
     state.current = null; state.dirty = false;
@@ -2891,7 +2902,6 @@
     text: /\.(md|markdown|mdown|mkdn?|txt)$/i, img: /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i,
     html: /\.html?$/i, heic: /\.(heic|heif)$/i, zip: /\.zip$/i,
   };
-  const IMP_ACCEPT = '.md,.markdown,.mdown,.mkd,.mkdn,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.avif,.bmp,.html,.htm,.heic,.heif,.zip';
   const IMP_MAX_FILE = 25 * 1024 * 1024, IMP_MAX_TOTAL = 500 * 1024 * 1024, IMP_MAX_COUNT = 5000;
   const scriptCache = {};
   const loadScript = (src, global) => window[global] ? Promise.resolve(window[global]) : (scriptCache[src] ||= new Promise((res, rej) => {
@@ -2976,7 +2986,6 @@
   // Collect sources, unpack ZIPs, convert → list of finished files
   async function prepareImport(sources, prog) {
     const files = [], skipped = [], conv = { html: 0, heic: 0, txt: 0, zip: 0 };
-    let total = 0;
     const queue = [...sources];
     while (queue.length) {
       const { path: p0, file } = queue.shift();
@@ -2991,7 +3000,7 @@
         try {
           let size = 0;
           entries = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), {
-            filter: f => { if (f.name.endsWith('/') || skipPath(f.name)) return false; if (f.originalSize > IMP_MAX_FILE) { skipped.push({ path: f.name, why: tx('larger than 25 MB') }); return false; } size += f.originalSize; return size <= IMP_MAX_TOTAL; },
+            filter: f => { if (f.name.endsWith('/') || skipPath(f.name)) return false; if (f.originalSize > IMP_MAX_FILE) { skipped.push({ path: f.name, why: tx('larger than 25 MB') }); return false; } if (size + f.originalSize > IMP_MAX_TOTAL) { skipped.push({ path: f.name, why: tx('the archive has more than 500 MB unpacked') }); return false; } size += f.originalSize; return true; },
           });
         } catch (e) { skipped.push({ path: p, why: tx('The ZIP archive is damaged or encrypted') }); continue; }
         const names = Object.keys(entries).map(n => n.replace(/\\/g, '/'));
@@ -3004,7 +3013,6 @@
         continue;
       }
       if (file.size > IMP_MAX_FILE) { skipped.push({ path: p, why: tx('larger than 25 MB') }); continue; }
-      total += file.size;
       if (IMP.text.test(name) || IMP.img.test(name)) {
         if (/\.txt$/i.test(name)) conv.txt++;
         files.push({ path: p, file });
@@ -3694,7 +3702,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { onDragCancel(); } }, true);
 
   // ---------- Editing together live ----------
-  const collab = { session: null, binding: null, um: null, path: null, warned: false, fallbackTimer: null };
+  const collab = { session: null, binding: null, um: null, path: null, warned: false, saveFailed: false, fallbackTimer: null };
   function hexColor(name) {
     let h = 7; for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) % 360;
     const s = .62, l = .5, k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
@@ -3712,7 +3720,7 @@
       user: { id: u.id, name: u.name || u.username, username: u.username, color: hexColor(u.username), mode: state.view === 'preview' ? 'read' : 'edit' },
       onStatus: st => collabStatus(st),
       onControl: msg => collabControl(msg),
-      onSynced: (restore, localText) => collabBind(restore, localText),
+      onSynced: restore => collabBind(restore),
       onReset: () => collabUnbind(),
     });
     s.awareness.setLocalStateField('mode', state.view === 'preview' ? 'read' : 'edit');
@@ -3727,14 +3735,15 @@
       }
     }, 6000);
   }
-  function collabBind(restore, localText) {
+  // restore(origin, text): applies unsaved changes again after a server restart
+  function collabBind(restore) {
     const s = collab.session;
     if (!s) return;
     if (!state.current || s.path !== state.current.path) { stopCollab(); return; } // safety net
     clearTimeout(collab.fallbackTimer);
     if (collab.binding) { setSaveState(state.dirty ? 'dirty' : '', state.dirty ? tx('Sending…') : tx('Connected live')); return; }
     if (liveEdit) finishLiveEdit(false);
-    const cursor = cm.getCursor(), top = cm.getScrollInfo().top, pvTop = activePane().scrollTop;
+    const cursor = cm.getCursor(), typed = cm.getValue(), at = cm.indexFromPos(cursor), top = cm.getScrollInfo().top, pvTop = activePane().scrollTop;
     state.loading = true;
     collab.binding = new YCollab.CodemirrorBinding(s.text, cm, s.awareness);
     state.loading = false;
@@ -3744,12 +3753,16 @@
     cm.clearHistory();
     cm.setOption('readOnly', canWrite() && !s.readonly ? false : 'nocursor');
     cm.setCursor(cursor); cm.scrollTo(null, top);
-    if (restore && typeof localText === 'string') {
-      YCollab.applyText(s.text, localText, collab.binding);
+    const restored = !!restore && restore(collab.binding, typed);
+    if (restored) {
+      // Keep the cursor at its place in the text, even if others have written something before it
+      const now = cm.getValue();
+      let same = 0; while (same < at && typed[same] === now[same]) same++;
+      cm.setCursor(cm.posFromIndex(same === at ? at : Math.max(0, at + now.length - typed.length)));
       toast(tx('Connection restored – your changes were applied'));
     }
-    state.dirty = false;
-    setSaveState('', tx('Connected live'));
+    state.dirty = restored;
+    setSaveState(restored ? 'dirty' : '', restored ? tx('Sending…') : tx('Connected live'));
     updateUndoButtons();
     renderView();
     activePane().scrollTop = pvTop;
@@ -3760,10 +3773,26 @@
     if (collab.binding) { collab.binding.destroy(); collab.binding = null; }
     if (collab.um) { collab.um.destroy(); collab.um = null; }
   }
-  function stopCollab() {
+  // Notes that were closed while offline: their changes are still being sent in the background
+  const unsent = new Set();
+  function sendLater(s) {
+    const name = stripMd(basename(s.path));
+    unsent.add(s);
+    s.finishInBackground(async (ok, text) => {
+      unsent.delete(s);
+      if (ok) { toast(tx`Your offline changes to “${name}” are saved now.`); refreshTagsSoon(); return loadOverviewSoon(); }
+      const get = await dialog({ title: tx('Your offline changes could not be saved'), text: tx`“${name}” no longer exists at its previous place. You can download your version.`, ok: tx('Download'), cancel: tx('Discard') });
+      if (get) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = name + '.md'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    });
+    toast(tx`Your changes to “${name}” will be sent as soon as the connection is back. Please keep this page open until then.`, true);
+  }
+  function stopCollab({ discard = false } = {}) {
     clearTimeout(collab.fallbackTimer);
+    const s = collab.session;
     collabUnbind();
-    if (collab.session) { collab.session.destroy(); collab.session = null; }
+    if (s && s.unsynced && !s.online && !s.closed && !discard) sendLater(s);
+    else if (s) s.destroy();
+    collab.session = null; collab.saveFailed = false;
     collab.path = null;
     renderPresence();
   }
@@ -3777,14 +3806,19 @@
       wasOffline = false;
       toast(tx('Connected again'));
     } else if (st === 'error') {
-      stopCollab();
+      stopCollab({ discard: true });   // the text stays in the editor and is saved the normal way
       cm.setOption('readOnly', canWrite() ? false : 'nocursor');
     }
   }
   function collabControl(msg) {
-    if (msg.type === 'saved') {
-      state.dirty = false;
-      setSaveState('', tx('Saved'));
+    if (msg.type === 'savefailed') {
+      collab.saveFailed = true;
+      setSaveState('error', tx('Error while saving'));
+      toast(tx('The server can’t save this note right now (disk full?). It keeps trying – please don’t close this page yet.'), true);
+    } else if (msg.type === 'saved') {
+      collab.saveFailed = false;
+      state.dirty = !!collab.session?.unsynced;   // something was written in the meantime? Then another message follows
+      if (!state.dirty) setSaveState('', tx('Saved'));
       if (state.current && msg.lastEdit) { state.current.lastEdit = msg.lastEdit; renderLastEdit(); }
       if (msg.mtime && state.current) state.current.mtime = msg.mtime;
       refreshTagsSoon(); loadOverviewSoon();
@@ -4014,7 +4048,7 @@
       if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
       const m = !fence && t.match(/^\s{0,3}(#{1,3})\s+(.*?)\s*#*\s*$/);
       if (!m) continue;
-      const text = m[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => (window.EMOJI && EMOJI[k]) || x).trim();
+      const text = m[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => EMOJI_MAP.get(k) || x).trim();
       if (!text) continue;
       const line = i;
       out.push({ tagName: 'H' + m[1].length, id: 'src-' + line, textContent: text, line,
@@ -5018,7 +5052,7 @@
     let d;
     try { d = await api('GET', '/api/settings/git'); } catch (e) { return toast(e.message, true); }
     const v = d.values, { locked, keys, text, check, banner, buttons } = settingFields(d, 'gi');
-    const status = d.error ? ['open', tx('Not active'), esc(d.error)] : !d.enabled ? ['open', tx('Off'), tx('Changes are not versioned. Existing versions are kept.')]
+    const status = d.error ? ['open', tx('Not active'), esc(d.error)] : d.enabled && d.commitError ? ['open', tx('No versions can be saved right now'), tx('It is tried again automatically. Git reports the error shown below.')] : !d.enabled ? ['open', tx('Off'), tx('Changes are not versioned. Existing versions are kept.')]
       : ['', tx('Active'), tx`Every change is saved as a version automatically.${d.values.push ? (d.pushError ? ` ${tx('<b>The last push failed.</b>')}` : ` ${tx('Pushing is turned on.')}`) : ''}`];
     const m = modal({
       title: tx('Versioning (Git)'), wide: true,
@@ -5038,7 +5072,7 @@
         ${check('push', tx('Push to a remote repository after every version'), v.push)}
         <div class="u-warn" id="gi-privwarn"><svg><use href="#i-lock"/></svg><div></div></div>
         <div class="field"><label>${tx('Remote repository')}</label><div class="gi-remote">${d.remote ? `<code>${esc(d.remote)}</code>` : tx('None configured. This can only be done on the server in the notes folder: <code>git remote add origin …</code>, then once <code>git push -u origin HEAD</code>.')}</div></div>
-        ${d.pushError ? `<div class="field"><label>${tx('Last error')}</label><pre class="gi-err">${esc(d.pushError)}</pre></div>` : ''}`,
+        ${d.commitError || d.pushError ? `<div class="field"><label>${tx('Last error')}</label><pre class="gi-err">${esc(d.commitError || d.pushError)}</pre></div>` : ''}`,
       foot: `<span class="so-state" aria-live="polite"></span>${d.enabled ? `<button class="btn" data-test>${tx('Test push')}</button>` : ''}${buttons}`,
     });
     const q = s => m.box.querySelector(s), el = k => q('#gi-' + k), say = t => { q('.so-state').textContent = t; };

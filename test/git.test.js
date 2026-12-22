@@ -71,3 +71,20 @@ test('Turning it off saves open changes, single variables lock single values', a
   assert.match(git(s.notes, 'log', '-1', '--format=%s'), /open/);
   assert.equal((await commit(s, admin)).status, 400);
 });
+
+test('Git can not save versions: visible in the settings, old lock files are removed', async () => {
+  const s = await start(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), lock = path.join(s.notes, '.git', 'index.lock');
+  const error = async () => (await s.get('/api/settings/git', admin.cookie)).body.commitError;
+  await write(s, bob, 'one.md', 'x');
+  fs.writeFileSync(lock, '');   // someone else is using Git right now
+  const r = await commit(s, admin);
+  assert.equal(r.status, 503);
+  assert.ok(!r.body.error.includes(s.notes), 'no server paths');
+  assert.match(await error(), /index\.lock/);
+  assert.ok(fs.existsSync(lock));
+  const old = Date.now() / 1000 - 3600;
+  fs.utimesSync(lock, old, old);   // left over from an interrupted process
+  assert.equal((await commit(s, admin)).body.committed, true);
+  assert.equal(await error(), '');
+  assert.match(git(s.notes, 'ls-files'), /one\.md/);
+});

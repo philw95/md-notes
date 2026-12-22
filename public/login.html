@@ -66,9 +66,17 @@
     <form id="step2" hidden>
       <div id="step2Body"></div>
       <button class="btn primary" type="submit" id="step2Btn">Weiter</button>
-      <button class="linkbtn" type="button" id="useRecovery" hidden>Wiederherstellungscode verwenden</button>
+      <div id="step2Alt"></div>
       <button class="linkbtn quiet" type="button" id="step2Back">Zurück zur Anmeldung</button>
     </form>
+
+    <div id="pkBox" hidden>
+      <div class="or">oder</div>
+      <button class="btn sso" type="button" id="pkBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M3 20c.5-3.5 3-5.5 6-5.5 1.3 0 2.5.4 3.5 1.1"/><circle cx="17.5" cy="12.5" r="2.5"/><path d="M17.5 15v6l1.5-1.5L17.5 18"/></svg>
+        <span>Mit Passkey anmelden</span>
+      </button>
+    </div>
 
     <div id="ssoBox" hidden>
       <div class="or" id="orLine">oder</div>
@@ -81,6 +89,7 @@
   </main>
   <script src="/vendor/qrcode.js"></script>
   <script src="/totp-ui.js"></script>
+  <script src="/passkey-ui.js"></script>
   <script src="/login.js"></script>
 </body>
 </html>

@@ -114,7 +114,7 @@ Gelöschte Notizen und Ordner landen im **Papierkorb** unten im Dateien-Bereich.
 - **Bearbeiter** – darf Notizen lesen, schreiben, hochladen und löschen.
 - **Leser** – darf nur lesen.
 
-Anmelden geht mit Benutzername und Passwort oder – wenn eingerichtet – über deinen Firmen-Login (OIDC). Bei der Anmeldung mit Passwort brauchst du zusätzlich einen Code aus einer **Authenticator-App** auf dem Handy. Unter **Mein Konto** änderst du Name und Passwort, richtest ein neues Handy ein und erzeugst neue Wiederherstellungscodes.
+Anmelden geht mit Benutzername und Passwort oder – wenn eingerichtet – über deinen Firmen-Login (OIDC). Unter **Mein Konto** änderst du Name und Passwort und schützt dein Konto zusätzlich mit einer **Authenticator-App** oder einem **Passkey** (Fingerabdruck, Gesicht oder PIN). Für Administratoren ist so ein zweiter Schritt normalerweise Pflicht. Mit einem Passkey kannst du dich auch ganz ohne Passwort anmelden.
 
 > [!IMPORTANT] Wiederherstellungscodes aufbewahren
 > Mit ihnen kommst du in dein Konto, wenn das Handy weg ist. Hast du keine mehr, kann ein Administrator deine Zwei-Faktor-Anmeldung zurücksetzen.

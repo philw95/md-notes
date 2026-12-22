@@ -29,6 +29,17 @@
     $('#ssoBtn').href = '/auth/oidc/start?next=' + encodeURIComponent(next);
   }
 
+  // Direkt mit Passkey anmelden – ohne Benutzername und Passwort
+  const K = window.Passkey, passkeys = cfg.passkeys && K.supported();
+  if (passkeys && !cfg.setup) {
+    $('#pkBox').hidden = false; $('#orLine').hidden = true;
+    $('#pkBtn').onclick = async () => {
+      showErr(''); $('#pkBtn').disabled = true;
+      try { await post('/auth/passkey/login', { passkey: await K.get(await post('/auth/passkey/options', {})) }); await finish(); }
+      catch (e) { showErr(e.message); } finally { $('#pkBtn').disabled = false; }
+    };
+  }
+
   if (cfg.setup) {
     $('#title').textContent = 'Einrichtung';
     $('#sub').textContent = 'Lege den ersten Administrator an.';
@@ -60,7 +71,7 @@
     try {
       const d = await post(cfg.setup ? '/auth/setup' : '/auth/login', body);
       $('#password').value = ''; if ($('#password2')) $('#password2').value = '';
-      showStep2(d);
+      if (d.step) showStep2(d); else await finish();
     } catch (err) {
       showErr(err.message);
       $('#password').select();
@@ -76,7 +87,7 @@
     return d;
   }
 
-  // ---------- Schritt 2: Code aus der Authenticator-App (oder erstmalige Einrichtung – Pflicht) ----------
+  // ---------- Schritt 2: Code aus der App, Passkey oder Wiederherstellungscode (oder erstmalige Einrichtung) ----------
   const T = window.TotpUI;
   const head = (title, sub) => { $('#title').textContent = title; $('#sub').textContent = sub; };
   let onStep2 = null, busy = false;
@@ -84,57 +95,86 @@
   $('#step2Back').onclick = () => location.reload();
 
   function showStep2(d) {
-    $('#form').hidden = $('#ssoBox').hidden = $('#hint').hidden = true;
+    $('#form').hidden = $('#pkBox').hidden = $('#ssoBox').hidden = $('#hint').hidden = true;
     $('#step2').hidden = $('#step2Back').hidden = false;
     if (d.step === 'setup') showSetup(d); else showCode(d);
   }
-  async function send(token, input, after) {
+  // data: liefert, was an den Server geht (Code oder Passkey) · input: Feld, das nach einem Fehler geleert wird
+  async function send(token, data, after, input) {
     if (busy) return;
     busy = true; showErr(''); $('#step2Btn').disabled = true;
-    try { await after(await post('/auth/2fa', { token, code: input.value })); }
+    try { await after(await post('/auth/2fa', { token, ...await data() })); }
     catch (err) {
       if (err.status === 410) {   // Ticket abgelaufen oder zu viele Versuche → von vorn
         try { sessionStorage.setItem('mdn-login-msg', err.message); } catch {}
         location.href = '/login?error=1' + (next !== '/' ? '&next=' + encodeURIComponent(next) : ''); return;
       }
-      showErr(err.message); input.value = ''; input.focus();
+      showErr(err.message); if (input) { input.value = ''; input.focus(); }
     } finally { busy = false; if (onStep2) $('#step2Btn').disabled = false; }
   }
-  function showCode(d) {
-    head('Bestätigen', 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.');
-    const body = $('#step2Body'), alt = $('#useRecovery');
-    const draw = recovery => {
-      showErr('');
-      body.innerHTML = recovery
-        ? '<label for="code">Wiederherstellungscode</label><input id="code" class="tf-rec" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx" maxlength="20" required>'
-        : T.codeInput('code', 'Code');
-      const go = () => send(d.token, $('#code'), async r => {
-        if (r.usedRecovery) try { sessionStorage.setItem('mdn-recovery-left', String(r.recoveryLeft)); } catch {}
-        await finish();
-      });
-      onStep2 = go;
-      if (!recovery) T.bindCode($('#code'), go);
-      alt.textContent = recovery ? 'Doch den Code aus der App eingeben' : 'Wiederherstellungscode verwenden';
-      alt.onclick = () => draw(!recovery);
-      setTimeout(() => $('#code').focus(), 30);
-    };
-    alt.hidden = !d.recoveryLeft;
-    $('#step2Btn').textContent = 'Anmelden';
-    draw(false);
+  const sendCode = (token, after) => { const i = $('#code'); return send(token, () => ({ code: i.value }), after, i); };
+  const options = token => post('/auth/passkey/options', { token });
+  // Andere Wege als Links unter dem Knopf
+  function links(list) {
+    $('#step2Alt').replaceChildren(...list.map(([text, go]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'linkbtn'; b.textContent = text; b.onclick = () => { if (!busy) go(); };
+      return b;
+    }));
   }
+  function showCode(d) {
+    const body = $('#step2Body'), btn = $('#step2Btn');
+    const done = async r => {
+      if (r.usedRecovery) try { sessionStorage.setItem('mdn-recovery-left', String(r.recoveryLeft)); } catch {}
+      await finish();
+    };
+    const ways = {
+      app: d.totp && { link: 'Code aus der App eingeben', sub: 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.', html: () => T.codeInput('code', 'Code'), btn: 'Anmelden', go: () => sendCode(d.token, done) },
+      passkey: d.passkey && passkeys && { link: 'Passkey verwenden', sub: 'Bestätige die Anmeldung mit deinem Passkey.', html: () => '', btn: 'Mit Passkey bestätigen',
+        go: () => send(d.token, async () => ({ passkey: await K.get(await options(d.token)) }), done) },
+      recovery: d.recoveryLeft && { link: 'Wiederherstellungscode verwenden', sub: 'Gib einen deiner Wiederherstellungscodes ein.', btn: 'Anmelden', go: () => sendCode(d.token, done),
+        html: () => '<label for="code">Wiederherstellungscode</label><input id="code" class="tf-rec" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx" maxlength="20" required>' },
+    };
+    const names = Object.keys(ways).filter(k => ways[k]);
+    if (!names.length) {
+      head('Bestätigen', 'Dein Passkey lässt sich unter dieser Adresse oder in diesem Browser nicht benutzen, und Wiederherstellungscodes hast du keine mehr. Bitte einen Administrator, deine 2FA zurückzusetzen.');
+      btn.hidden = true; return;
+    }
+    const draw = name => {
+      const w = ways[name];
+      showErr(''); head('Bestätigen', w.sub);
+      body.innerHTML = w.html(); btn.textContent = w.btn; onStep2 = w.go;
+      if (name === 'app') T.bindCode($('#code'), w.go);
+      links(names.filter(n => n !== name).map(n => [ways[n].link, () => draw(n)]));
+      setTimeout(() => ($('#code') || btn).focus(), 30);
+    };
+    draw(names[0]);
+  }
+  // Zweiter Faktor ist Pflicht, aber noch nicht eingerichtet: Authenticator-App oder Passkey
   function showSetup(d) {
-    head('Zwei-Faktor-Anmeldung', 'Zum Schutz deines Kontos brauchst du bei jeder Anmeldung zusätzlich einen Code. Einmal einrichten, fertig.');
-    const body = $('#step2Body');
-    body.innerHTML = T.setupHtml(d, 'code');
-    T.bindSetup(body, d);
-    const go = () => send(d.token, $('#code'), r => showRecovery(r.recovery, d.account));
-    onStep2 = go; T.bindCode($('#code'), go);
-    $('#step2Btn').textContent = 'Einrichten';
+    const body = $('#step2Body'), btn = $('#step2Btn');
+    const done = r => showRecovery(r.recovery, d.account);
+    const app = () => {
+      showErr(''); head('Zwei-Faktor-Anmeldung', 'Dein Konto braucht zum Schutz einen zweiten Schritt bei der Anmeldung. Einmal einrichten, fertig.');
+      body.innerHTML = T.setupHtml(d, 'code');
+      T.bindSetup(body, d);
+      onStep2 = () => sendCode(d.token, done); T.bindCode($('#code'), onStep2);
+      btn.textContent = 'Einrichten';
+      links(d.passkey && passkeys ? [['Stattdessen einen Passkey einrichten', key]] : []);
+    };
+    const key = () => {
+      showErr(''); head('Passkey einrichten', 'Statt eines Codes bestätigst du die Anmeldung mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel.');
+      body.innerHTML = '';
+      onStep2 = () => send(d.token, async () => ({ passkey: await K.create(await options(d.token)), name: K.deviceName() }), done);
+      btn.textContent = 'Passkey einrichten';
+      links([['Lieber eine Authenticator-App einrichten', app]]);
+    };
+    app();
   }
   function showRecovery(codes, account) {
     head('Wiederherstellungscodes', 'Die Zwei-Faktor-Anmeldung ist eingerichtet.');
     const body = $('#step2Body'), btn = $('#step2Btn');
-    $('#step2Back').hidden = true;
+    $('#step2Back').hidden = true; links([]);
     body.innerHTML = T.recoveryHtml(codes);
     btn.textContent = 'Weiter zu MD Notes';
     onStep2 = null;

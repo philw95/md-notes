@@ -8,9 +8,8 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
-const PORT = parseInt(process.env.PORT || '3000', 10);
-const HOST = process.env.HOST || '0.0.0.0';
-const NOTES_DIR = path.resolve(process.env.NOTES_DIR || path.join(__dirname, 'notes'));
+const settings = require('./settings');
+const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
 const auth = require('./auth');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB (für Bild-Uploads)
@@ -309,38 +308,79 @@ async function tagsOf(abs) {
 // ---------- Git-Versionierung ----------
 
 const { execFile } = require('child_process');
-const GIT_MODE = (process.env.GIT || 'auto').toLowerCase();          // auto | on | off
-const GIT_DELAY = parseInt(process.env.GIT_DELAY || '60', 10) * 1000; // Sekunden Ruhe vor dem Commit
 const GIT_MAX_WAIT = 5 * 60 * 1000;                                   // spätestens nach 5 Min. committen
-const GIT_PUSH = /^(1|true|yes|on)$/i.test(process.env.GIT_PUSH || '');
-const GIT_NAME = process.env.GIT_NAME || 'MD Notes';
-const GIT_EMAIL = process.env.GIT_EMAIL || 'mdnotes@localhost';
+// Jeder Wert kommt aus der Umgebung oder, wenn die Variable nicht gesetzt ist, aus der App (settings.json), sonst gilt der Standard
+const GIT_VARS = { mode: 'GIT', delay: 'GIT_DELAY', push: 'GIT_PUSH', private: 'GIT_PRIVATE', name: 'GIT_NAME', email: 'GIT_EMAIL' };
+const gitFromEnv = Object.entries(GIT_VARS).filter(([, v]) => (process.env[v] || '').trim()).map(([k]) => k);
+const isOff = v => /^(0|false|no|off)$/i.test(v), isOn = v => /^(1|true|yes|on)$/i.test(v);
+const validMail = s => /^[^\s<>@]+@[^\s<>@]+$/.test(s);
+const GIT_DEFAULTS = { name: 'MD Notes', email: 'mdnotes@localhost' };
+function readGitConfig() {
+  const app = settings.get('git') || {};
+  const from = (k, parse, dflt) => gitFromEnv.includes(k) ? parse(process.env[GIT_VARS[k]].trim()) : (app[k] ?? dflt);
+  const delay = Number(from('delay', v => parseInt(v, 10), 60));
+  return {
+    mode: from('mode', v => (isOff(v) ? 'off' : v.toLowerCase()), 'auto'),   // auto | on | off
+    delay: Number.isFinite(delay) && delay >= 0 ? delay : 60,                // Sekunden Ruhe vor dem Commit
+    push: from('push', isOn, false) === true,
+    private: from('private', v => !isOff(v), true) !== false,                // private Notizen versionieren
+    name: gitText(from('name', v => v, '')) || GIT_DEFAULTS.name,
+    email: gitText(from('email', v => v, '')).replace(/ /g, '') || GIT_DEFAULTS.email,
+  };
+}
+let gitCfg = { mode: 'off', delay: 60, push: false, private: true, ...GIT_DEFAULTS };   // bis git.init()
 
 // Autor eines Commits. Ein Name, den Git ablehnt, würde das Versionieren verhindern – und die Änderungen landeten
 // später unter dem Namen des Nächsten. Darum hier immer etwas Gültiges liefern.
 const gitText = s => { s = String(s || '').replace(/[\x00-\x1f\x7f-\x9f<>]/g, ' ').replace(/\s+/g, ' ').trim(); return /[\p{L}\p{N}]/u.test(s) ? s : ''; };
 const gitIdent = u => ({ name: gitText(u.name) || gitText(u.username) || 'Benutzer', email: gitText(u.email).replace(/ /g, '') || `${gitText(u.username) || 'benutzer'}@mdnotes.local` });
-// Git braucht die Zugangsdaten der App nicht
-const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SECRET_KEY|OIDC_|ADMIN_|AUTH_)/.test(k)));
+// Git braucht die Zugangsdaten der App nicht. Nach einem Passwort fragen kann es hier auch nicht – lieber gleich scheitern als hängen
+const GIT_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SECRET_KEY|OIDC_|ADMIN_|AUTH_)/.test(k))), GIT_TERMINAL_PROMPT: '0' };
+// Fehlermeldung von Git für Log und Oberfläche: ohne Zugangsdaten, die in der Adresse des Repositorys stehen können
+const gitError = e => String(e.stderr || e.message).replace(/\/\/[^/\s]*@/g, '//***@').trim();
+const PRIVATE_MARK = '# von MD Notes: private Notizen nicht versionieren';
 
 const git = {
-  enabled: false, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
+  enabled: false, error: '', pushError: '', privateVersioned: true, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
   addCoauthor(u) { if (u) this.coauthors.set(u.id, gitIdent(u)); },
   run(args, opts = {}) {
     return new Promise((resolve, reject) => {
       // --literal-pathspecs: Pfade wörtlich nehmen. Sonst wären „*“ oder „:/“ Suchmuster und würden auch fremde private Notizen treffen
-      execFile('git', ['--literal-pathspecs', '-c', 'safe.directory=*', '-c', 'core.quotepath=off', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
-        { cwd: NOTES_DIR, env: GIT_ENV, maxBuffer: 50 * 1024 * 1024, encoding: opts.buffer ? 'buffer' : 'utf8' },
+      execFile('git', [...(opts.patterns ? [] : ['--literal-pathspecs']), '-c', 'safe.directory=*', '-c', 'core.quotepath=off', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
+        { cwd: NOTES_DIR, env: GIT_ENV, timeout: opts.timeout || 0, maxBuffer: 50 * 1024 * 1024, encoding: opts.buffer ? 'buffer' : 'utf8' },
         (err, stdout, stderr) => err ? reject(Object.assign(err, { stderr: String(stderr) })) : resolve(stdout));
     });
   },
   // Git-Aufrufe nacheinander ausführen, damit sich nichts überschneidet
   serial(fn) { const p = this.queue.then(fn, fn); this.queue = p.catch(() => {}); return p; },
 
-  async init() {
-    if (GIT_MODE === 'off') return;
+  init() { return this.configure(true); },
+
+  // Einstellungen übernehmen: beim Start und nach jeder Änderung in der App
+  async configure(start = false) {
+    const hadPush = gitCfg.push;
+    await this.serial(async () => {   // laufende Commits gehören noch zu den bisherigen Einstellungen
+      gitCfg = readGitConfig();
+      if (gitCfg.mode !== 'off' && !this.enabled) await this.setup();
+      else if (this.enabled) await this.applyPrivate().catch(e => console.error('.gitignore konnte nicht angepasst werden:', gitError(e)));
+    });
+    if (gitCfg.mode === 'off') {
+      if (this.enabled) { try { await this.commit(); } catch (e) { console.error('Git-Commit fehlgeschlagen:', gitError(e)); } }   // offene Änderungen noch sichern
+      this.enabled = false; this.error = ''; clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
+      return;
+    }
+    if (!this.enabled) return;
+    if (!gitCfg.push) this.pushError = '';
+    this.schedule(1000);   // offene Änderungen sichern
+    this.author = null;
+    if (gitCfg.push && !hadPush && !start) this.push();   // gerade eingeschaltet: Bisheriges gleich übertragen
+  },
+
+  async setup() {
+    this.error = '';
     try { await this.run(['--version']); } catch {
-      if (GIT_MODE === 'on') console.error('GIT=on, aber git ist nicht installiert.');
+      this.error = 'Git ist auf dem Server nicht installiert.';
+      if (gitCfg.mode === 'on') console.error('GIT=on, aber git ist nicht installiert.');
       return;
     }
     try {
@@ -352,43 +392,58 @@ const git = {
       this.prefix = (await this.run(['rev-parse', '--show-prefix'])).trim();
       const gi = path.join(NOTES_DIR, '.gitignore');
       if (!(await exists(gi))) await fsp.writeFile(gi, '.trash/\n*.tmp\n.DS_Store\n');
-      // GIT_PRIVATE=off: private Notizen nicht versionieren (z. B. wenn per GIT_PUSH auf einen fremden Server übertragen wird)
-      if (/^(0|false|no|off)$/i.test(process.env.GIT_PRIVATE || '')) {
-        const cur = await fsp.readFile(gi, 'utf8').catch(() => '');
-        if (!/^\.private\/?$/m.test(cur)) await fsp.writeFile(gi, cur.replace(/\n?$/, '\n') + '.private/\n');
-        await this.run(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.private']).catch(() => {});
-        console.log('Private Notizen werden nicht versioniert (GIT_PRIVATE=off).');
-      }
+      await this.applyPrivate();
       this.enabled = true;
-      console.log(`Git-Versionierung aktiv (Commit ${GIT_DELAY / 1000}s nach der letzten Änderung${GIT_PUSH ? ', mit Push' : ''}).`);
-      this.schedule(1000); // offene Änderungen beim Start sichern
-      this.author = null;
+      console.log(`Git-Versionierung aktiv (Commit ${gitCfg.delay}s nach der letzten Änderung${gitCfg.push ? ', mit Push' : ''}${gitCfg.private ? '' : ', ohne private Notizen'}).`);
     } catch (e) {
-      console.error('Git konnte nicht eingerichtet werden:', e.stderr || e.message);
+      this.error = gitError(e).slice(0, 300);
+      console.error('Git konnte nicht eingerichtet werden:', gitError(e));
     }
+  },
+
+  // Private Notizen versionieren oder nicht (z. B. wenn auf einen fremden Server übertragen wird). Geregelt wird das über .gitignore.
+  // Entfernt wird später nur die eigene, markierte Zeile – wer .private/ selbst eingetragen hat, behält den Ausschluss.
+  async applyPrivate() {
+    const gi = path.join(NOTES_DIR, '.gitignore'), cur = await fsp.readFile(gi, 'utf8').catch(() => '');
+    if (!gitCfg.private) {
+      if (!/^\.private\/?\s*$/m.test(cur)) await fsp.writeFile(gi, cur.replace(/\n?$/, '\n') + `${PRIVATE_MARK}\n.private/\n`);
+      await this.run(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.private']);
+    } else if (cur.includes(PRIVATE_MARK)) {
+      await fsp.writeFile(gi, cur.replace(PRIVATE_MARK + '\n.private/\n', ''));
+    }
+    // Was wirklich gilt, entscheidet Git (Rückgabewert 1 = nicht ausgeschlossen)
+    const ignored = await this.run(['check-ignore', '-q', '--no-index', '.private/x'], { patterns: true }).then(() => true, e => (e.code === 1 ? false : !gitCfg.private));
+    this.privateVersioned = !ignored || !!(await this.run(['ls-files', '--', '.private'])).trim();
+  },
+
+  push() {
+    return this.run(['push', '-q']).then(() => { this.pushError = ''; }, e => {
+      this.pushError = gitError(e).slice(0, 500);
+      console.error('Git-Push fehlgeschlagen:', gitError(e));
+    });
   },
 
   // Hat ein anderer Benutzer noch offene Änderungen, werden diese zuerst unter dessen Namen gespeichert
   async beforeWrite(user) {
     if (this.enabled && this.timer && this.author && user && this.author.id !== user.id) {
-      try { await this.commit(); } catch (e) { console.error('Git-Commit fehlgeschlagen:', e.stderr || e.message); }
+      try { await this.commit(); } catch (e) { console.error('Git-Commit fehlgeschlagen:', gitError(e)); }
     }
   },
 
-  schedule(delay = GIT_DELAY, user) {
+  schedule(delay = gitCfg.delay * 1000, user) {
     if (!this.enabled) return;
     if (user) this.author = { id: user.id, ...gitIdent(user) };
     const now = Date.now();
     if (!this.firstChange) this.firstChange = now;
     clearTimeout(this.timer);
     const wait = Math.max(0, Math.min(delay, this.firstChange + GIT_MAX_WAIT - now));
-    this.timer = setTimeout(() => this.commit().catch(e => console.error('Git-Commit fehlgeschlagen:', e.stderr || e.message)), wait);
+    this.timer = setTimeout(() => this.commit().catch(e => console.error('Git-Commit fehlgeschlagen:', gitError(e))), wait);
   },
 
   commit(message, by) {
     if (!this.enabled) return Promise.resolve(null);
     clearTimeout(this.timer); this.timer = null; this.firstChange = 0;
-    const author = by ? gitIdent(by) : (this.author || { name: GIT_NAME, email: GIT_EMAIL });
+    const author = by ? gitIdent(by) : (this.author || { name: gitCfg.name, email: gitCfg.email });
     this.author = null;
     const co = [...this.coauthors.values()].filter(c => c.email !== author.email);
     this.coauthors.clear();
@@ -404,10 +459,10 @@ const git = {
       const summary = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} und ${names.length - 3} weitere`;
       let msg = message ? message : `Automatisch: ${summary}`;
       if (co.length) msg += '\n\n' + co.map(c => `Co-authored-by: ${c.name} <${c.email}>`).join('\n');
-      await this.run(['-c', `user.name=${GIT_NAME}`, '-c', `user.email=${GIT_EMAIL}`, 'commit', '-q',
+      await this.run(['-c', `user.name=${gitCfg.name}`, '-c', `user.email=${gitCfg.email}`, 'commit', '-q',
         `--author=${author.name} <${author.email}>`, '-m', msg.replace(/\0/g, '')]);
       this.lastCommit = Date.now();
-      if (GIT_PUSH) this.run(['push', '-q']).catch(e => console.error('Git-Push fehlgeschlagen:', e.stderr || e.message));
+      if (gitCfg.push) this.push();
       return msg;
     });
   },
@@ -507,6 +562,69 @@ async function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
+// ---------- Git-Einstellungen (nur Administratoren) ----------
+
+async function gitView() {
+  let remote = '', privateHistory = false;
+  if (git.enabled) {
+    // Stehen (auch alte) Versionen privater Notizen im Verlauf? Ein Push überträgt immer den ganzen Verlauf.
+    privateHistory = !!(await git.run(['log', '-1', '--format=%H', '--', '.private']).catch(() => '')).trim();
+    try {
+      const names = (await git.run(['remote'])).trim().split('\n').filter(Boolean), name = names.includes('origin') ? 'origin' : names[0];
+      if (name) remote = gitError({ message: await git.run(['remote', 'get-url', '--push', name]) });
+    } catch {}
+  }
+  return { env: gitFromEnv, vars: GIT_VARS, values: { ...gitCfg, mode: gitCfg.mode === 'off' ? 'off' : 'auto' }, enabled: git.enabled, error: git.error,
+    remote, pushError: git.pushError, privateVersioned: git.privateVersioned, privateHistory, maxDelay: GIT_MAX_WAIT / 1000 };
+}
+// Prüft, was die App schickt. Nur bekannte Felder, und keine, die die Umgebung festlegt.
+function cleanGit(b) {
+  const out = {}, bool = k => { if (typeof b[k] !== 'boolean') throw new HttpError(400, 'Ungültige Einstellung.'); return b[k]; };
+  for (const k of Object.keys(GIT_VARS)) {
+    if (b[k] === undefined) continue;
+    if (gitFromEnv.includes(k)) throw new HttpError(409, `Das ist über die Umgebungsvariable ${GIT_VARS[k]} eingestellt und lässt sich hier nicht ändern.`);
+    if (k === 'push' || k === 'private') out[k] = bool(k);
+    else if (k === 'mode') { if (!['auto', 'off'].includes(b.mode)) throw new HttpError(400, 'Ungültige Einstellung.'); out.mode = b.mode; }
+    else if (k === 'delay') {
+      if (!Number.isInteger(b.delay) || b.delay < 5 || b.delay > GIT_MAX_WAIT / 1000) throw new HttpError(400, `Die Wartezeit muss zwischen 5 und ${GIT_MAX_WAIT / 1000} Sekunden liegen.`);
+      out.delay = b.delay;
+    } else {
+      const v = typeof b[k] === 'string' ? gitText(b[k]).slice(0, 100) : '';
+      if (k === 'email' && v && !validMail(v)) throw new HttpError(400, 'Die E-Mail-Adresse ist ungültig.');
+      out[k] = v;
+    }
+  }
+  // Das Formular schickt immer alle Felder – übrig bleibt, was sich wirklich ändert
+  const now = { ...gitCfg, mode: gitCfg.mode === 'off' ? 'off' : 'auto' };
+  for (const k of Object.keys(out)) if ((out[k] === '' ? GIT_DEFAULTS[k] : out[k]) === now[k]) delete out[k];
+  return out;
+}
+async function gitSettings(req, res, url, user) {
+  if (user.role !== 'admin') throw new HttpError(403, 'Nur für Administratoren.');
+  if (url.pathname === '/api/settings/git/test' && req.method === 'POST') {
+    // Probelauf: baut die Verbindung auf und prüft die Rechte, überträgt aber nichts
+    if (!git.enabled) throw new HttpError(400, 'Git-Versionierung ist nicht aktiv.');
+    try { await git.run(['push', '--dry-run', '-q'], { timeout: 20e3 }); }
+    catch (e) {
+      const t = gitError(e);
+      throw new HttpError(422, e.killed ? 'Keine Antwort nach 20 Sekunden.'
+        : /No configured push destination/i.test(t) ? 'Im Notizen-Ordner ist kein entferntes Repository eingetragen (git remote add origin …).'
+        : /no upstream branch/i.test(t) ? 'Der erste Push muss von Hand laufen: git push -u origin HEAD'
+        : 'Die Übertragung würde scheitern: ' + t.slice(0, 400));
+    }
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/settings/git' && req.method === 'PUT') {
+    auth.needSudo(req);
+    const next = cleanGit(await readBody(req));
+    const changed = Object.keys(next).length > 0;
+    // configure() läuft auch ohne Änderung: Speichern ist so ein neuer Versuch, wenn Git vorher einen Fehler hatte
+    await settings.change(() => (changed ? { git: { ...settings.get('git'), ...next } } : {}), () => git.configure());
+    if (changed) settings.logChange('Git', user);
+  } else if (url.pathname !== '/api/settings/git' || req.method !== 'GET') throw new HttpError(404, 'Unbekannter Endpunkt');
+  return send(res, 200, await gitView());
+}
+
 // ---------- API ----------
 
 async function api(req, res, url, user) {
@@ -518,8 +636,8 @@ async function api(req, res, url, user) {
     let priv = [];
     try { priv = await buildTree(privAbs(user)); } catch {}
     const tree = [{ type: 'dir', name: 'Privat', path: privRel(user), private: true, children: priv }, ...await buildTree(NOTES_DIR)];
-    const privVersioned = git.enabled && !/^(0|false|no|off)$/i.test(process.env.GIT_PRIVATE || '');
-    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && GIT_PUSH }, trash: (await trashList(user)).length });
+    const privVersioned = git.enabled && git.privateVersioned;
+    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, trash: (await trashList(user)).length });
   }
 
   // Ordner (oder alle Notizen) als ZIP herunterladen
@@ -801,7 +919,7 @@ async function api(req, res, url, user) {
 
   // Git: Status
   if (p === '/api/git' && m === 'GET') {
-    return send(res, 200, { enabled: git.enabled, pending: !!git.timer, lastCommit: git.lastCommit, delay: GIT_DELAY / 1000 });
+    return send(res, 200, { enabled: git.enabled, pending: !!git.timer, lastCommit: git.lastCommit, delay: gitCfg.delay });
   }
 
   // Git: sofort eine Version speichern
@@ -915,7 +1033,7 @@ const server = http.createServer(async (req, res) => {
 
     // Öffentlich: Login-Seite und Anmelde-Routen
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;
-    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/vendor/qrcode.js', '/favicon.svg'].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
+    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg'].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
 
     const user = auth.getUser(req);
     if (!user) {
@@ -926,6 +1044,7 @@ const server = http.createServer(async (req, res) => {
 
     if (isApi) {
       if (await auth.handleApi(req, res, url, user)) return;
+      if (url.pathname.startsWith('/api/settings/git')) return await gitSettings(req, res, url, user);
       if (req.method !== 'GET') {
         if (!auth.canWrite(user)) return send(res, 403, { error: 'Du hast nur Leserechte.' });
         if (!url.pathname.startsWith('/api/git')) {
@@ -951,7 +1070,7 @@ const server = http.createServer(async (req, res) => {
     if (status === 500) console.error(err);
     if (res.headersSent) { res.destroy(); return; }
     // interne Fehler ohne Details (z. B. Serverpfade) an den Browser
-    send(res, status, { error: status === 500 ? 'Interner Fehler – Details stehen im Server-Log.' : (err.message || 'Fehler') });
+    send(res, status, { error: status === 500 ? 'Interner Fehler – Details stehen im Server-Log.' : (err.message || 'Fehler'), ...(err.confirm ? { confirm: true } : {}) });
   }
 });
 
@@ -972,7 +1091,7 @@ async function checkWritable(dir, label) {
 
 (async () => {
   await checkWritable(NOTES_DIR, 'Notizen-Ordner');
-  await checkWritable(process.env.DATA_DIR || path.join(__dirname, 'data'), 'Daten-Ordner');
+  await checkWritable(settings.DATA_DIR, 'Daten-Ordner');
   const files = await walkMd(NOTES_DIR);
   if (files.length === 0) {
     await fsp.writeFile(path.join(NOTES_DIR, 'Willkommen.md'), fs.readFileSync(path.join(__dirname, 'welcome.md'), 'utf8'));

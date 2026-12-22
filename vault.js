@@ -1,4 +1,4 @@
-// MD Notes – verschlüsselt die 2FA-Schlüssel in users.json (AES-256-GCM). Nur Node-Bordmittel.
+// MD Notes – verschlüsselt die 2FA-Schlüssel in users.json und das SSO-Secret in settings.json (AES-256-GCM). Nur Node-Bordmittel.
 // Der Schlüssel dafür kommt aus der Umgebungsvariable SECRET_KEY, liegt also NICHT im Daten-Ordner.
 // Wer nur an data/ oder ein Backup davon kommt, kann mit den gespeicherten 2FA-Schlüsseln dann nichts anfangen.
 'use strict';
@@ -34,7 +34,7 @@ function open({ env, required, hasEncrypted }) {
   const cur = readKey(env, 'SECRET_KEY'), old = readKey(env, 'SECRET_KEY_OLD');
   if (!cur && (required || hasEncrypted)) {
     throw new VaultError(hasEncrypted
-      ? 'SECRET_KEY fehlt, aber es gibt schon damit verschlüsselte 2FA-Daten.\n  Trag den BISHERIGEN Schlüssel wieder ein (z. B. aus dem Passwortmanager) – mit einem neuen lassen sie sich nicht lesen.\n  Ist er verloren: README, „2FA-Schlüssel verschlüsseln“.'
+      ? 'SECRET_KEY fehlt, aber es gibt schon damit verschlüsselte Daten (2FA oder SSO-Zugang).\n  Trag den BISHERIGEN Schlüssel wieder ein (z. B. aus dem Passwortmanager) – mit einem neuen lassen sie sich nicht lesen.\n  Ist er verloren: README, „Geheimer Schlüssel“.'
       : `SECRET_KEY fehlt. Damit werden die 2FA-Schlüssel der Benutzer verschlüsselt.\n  1. Schlüssel erzeugen:  ${HOWTO}\n  2. In der Datei .env neben docker-compose.yml eintragen:  SECRET_KEY=<Schlüssel>\n     und in docker-compose.yml unter „environment“:  - SECRET_KEY=\${SECRET_KEY}\n  3. Den Schlüssel zusätzlich sicher aufbewahren (z. B. im Passwortmanager), dann neu starten.`);
   }
   const keys = [cur, old].filter(Boolean);

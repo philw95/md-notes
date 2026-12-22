@@ -1,7 +1,29 @@
-# MD Notes
+<p align="center"><img src="public/favicon.svg" width="96" height="96" alt="Logo von MD Notes"></p>
 
-Ein schlanker, selbst gehosteter Markdown-Editor mit aufgeräumter Oberfläche.
-Jede Notiz ist eine normale `.md`-Datei auf deinem Server, ohne Datenbank und ohne eigenes Format.
+<h1 align="center">MD Notes</h1>
+
+<p align="center">
+  Ein schlanker, selbst gehosteter Markdown-Editor mit aufgeräumter Oberfläche.<br>
+  Jede Notiz ist eine normale <code>.md</code>-Datei auf deinem Server, ohne Datenbank und ohne eigenes Format.
+</p>
+
+<div align="center">
+
+[![Version](https://img.shields.io/badge/Version-1.0.0-5b5bd6)](../../tags)
+[![Prüfungen](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
+[![Docker-Image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
+[![Plattformen](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-mit-docker-empfohlen)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-5fa04e?logo=nodedotjs&logoColor=white)](#installation-ohne-docker)
+[![Lizenz](https://img.shields.io/badge/Lizenz-MIT-6b7280)](LICENSE)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/live-editor-dunkel.png">
+  <img src="docs/live-editor-hell.png" alt="Live-Ansicht: Anna bearbeitet einen Absatz, während Jonas an der Hinweis-Box darunter arbeitet. Links der Dateibaum, rechts das Inhaltsverzeichnis.">
+</picture>
+
+<p align="center"><em>Live-Ansicht: Der angeklickte Absatz wird zu Markdown, der Rest bleibt formatiert. Jonas schreibt gerade mit.</em></p>
 
 ## Funktionen
 
@@ -52,7 +74,7 @@ Jede Notiz ist eine normale `.md`-Datei auf deinem Server, ohne Datenbank und oh
   - **iPhone-Fotos (HEIC/HEIF)** werden automatisch in JPG umgewandelt
   - **HTML-Seiten** werden in Markdown-Notizen umgewandelt (Überschriften, Listen, Tabellen, Links, Code); eingebettete Bilder
     werden als eigene Dateien abgelegt, Links auf andere importierte Seiten zeigen danach auf die Notizen
-  - **Ganze Ordner und ZIP-Archive** (z. B. ein SilverBullet- oder Obsidian-Ordner) werden mit allen Unterordnern übernommen;
+  - **Ganze Ordner und ZIP-Archive** werden mit allen Unterordnern übernommen;
     Systemordner wie `.obsidian`, `.git` oder `__MACOSX` werden übersprungen
   - Am Ende zeigt eine Zusammenfassung, was übernommen, umgewandelt oder übersprungen wurde. Gleichnamige Dateien werden nicht
     überschrieben, sondern durchnummeriert. Grenzen: 25 MB pro Datei, 5000 Dateien bzw. 500 MB pro Import.
@@ -115,7 +137,10 @@ Jede Notiz ist eine normale `.md`-Datei auf deinem Server, ohne Datenbank und oh
 - Konflikterkennung: Wurde eine Datei auf dem Server geändert, wirst du gefragt, statt dass sie überschrieben wird
 - Löschen verschiebt Dateien in den versteckten Ordner `.trash` (wiederherstellbar)
 - **Benutzer & Rollen:** Administrator, Bearbeiter, Leser – mit Benutzerverwaltung im Browser
-- **Login per Passwort und/oder OIDC/SSO** (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, Entra ID, Google …)
+- **Passkeys:** Anmeldung mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel, auf Wunsch ganz ohne Passwort
+- **Zwei-Faktor-Anmeldung** per Authenticator-App oder Passkey, Pflicht für Administratoren oder für alle (abschaltbar, aber nicht empfohlen)
+- **Login per Passwort und/oder OIDC/SSO** (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, Entra ID, Google …),
+  in der App oder per Umgebungsvariablen einstellbar
 - Git-Versionen tragen den echten Autor (Name + E-Mail des Benutzers)
 
 ## Installation mit Docker (empfohlen)
@@ -123,7 +148,7 @@ Jede Notiz ist eine normale `.md`-Datei auf deinem Server, ohne Datenbank und oh
 ```bash
 # Ordner auf den Server kopieren, dann:
 cd md-notes
-nano docker-compose.yml     # BASE_URL anpassen, optional OIDC eintragen
+nano docker-compose.yml     # optional: Port und Ordner anpassen, das meiste geht später in der App
 
 # Schlüssel für die 2FA-Daten erzeugen (einmalig, landet in .env)
 grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
@@ -132,19 +157,37 @@ chmod 600 .env
 docker compose up -d --build
 ```
 
-Leg den Schlüssel aus `.env` zusätzlich in deinen Passwortmanager (mehr dazu: „2FA-Schlüssel verschlüsseln“).
+Leg den Schlüssel aus `.env` zusätzlich in deinen Passwortmanager (mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key)).
 
 Danach ist der Editor unter `http://<server>:3000` erreichbar. Beim ersten Aufruf legst du den
 **ersten Administrator** an (oder meldest dich direkt per SSO an – wer zuerst kommt, wird Admin).
-Die Notizen liegen in `./notes`, Benutzer und Sitzungen in `./data/users.json` bzw. `./data/sessions.json`.
-
-> **SilverBullet-Notizen übernehmen:** SilverBullet speichert ebenfalls einfache `.md`-Dateien.
-> Trag in `docker-compose.yml` unter `volumes` einfach deinen bisherigen SilverBullet-Ordner ein,
-> z. B. `- /pfad/zu/silverbullet/space:/notes`. Wiki-Links `[[...]]` funktionieren weiter.
+Die Notizen liegen in `./notes`, Benutzer und Sitzungen in `./data/users.json` bzw. `./data/sessions.json`,
+die Einstellungen aus der App in `./data/settings.json`.
 
 Hinweis zu Dateirechten: Der Container passt beim Start die Besitzrechte von `/notes` und `/data` an und
 läuft danach als `PUID`/`PGID` (Standard `1000:1000`). Sollen die Dateien einem anderen Benutzer auf dem Host gehören,
 trag dessen IDs ein (`id -u` und `id -g`). Mit `FIX_PERMISSIONS=false` wird nichts automatisch geändert.
+
+### Fertiges Image von GitHub
+
+Liegt das Projekt auf GitHub, baut GitHub bei jeder neuen Version automatisch ein Docker-Image (für Intel/AMD und ARM, z. B. Raspberry Pi) und stellt es
+als **Package** bereit. Auf dem Server muss dann nichts mehr gebaut werden. In der `docker-compose.yml` ersetzt du `build: .` durch:
+
+```yaml
+    image: ghcr.io/philw95/md-notes:latest
+```
+
+Statt `latest` kannst du eine feste Version angeben, z. B. `:1.0.1`.
+Aktualisieren:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Neue Packages sind bei GitHub zuerst **privat**. Entweder stellst du das Package auf öffentlich (*Package → Package settings → Change visibility*), oder du
+meldest den Server einmal an (`docker login ghcr.io`, als Passwort ein GitHub-Token mit dem Recht `read:packages`).
+
+Wie eine neue Version entsteht, steht unter [Neue Version veröffentlichen](#neue-version-veröffentlichen).
 
 ## Installation ohne Docker
 
@@ -176,32 +219,108 @@ User=www-data
 WantedBy=multi-user.target
 ```
 
-## Einstellungen (Umgebungsvariablen)
+## Einstellungen
 
-| Variable    | Standard     | Bedeutung                                   |
-| ----------- | ------------ | ------------------------------------------- |
-| `PORT`      | `3000`       | Port des Webservers                         |
-| `HOST`      | `0.0.0.0`    | Adresse, auf der gelauscht wird             |
-| `NOTES_DIR` | `./notes`    | Ordner mit den Markdown-Dateien             |
-| `DATA_DIR`  | `./data`     | Ordner für Benutzer und Sitzungen           |
-| `BASE_URL`  | *(automatisch)* | Öffentliche Adresse, z. B. `https://notes.example.com` – nur für OIDC/SSO nötig |
-| `ADMIN_USER` / `ADMIN_PASS` | *(leer)* | Legt beim ersten Start einen Administrator an |
-| `SESSION_DAYS` | `30`      | Wie lange man angemeldet bleibt             |
-| `PASSWORD_LOGIN` | `true`  | `false`: nur noch Anmeldung per SSO         |
-| `TOTP_ISSUER` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App erscheint |
-| `SECRET_KEY` | *(Pflicht)* | Schlüssel, der die 2FA-Schlüssel verschlüsselt. Erzeugen mit `openssl rand -base64 60 \| tr -d '\n'`. Nur bei `PASSWORD_LOGIN=false` entbehrlich |
+**Notwendig ist nur `SECRET_KEY`.** Alles andere hat einen Standardwert, und das meiste stellst du als Administrator bequem in der App ein
+(Benutzermenü unten links).
+
+Woher ein Wert kommt, entscheidet sich in dieser Reihenfolge:
+
+1. **Umgebungsvariable** – hat immer Vorrang
+2. **`settings.json`** im Daten-Ordner – dort speichert die App ihre Einstellungen
+3. **Standardwert**
+
+> **Variablen gewinnen immer, auch wenn du sie erst später anlegst.** Setzt du eine Variable für einen Wert, der schon in der App eingestellt
+> ist, gilt ab dem nächsten Start die Variable, und die App zeigt den Wert nur noch an. Der Wert aus der App bleibt gespeichert und gilt wieder,
+> sobald du die Variable entfernst. Eine leere Variable zählt als nicht gesetzt.
+
+### Notwendig
+
+| Variable | Bedeutung | Einstellbar über |
+| -------- | --------- | ---------------- |
+| `SECRET_KEY` | Schlüssel, der die 2FA-Schlüssel und das in der App gespeicherte SSO-Secret verschlüsselt. Erzeugen mit `openssl rand -base64 60 \| tr -d '\n'`. Entbehrlich nur, wenn die Anmeldung mit Passwort abgeschaltet ist | nur Variable (oder `SECRET_KEY_FILE`) |
+
+### Nur als Umgebungsvariable
+
+Diese Werte zeigt die App nie an. Sie gehören auch nicht in die `settings.json`.
+
+| Variable | Standard | Bedeutung |
+| -------- | -------- | --------- |
 | `SECRET_KEY_OLD` | *(leer)* | Bisheriger Schlüssel, nur während eines Schlüsselwechsels |
 | `SECRET_KEY_FILE` / `SECRET_KEY_OLD_FILE` | *(leer)* | Alternative für Docker Secrets: Datei, in der der Schlüssel steht |
-| `COOKIE_SECURE` | *(automatisch)* | Cookies nur über HTTPS senden. Wird pro Aufruf erkannt (auch hinter Reverse-Proxy über `X-Forwarded-Proto`). Nur auf `true` setzen, wenn die Seite ausschließlich per https:// aufgerufen wird |
-| `GIT`       | `auto`       | `auto`: Git nutzen, wenn installiert · `on` · `off` |
-| `GIT_DELAY` | `60`         | Sekunden ohne Änderung bis zum automatischen Commit |
-| `GIT_PUSH`  | `false`      | `true`: nach jedem Commit `git push` ausführen |
-| `GIT_PRIVATE` | `on` | `off`: private Notizen nicht in Git versionieren (empfohlen bei `GIT_PUSH`) |
-| `GIT_NAME` / `GIT_EMAIL` | `MD Notes` / `mdnotes@localhost` | Autor der Commits |
-| `TRUST_PROXY` | *(automatisch)* | Ob `X-Forwarded-For` für die Login-Bremse gilt. Automatisch nur bei Anfragen aus dem eigenen Netz (Proxy, Docker). `false`, wenn der Port ohne Proxy direkt im Internet steht |
+| `ADMIN_USER` / `ADMIN_PASS` | *(leer)* | Legt beim ersten Start einen Administrator an |
+
+Nur im Docker-Container, in der App sichtbar, aber nicht änderbar:
+
+| Variable | Standard | Bedeutung |
+| -------- | -------- | --------- |
+| `PUID` / `PGID` | `1000` / `1000` | Benutzer und Gruppe, denen die Dateien auf dem Host gehören |
+| `FIX_PERMISSIONS` | `true` | `false`: Besitzrechte beim Start nicht anpassen |
+
+### Nur als Umgebungsvariable oder in der settings.json
+
+Die App zeigt diese Werte an, ändern lassen sie sich dort nicht. Sie gelten nach einem Neustart.
+
+| Variable | In `settings.json` | Standard | Bedeutung |
+| -------- | ------------------ | -------- | --------- |
+| `PORT` | `port` | `3000` | Port des Webservers |
+| `HOST` | `host` | `0.0.0.0` | Adresse, auf der gelauscht wird |
+| `NOTES_DIR` | `notesDir` | `./notes` | Ordner mit den Markdown-Dateien |
+| `DATA_DIR` | `dataDir` | `./data` | Ordner für Benutzer, Sitzungen und Einstellungen |
+
+- **Mit Docker** sind `NOTES_DIR` und `DATA_DIR` im Image fest auf `/notes` und `/data` gesetzt, Einträge in der `settings.json` haben dort also keine
+  Wirkung. Andere Ordner bindest du über `volumes` ein, einen anderen Port über `ports`.
+- **`dataDir`** verlegt alle Daten außer der `settings.json` selbst, die bleibt im ursprünglichen Ordner. Verschieb die Dateien vorher von Hand. Fehlt am
+  neuen Ort die `users.json`, startet MD Notes nicht.
+- In der `settings.json` müssen Ordner als vollständiger Pfad stehen, z. B. `/srv/notes`.
+
+### Auch in der App änderbar
+
+Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, und sie gelten sofort. Ist sie gesetzt, zeigt die App den Wert nur an.
+
+| Variable | In `settings.json` | Standard | Bedeutung | In der App unter |
+| -------- | ------------------ | -------- | --------- | ---------------- |
+| `BASE_URL` | `baseUrl` | *(automatisch)* | Öffentliche Adresse, z. B. `https://notes.example.com` – nötig für OIDC/SSO, empfohlen für Passkeys | Server-Einstellungen |
+| `COOKIE_SECURE` | `cookieSecure` | `auto` | Anmelde-Cookie nur über HTTPS senden. `auto` erkennt das pro Aufruf (auch hinter Reverse-Proxy über `X-Forwarded-Proto`). `true` nur, wenn die Seite ausschließlich per https:// aufgerufen wird. `false` nie zusammen mit HTTPS benutzen, das Cookie würde sonst auch unverschlüsselt gesendet | Server-Einstellungen |
+| `TRUST_PROXY` | `trustProxy` | `false` | Ob `X-Forwarded-For` für die Login-Bremse gilt. `true` hinter einem Reverse-Proxy, wenn der Port nur über ihn erreichbar ist. `auto` glaubt allen Absendern im eigenen Netz | Server-Einstellungen |
+| `REQUIRE_2FA` | `require2fa` | `admin` | Für wen die Zwei-Faktor-Anmeldung Pflicht ist: `admin` nur für Administratoren, `all` für alle, `false` für niemanden – ⚠️ **nicht empfohlen**, siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung) | Server-Einstellungen |
+| `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Server-Einstellungen |
+| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Server-Einstellungen |
+| `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: nur noch Anmeldung per SSO (auch keine Passkeys) | Anmeldung und SSO |
+| `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | Anmeldung und SSO |
+| `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
+| `GIT_DELAY` | `git.delay` | `60` | Sekunden ohne Änderung bis zum automatischen Commit | Versionierung (Git) |
+| `GIT_PUSH` | `git.push` | `false` | `true`: nach jedem Commit `git push` ausführen | Versionierung (Git) |
+| `GIT_PRIVATE` | `git.private` | `true` | `false`: private Notizen nicht in Git versionieren (empfohlen bei `GIT_PUSH`) | Versionierung (Git) |
+| `GIT_NAME` / `GIT_EMAIL` | `git.name` / `git.email` | `MD Notes` / `mdnotes@localhost` | Autor der automatischen Commits | Versionierung (Git) |
+
+### Die settings.json von Hand bearbeiten
+
+Sie liegt im Daten-Ordner (`./data/settings.json`, im Container `/data/settings.json`) und enthält nur Werte, die schon einmal geändert wurden, zum Beispiel:
+
+```json
+{
+  "port": 8080,
+  "notesDir": "/srv/notes",
+  "baseUrl": "https://notes.example.com",
+  "sessionDays": 14,
+  "passwordLogin": true,
+  "git": { "delay": 120, "push": false }
+}
+```
+
+Änderungen von Hand gelten nach einem Neustart. Ist die Datei kein gültiges JSON, startet MD Notes nicht und nennt den Grund im Log. Das SSO-Secret steht darin
+verschlüsselt (`oidc.secret`) und lässt sich nur in der App oder über `OIDC_CLIENT_SECRET` ändern.
+
+### Hinter einem Reverse-Proxy
 
 Wenn der Editor aus dem Internet erreichbar ist, setz ihn hinter einen Reverse-Proxy mit HTTPS
-(z. B. Caddy, Traefik, Nginx Proxy Manager) und trag die Adresse in `BASE_URL` ein.
+(z. B. Caddy, Traefik, Nginx Proxy Manager). Dann stellst du unter *Server-Einstellungen* (oder per Variable) zwei Dinge ein:
+
+- **Öffentliche Adresse** (`BASE_URL`): die Adresse, unter der man MD Notes im Browser öffnet.
+- **Reverse-Proxy meldet die Adresse der Besucher** (`TRUST_PROXY=true`): Sonst zählen für die Login-Sperre alle Besucher als eine Adresse. Öffne den
+  Port dann nur für den Proxy, z. B. mit `"127.0.0.1:3000:3000"`, wenn er auf demselben Server läuft. Sonst könnte jemand am Proxy vorbei eine
+  falsche Adresse angeben und die Sperre umgehen.
 
 Beispiel mit Caddy:
 
@@ -214,14 +333,19 @@ notes.example.com {
 ## Sicherheit
 
 - **Anmeldung:** Passwörter mit scrypt (16 MB, 5 Durchgänge, wie von OWASP empfohlen), Sitzungen über HttpOnly-Cookies (SameSite=Lax, über HTTPS mit `Secure`).
-  Schwächere Hashes aus älteren Versionen werden beim nächsten Login automatisch erneuert, das Passwort bleibt gleich.
   Nach 5 Fehlversuchen wird je Benutzername und Adresse zunehmend länger gesperrt (bis 15 Minuten) – auch wenn
   viele Versuche gleichzeitig kommen. Ein Browser, mit dem du dich schon einmal vollständig angemeldet hast, zählt für sich:
   Fremde können dich mit falschen Passwörtern also nicht aus deinem Konto aussperren.
   Weiterleitungen nach dem Login gehen nur auf Seiten dieser App.
-- **Zweiter Faktor:** Pflicht bei Anmeldung mit Passwort. Jeder Code gilt nur einmal, falsche Codes werden je Konto gebremst –
+- **Zweiter Faktor:** Pflicht für Administratoren, mit `REQUIRE_2FA=all` für alle. Mit `REQUIRE_2FA=false` entfällt die Pflicht ganz, davon raten wir ab
+  (siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung)). Jeder Code gilt nur einmal, falsche Codes werden je Konto gebremst –
   auch über viele Adressen hinweg. Wiederherstellungscodes sind nur als Hash gespeichert, die 2FA-Schlüssel verschlüsselt.
-  Der Schlüssel dafür liegt getrennt von den Daten (siehe „2FA-Schlüssel verschlüsseln“).
+  Mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key).
+- **Passkeys:** Der Server speichert nur den öffentlichen Schlüssel. Jede Anmeldung verlangt die Bestätigung am Gerät (Fingerabdruck,
+  Gesicht oder PIN), gilt nur für die eigene Adresse und nur einmal. Änderungen an Passkeys, 2FA oder Passwort brauchen immer eine
+  frische Bestätigung – eine gestohlene Sitzung reicht dafür nicht.
+- **Verwaltung:** Benutzer und Einstellungen ändern Administratoren nur kurz nach einer Anmeldung. Sind seitdem 10 Minuten vergangen, fragt die App nach
+  Passwort und zweitem Schritt, Passkey oder einer erneuten SSO-Anmeldung. Die Bestätigung gilt wieder 10 Minuten.
 - **Anfragen:** Schreibende Anfragen brauchen eine eigene Kopfzeile (Schutz gegen CSRF), Live-Verbindungen nur von der
   eigenen Seite. Die App lässt sich nicht in fremde Seiten einbetten (Clickjacking). Interne Fehler zeigen keine Serverpfade.
 - **Rechte:** Leser können nichts ändern – auch nicht über die Live-Verbindung. Wird jemandem das Schreibrecht entzogen,
@@ -264,13 +388,14 @@ private Notizen schlicht nicht (Antwort „nicht gefunden“).
 **Bitte beachten:** Die Dateien sind nicht verschlüsselt. Wer direkten Zugriff auf den Server bzw. den Notizen-Ordner hat
 (z. B. per SSH oder Docker-Volume), kann sie lesen. Private Notizen werden mitversioniert; Commit-Nachrichten enthalten dabei
 keine privaten Dateinamen („Automatisch: eine private Notiz“). Ist **`GIT_PUSH`** aktiv, würden sie mit ins entfernte
-Repository übertragen – dann am besten **`GIT_PRIVATE=off`** setzen, damit private Notizen gar nicht in Git landen.
+Repository übertragen – dann am besten **`GIT_PRIVATE=off`** setzen oder in der App *Private Notizen mitversionieren* ausschalten, damit sie gar nicht in Git landen.
+Tu das, **bevor** du die Übertragung einschaltest: Ein Push überträgt immer den ganzen Verlauf, also auch ältere Versionen privater Notizen.
 Wird ein Benutzer **gelöscht**, werden seine privaten Notizen endgültig mitgelöscht (samt privaten Papierkorb-Einträgen);
 ein nur **deaktivierter** Benutzer behält sie. Ältere Versionen bleiben allerdings im Git-Verlauf erhalten, solange private
 Notizen versioniert werden – wer das nicht möchte, setzt `GIT_PRIVATE=off`.
 
-Nebenbei sind jetzt alle Dateien und Ordner, die mit einem Punkt beginnen (`.git`, `.trash`, `.gitignore` …), über die
-Oberfläche und die API grundsätzlich nicht mehr abrufbar.
+Dateien und Ordner, die mit einem Punkt beginnen (`.git`, `.trash`, `.gitignore` …), sind über die Oberfläche und die API
+grundsätzlich nicht abrufbar.
 
 ## Benutzer und Rollen
 
@@ -282,77 +407,151 @@ Oberfläche und die API grundsätzlich nicht mehr abrufbar.
 
 Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzerverwaltung**. Dort kannst du
 Benutzer anlegen, Rollen ändern, Passwörter zurücksetzen, Konten deaktivieren oder löschen.
-Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort und seine Zwei-Faktor-Anmeldung ändern.
+Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Zwei-Faktor-Anmeldung und Passkeys ändern.
 
-### Zwei-Faktor-Anmeldung (Pflicht)
+### Zwei-Faktor-Anmeldung
 
-Wer sich mit Benutzername und Passwort anmeldet, braucht zusätzlich einen 6-stelligen Code aus einer Authenticator-App
-(TOTP – z. B. Aegis, 2FAS, Google/Microsoft Authenticator oder ein Passwortmanager). Das gilt für alle Rollen und lässt sich
-nicht abschalten. Die **Anmeldung per SSO** ist davon nicht betroffen, dort ist der SSO-Anbieter für den zweiten Faktor zuständig.
+Wer sich mit Benutzername und Passwort anmeldet, bestätigt die Anmeldung in einem zweiten Schritt: mit einem 6-stelligen Code aus
+einer Authenticator-App (TOTP – z. B. Aegis, 2FAS, Google/Microsoft Authenticator oder ein Passwortmanager) **oder** mit einem
+[Passkey](#passkeys).
 
-- **Einrichten:** passiert automatisch bei der nächsten Anmeldung. QR-Code scannen, Code eingeben, fertig. Erst danach kommt
-  man in die App. Der QR-Code entsteht im Browser, der Schlüssel geht an keinen fremden Dienst.
-- **Wiederherstellungscodes:** Beim Einrichten gibt es 10 Codes für den Notfall. Jeder gilt einmal. Neue erzeugst du unter
-  *Mein Konto*, die alten sind dann ungültig.
-- **Neues Handy:** *Mein Konto → Neues Gerät einrichten* (Passwort und bisheriger Code oder Wiederherstellungscode nötig).
-- **Handy und Codes verloren:** Ein Administrator setzt die 2FA zurück (*Benutzerverwaltung → ⋯ → 2FA zurücksetzen*).
+- **Pflicht für Administratoren.** Für Bearbeiter und Leser ist sie freiwillig, sie schalten sie unter *Mein Konto* ein.
+  Unter *Server-Einstellungen* oder mit **`REQUIRE_2FA=all`** wird sie für alle Pflicht.
+- **SSO** ist davon nicht betroffen, dort ist der Anbieter für den zweiten Faktor zuständig.
+
+> [!WARNING]
+> **Die 2FA-Pflicht für Administratoren abzuschalten ist nicht empfohlen!**
+>
+> Mit **`REQUIRE_2FA=false`** oder in der App unter *Server-Einstellungen → Zwei-Faktor-Anmeldung ist Pflicht für → Niemanden* ist die 2FA für niemanden mehr
+> Pflicht, auch nicht für Administratoren. **Wir raten davon ab.** Ein erratenes, wiederverwendetes oder gestohlenes Passwort reicht dann für den vollen
+> Zugriff: alle gemeinsamen Notizen, alle Benutzer, alle Einstellungen. Vertretbar ist das höchstens zum Testen oder in einem Netz, in das niemand
+> sonst hineinkommt – nie, wenn MD Notes aus dem Internet erreichbar ist.
+>
+> Stört nur das Eintippen der Codes, nimm lieber einen [Passkey](#passkeys): Er ist bequemer und trotzdem sicher.
+
+Beim Abschalten bleiben bereits eingerichtete Zwei-Faktor-Anmeldungen aktiv. Wer seine nicht mehr will, entfernt sie danach unter *Mein Konto*. Solange die
+Pflicht abgeschaltet ist, steht bei jedem Start eine Warnung im Log.
+
+Wird die 2FA für jemanden zur Pflicht (neue Rolle oder `REQUIRE_2FA=all`), der bisher nur sein Passwort benutzt, muss er sich neu
+anmelden und richtet sie dabei ein.
+
+- **Einrichten:** Ist sie Pflicht, passiert das bei der nächsten Anmeldung, auch gleich beim Anlegen des ersten Administrators. Vorher kommt man nicht in die App. Sonst unter *Mein Konto*.
+  Der QR-Code entsteht im Browser, der Schlüssel geht an keinen fremden Dienst.
+- **Wiederherstellungscodes:** Beim Einrichten gibt es 10 Codes für den Notfall. Sie ersetzen den zweiten Schritt, jeder gilt einmal.
+  Neue erzeugst du unter *Mein Konto*, die alten sind dann ungültig.
+- **Neues Handy:** *Mein Konto → Neues Gerät einrichten* (Passwort und bisheriger Code, Wiederherstellungscode oder Passkey nötig).
+- **Handy und Codes verloren:** Ein Administrator setzt die 2FA zurück (*Benutzerverwaltung → ⋯ → 2FA zurücksetzen*). Dabei werden
+  auch die Passkeys entfernt.
 - **Einziger Administrator ausgesperrt:** Wer Zugriff auf den Server hat, legt im Daten-Ordner die Datei `reset-2fa` mit dem
-  Benutzernamen an. Beim nächsten Login mit richtigem Passwort wird die 2FA neu eingerichtet und die Datei gelöscht:
+  Benutzernamen an. Beim nächsten Anmeldeversuch werden 2FA und Passkeys entfernt und die Datei gelöscht:
 
-  ```
+  ```bash
   docker exec mdnotes sh -c 'echo BENUTZERNAME > /data/reset-2fa'
   ```
+
+  Hat das Konto kein Passwort, schreib ein neues dahinter und ändere es nach der Anmeldung:
+
+  ```bash
+  docker exec mdnotes sh -c 'echo "BENUTZERNAME neues-passwort" > /data/reset-2fa'
+  ```
 - **Uhrzeit:** Die Codes hängen von der Uhrzeit ab. Server und Handy müssen auf etwa 30 Sekunden genau gehen.
-- **Update von einer älteren Version ohne 2FA:** Alle Anmeldungen mit Passwort werden einmal beendet, damit die 2FA überall eingerichtet wird.
 
-### 2FA-Schlüssel verschlüsseln
+### Passkeys
 
-Anders als ein Passwort lässt sich ein 2FA-Schlüssel nicht hashen: Der Server braucht ihn im Original, um die Codes nachzurechnen.
-Darum wird er verschlüsselt gespeichert (AES-256-GCM). Den Schlüssel dafür erzeugst du selbst und übergibst ihn als `SECRET_KEY`,
-er liegt also **außerhalb** des Daten-Ordners. Ohne ihn startet MD Notes nicht.
+Ein Passkey meldet dich mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel an. Er funktioniert auf zwei Arten:
 
-Im Ordner mit der `docker-compose.yml` ausführen. Der Befehl legt den Schlüssel in `.env` ab und ändert einen vorhandenen nie:
+- **Ohne Passwort:** auf der Login-Seite *Mit Passkey anmelden*. Benutzername, Passwort und Code entfallen.
+- **Als zweiter Schritt** nach dem Passwort, anstelle des Codes aus der App.
+
+Passkeys legst du unter *Mein Konto → Passkey hinzufügen* an, am besten auf zwei Geräten. Administratoren können bei der ersten
+Anmeldung direkt einen Passkey statt der App einrichten.
+
+- **Voraussetzung:** HTTPS und ein Domainname. Über `http://` oder eine IP-Adresse bieten Browser keine Passkeys an (Ausnahme:
+  `http://localhost`). Trag sie unter *Server-Einstellungen* als öffentliche Adresse ein (`BASE_URL`).
+- **Feste Adresse:** Ein Passkey gilt nur für den Domainnamen, unter dem er angelegt wurde. Nach einem Umzug auf eine andere Domain
+  müssen alle neue anlegen. Plane das ein, bevor jemand sein Passwort löscht.
+- **Passwort löschen:** Wer einen Passkey hat, kann unter *Mein Konto* sein Passwort löschen und meldet sich dann **nur noch mit Passkey**
+  an. Vorher erscheint eine Warnung, und der Passkey muss einmal funktionieren. Codes aus der App und Wiederherstellungscodes werden dabei
+  ungültig. Mit dem Passkey lässt sich jederzeit wieder ein Passwort setzen.
+- **Alle Passkeys verloren, kein Passwort:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen* vergibt ein neues Passwort. Beim einzigen
+  Administrator hilft die Datei `reset-2fa` (siehe oben).
+- **Reine SSO-Konten** können keine Passkeys anlegen, sonst käme man nach einer Sperre beim Anbieter weiter hinein. Bei
+  abgeschalteter Passwort-Anmeldung (`PASSWORD_LOGIN=false`) gelten auch keine Passkeys.
+
+### Geheimer Schlüssel (SECRET_KEY)
+
+Mit dem `SECRET_KEY` werden verschlüsselt gespeichert (AES-256-GCM):
+
+- die 2FA-Schlüssel der Benutzer (`data/users.json`)
+- das in der App eingetragene Client-Secret für SSO (`data/settings.json`)
+
+**Erzeugen:** Im Ordner mit der `docker-compose.yml` ausführen. Der Befehl schreibt den Schlüssel in die Datei `.env` und lässt einen vorhandenen unverändert:
 
 ```bash
 grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
 chmod 600 .env
 ```
 
-Das `tr -d '\n'` ist wichtig: `openssl` verteilt die 80 Zeichen sonst auf zwei Zeilen, und die zweite ginge in `.env` verloren.
-Wer eine eigene `docker-compose.yml` weiterbenutzt, ergänzt dort unter `environment`:
+In einer eigenen `docker-compose.yml` ergänzt du unter `environment`:
 
 ```yaml
       - SECRET_KEY=${SECRET_KEY}
 ```
 
-Beim nächsten Start werden vorhandene Einträge verschlüsselt. Niemand muss seine 2FA neu einrichten.
+**Aufbewahren:** Leg den Schlüssel zusätzlich in deinen Passwortmanager. Lösch die `.env` bei Updates nicht und sichere sie getrennt von `data/`.
 
-- **Aufbewahren:** Leg den Schlüssel zusätzlich in den Passwortmanager. **`.env` beim Update nicht löschen** und nicht im selben Backup
-  wie `data/` sichern – sonst ist der Schutz weg.
-- **Wovor es schützt:** vor gestohlenen oder falsch abgelegten Backups und Kopien des Daten-Ordners. **Nicht** vor jemandem, der den
-  laufenden Server übernommen hat – der kommt an beides heran (`docker inspect` zeigt z. B. alle Umgebungsvariablen).
-- **Schlüssel wechseln:** in `.env` den bisherigen als `SECRET_KEY_OLD` und den neuen als `SECRET_KEY` eintragen, die Zeile `SECRET_KEY_OLD` in
-  `docker-compose.yml` aktivieren und neu starten. Im Log steht „2FA-Schlüssel von … verschlüsselt“. Danach beides wieder entfernen.
-- **Schlüssel verloren:** Codes aus der App gelten dann nicht mehr, Wiederherstellungscodes schon. Neuen Schlüssel eintragen, neu starten
-  und die 2FA der Benutzer zurücksetzen (Benutzerverwaltung oder `reset-2fa`).
-- **Alte Backups:** Backups von `data/`, die nach Einführung der 2FA, aber vor der Verschlüsselung entstanden sind, enthalten die Schlüssel
-  noch im Klartext. Lösch sie oder richte die 2FA danach neu ein (*Mein Konto → Neues Gerät einrichten*).
-- **Bisher `SECRET_KEY_FILE=/keys/secret.key` genutzt?** Trag den Inhalt von `keys/secret.key` als `SECRET_KEY` ein – es ist derselbe Schlüssel,
-  alles gilt weiter. Danach können die Zeilen mit `SECRET_KEY_FILE` und `./keys` sowie der Ordner `keys` weg.
+**Wechseln:**
 
-Sicherheit: Passwörter werden mit scrypt gehasht, Sitzungen laufen über HttpOnly-Cookies (SameSite=Lax),
-schreibende Anfragen sind gegen CSRF geschützt, und nach 5 Fehlversuchen wird der Login vorübergehend gesperrt.
+1. In der `.env` den bisherigen Schlüssel als `SECRET_KEY_OLD` und den neuen als `SECRET_KEY` eintragen.
+2. In der `docker-compose.yml` die Zeile mit `SECRET_KEY_OLD` aktivieren und neu starten.
+3. Steht im Log, dass die Daten neu verschlüsselt wurden, `SECRET_KEY_OLD` an beiden Stellen wieder entfernen.
+
+**Verloren:**
+
+1. Einen neuen Schlüssel erzeugen und neu starten. Codes aus der Authenticator-App gelten dann nicht mehr, Wiederherstellungscodes und Passkeys schon.
+2. Die 2FA der betroffenen Benutzer zurücksetzen (Benutzerverwaltung oder Datei `reset-2fa`).
+3. Das Client-Secret für SSO in der App neu eingeben.
 
 ## Login per OIDC / SSO
 
 1. Beim Identity-Provider eine **OIDC-Anwendung** (Typ „vertraulich“ / „confidential“, Authorization Code) anlegen.
 2. Als **Redirect-URI** eintragen: `https://notes.example.com/auth/oidc/callback` (also `BASE_URL` + `/auth/oidc/callback`).
 3. Scopes: `openid profile email` – für Gruppen ggf. zusätzlich `groups` (dann `OIDC_SCOPES="openid profile email groups"`).
-4. Umgebungsvariablen setzen und neu starten:
+4. Die Daten eintragen – **in der App** oder als **Umgebungsvariablen**:
+
+- **In der App:** als Administrator unten links über deinen Namen → **Anmeldung und SSO**. Gilt sofort, ohne Neustart. Dort steht auch die
+  Redirect-URI zum Kopieren, und *Verbindung testen* prüft, ob unter der Issuer-URL ein Anbieter antwortet. Gespeichert wird in
+  `data/settings.json`, das Client-Secret verschlüsselt mit dem `SECRET_KEY`. Angezeigt wird es nie wieder.
+- **Als Umgebungsvariablen:** Sobald eine der `OIDC_…`-Variablen aus der Tabelle gesetzt ist, gilt **nur noch die Umgebung**. Die App zeigt
+  die Werte dann an, ändern lassen sie sich dort nicht. In der App gespeicherte Daten bleiben erhalten, werden aber nicht benutzt.
+
+Teste die Anmeldung danach in einem privaten Fenster, solange du noch angemeldet bist.
+
+**Nur noch SSO erlauben:** Unter *Anmeldung und SSO* lässt sich die Anmeldung mit Passwort und Passkey abschalten. Das geht erst, wenn du selbst
+mit den aktuellen SSO-Einstellungen als Administrator angemeldet bist, damit danach sicher noch jemand hineinkommt. Wer mit Passwort oder
+Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebungsvariable gesetzt, gilt nur sie.
+
+- **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator trägt in der Benutzerverwaltung (nicht unter *Mein Konto*) die E-Mail-Adresse ein, die auch der Anbieter
+  kennt und bestätigt. Beim ersten SSO-Login werden beide verbunden, Rolle und private Notizen bleiben. Ohne diese Adresse entsteht ein neues Konto.
+- **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube die Anmeldung mit Passwort auf dem Server wieder und starte neu.
+  Dafür gibt es zwei Wege:
+
+  1. In `data/settings.json` den Wert `"passwordLogin"` auf `true` setzen. Danach ist der Schalter in der App weiter bedienbar:
+
+     ```bash
+     docker exec mdnotes sed -i 's/"passwordLogin": false/"passwordLogin": true/' /data/settings.json
+     ```
+
+     ```bash
+     docker restart mdnotes
+     ```
+
+  2. Die Umgebungsvariable `PASSWORD_LOGIN=true` setzen. Sie hat Vorrang vor der App, der Schalter dort ist dann gesperrt. War
+     `PASSWORD_LOGIN=false` als Variable gesetzt, hilft nur dieser Weg.
 
 | Variable              | Bedeutung                                                         |
 | --------------------- | ----------------------------------------------------------------- |
-| `OIDC_ISSUER`         | Issuer-URL (ohne `/.well-known/...`)                              |
+| `OIDC_ISSUER`         | Issuer-URL (ohne `/.well-known/...`). Muss genau dem Issuer entsprechen, den der Anbieter in seiner OIDC-Beschreibung nennt |
 | `OIDC_CLIENT_ID`      | Client-ID                                                          |
 | `OIDC_CLIENT_SECRET`  | Client-Secret                                                      |
 | `OIDC_NAME`           | Text auf dem Button, z. B. `Authentik` (Standard: `SSO`)           |
@@ -364,7 +563,7 @@ schreibende Anfragen sind gegen CSRF geschützt, und nach 5 Fehlversuchen wird d
 | `OIDC_DEFAULT_ROLE`   | Rolle für neue SSO-Benutzer: `editor` (Standard) oder `viewer`     |
 | `OIDC_AUTO_CREATE`    | `false`: nur vom Admin angelegte Benutzer dürfen sich per SSO anmelden |
 | `OIDC_AUTO_REDIRECT`  | `true`: Login-Seite überspringen und direkt zum SSO weiterleiten (`/login?local` zeigt sie trotzdem) |
-| `PASSWORD_LOGIN`      | `false`: Anmeldung per Passwort abschalten                         |
+| `PASSWORD_LOGIN`      | `false`: Anmeldung per Passwort und Passkey abschalten (auch in der App möglich, siehe oben) |
 
 Wie Konten zugeordnet werden: Beim ersten SSO-Login wird ein Benutzer angelegt (oder – falls ein Admin
 vorher einen Benutzer mit derselben, vom Provider bestätigten E-Mail angelegt hat – mit diesem verknüpft).
@@ -383,11 +582,11 @@ unter `/collab`.
   Der Punkt auf der Diskette zeigt den Stand (orange = wird übertragen, grün = gespeichert, rot = offline).
 - **Offline / Verbindungsabbruch:** Man kann weiterschreiben; alles wird nachgereicht, sobald die Verbindung wieder steht –
   auch nach einem Neustart des Servers.
-- **Änderungen von außen** (z. B. SilverBullet, Texteditor, `git pull`) werden alle 2 Sekunden erkannt und bei allen
+- **Änderungen von außen** (z. B. Texteditor, `git pull`) werden alle 2 Sekunden erkannt und bei allen
   eingespielt, ohne gleichzeitige Live-Änderungen an anderer Stelle zu verlieren.
 - **Leser** sehen Änderungen live, können aber nichts ändern (wird auch auf dem Server geprüft).
 - **Git:** Haben mehrere an einer Version mitgeschrieben, stehen die anderen als `Co-authored-by` im Commit.
-- Funktionieren WebSockets nicht (z. B. falsch eingestellter Proxy), arbeitet MD Notes automatisch wie bisher weiter
+- Funktionieren WebSockets nicht (z. B. falsch eingestellter Proxy), arbeitet MD Notes automatisch ohne Live-Bearbeiten weiter
   (Speichern pro Browser) und zeigt einen Hinweis.
 
 **Reverse-Proxy:** Caddy und Traefik leiten WebSockets automatisch weiter. Bei **Nginx** braucht der `location`-Block:
@@ -409,11 +608,16 @@ Beim **Nginx Proxy Manager** reicht der Schalter „Websockets Support“.
 
 ## Versionierung im Detail
 
+**Einstellen** können Administratoren die Versionierung in der App (unten links über den Namen → **Versionierung (Git)**) oder über die
+Umgebungsvariablen `GIT`, `GIT_DELAY`, `GIT_PUSH`, `GIT_PRIVATE`, `GIT_NAME` und `GIT_EMAIL`. Änderungen in der App gelten sofort. Ist eine
+Variable gesetzt, gilt sie, und die App zeigt diesen einen Wert nur an. Beim Ausschalten bleiben vorhandene Versionen erhalten.
+
 - Ist der Notizen-Ordner noch kein Git-Repository, wird beim ersten Start automatisch eines angelegt
   (inklusive `.gitignore`, die den Papierkorb `.trash` ausschließt). Ein bestehendes Repository wird einfach weiterbenutzt.
 - Ohne Docker muss `git` auf dem Server installiert sein (`apt install git`), sonst läuft der Editor ohne Versionierung.
 - **Backup auf GitHub/Gitea/GitLab:** Im Notizen-Ordner einmal `git remote add origin <url>` und
-  `git push -u origin HEAD` ausführen (mit SSH-Key oder Token), dann `GIT_PUSH=true` setzen.
+  `git push -u origin HEAD` ausführen (mit SSH-Key oder Token), dann in der App
+  *Übertragung* einschalten oder `GIT_PUSH=true` setzen. *Übertragung testen* prüft Verbindung und Rechte, ohne etwas zu übertragen.
   Im Docker-Container braucht der Benutzer `node` dafür Zugriff auf den Schlüssel, z. B. per zusätzlichem Volume
   `- ~/.ssh:/home/node/.ssh:ro`.
 - Jede Version trägt den Benutzer als Autor. Arbeiten zwei Personen gleichzeitig, werden ihre Änderungen
@@ -456,6 +660,7 @@ flowchart LR
 
 Die Bibliothek (ca. 1 MB komprimiert) liegt lokal im Projekt und wird nur geladen, wenn eine Notiz ein Diagramm enthält.
 Danach bleibt sie im Browser-Cache. Fehler in der Diagramm-Syntax werden direkt mit Zeilenangabe angezeigt.
+Formeln (`$$ … $$`) werden innerhalb von Diagrammen nicht gesetzt, sondern erscheinen dort als Text.
 Syntax-Referenz: https://mermaid.js.org/intro/
 
 ## Spoiler und Kommentare
@@ -496,13 +701,64 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 
 Auf dem Mac gilt jeweils ⌘ statt Strg.
 
+## Neue Version veröffentlichen
+
+Das Image entsteht, sobald ein Versions-Tag wie `v1.0.1` auf GitHub ankommt. Normale Pushes ohne Tag bauen nichts.
+
+**Am Rechner** (alle Änderungen vorher committen). Der erste Befehl erhöht die Version in der `package.json` und legt Commit und Tag an:
+
+```bash
+npm version patch -m "Version %s"
+```
+
+```bash
+git push --follow-tags
+```
+
+`patch` macht aus 1.0.0 die 1.0.1, `minor` die 1.1.0 und `major` die 2.0.0. Das Versions-Badge oben in der README wird dabei gleich mit angepasst.
+
+**Oder im Browser:** auf GitHub *Releases → Draft a new release*, bei *Choose a tag* einen neuen Tag wie `v1.0.1` eintragen und veröffentlichen.
+GitHub trägt die Version danach selbst in `package.json` und README ein. Hol dir diesen Commit vor der nächsten Änderung mit `git pull`.
+
+Den Fortschritt siehst du unter *Actions*. Zuerst laufen alle [Prüfungen](#prüfungen-und-tests). Nur wenn sie grün sind, erscheint das Image unter *Packages*:
+
+| Tag | Bedeutung |
+| --- | --------- |
+| `1.0.1` | genau diese Version (ohne `v`) |
+| `latest` | immer die zuletzt veröffentlichte Version. Vorabversionen wie `v1.1.0-beta.1` bekommen `latest` nicht |
+
+Ein Zugangsschlüssel ist dafür nicht nötig, das regelt GitHub selbst. Eingestellt ist das in `.github/workflows/docker-image.yml`.
+
+## Prüfungen und Tests
+
+Bei jedem Push und jedem Pull Request prüft GitHub den Code automatisch (`.github/workflows/checks.yml`). Das Ergebnis steht als grüner Haken oder rotes Kreuz
+am Commit, Einzelheiten unter *Actions*.
+
+| Prüfung | Was sie abdeckt | Selbst ausführen |
+| ------- | --------------- | ---------------- |
+| Server-Tests | Anmeldung, 2FA, Passkeys, SSO, Rechte, private Notizen, Live-Bearbeiten, Einstellungen, Git – mit Node 18, 22 und 24 | `npm test` |
+| Browser-Tests | die wichtigsten Abläufe in Chromium, und dass Schadcode in Notizen nicht läuft | `npm run test:browser` |
+| Docker-Image | lässt sich bauen, startet und läuft nicht als root | `npm run test:docker` |
+| Pakete | bekannte Sicherheitslücken (`npm audit`), gebündelte Datei passt zum Quelltext | `npm audit --omit=dev` |
+
+Am eigenen Rechner einmal vorbereiten:
+
+```bash
+npm ci && npx playwright install chromium
+```
+
+Die Tests starten eigene Server in temporären Ordnern und rühren deine Notizen und Daten nicht an. Auf GitHub findest du zu fehlgeschlagenen Browser-Tests ein Bild
+der Seite (*Actions → Lauf öffnen → Artifacts*).
+
 ## Aufbau
 
 ```
+settings.js      Einstellungen: Umgebungsvariable → settings.json → Standard
 server.js        Node.js-Server (REST-API, Git, Auslieferung der Oberfläche)
 auth.js          Benutzer, Sitzungen, Passwort- und OIDC-Login
 totp.js          Zwei-Faktor-Codes und Wiederherstellungscodes (ohne Zusatzpakete)
-vault.js         Verschlüsselung der 2FA-Schlüssel
+passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
+vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
 collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
 zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
@@ -510,4 +766,7 @@ public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js = 
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, wird beim ersten Start angelegt, wenn der Ordner leer ist
+docs/            Bilder für diese README und das Skript für das Versions-Badge
+test/            Tests (npm test), test/browser/ = Tests im Browser
+.github/         Prüfungen bei jedem Push, Docker-Image bei neuen Versionen
 ```

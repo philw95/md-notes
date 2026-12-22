@@ -183,7 +183,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     }, UNLOAD_DELAY);
   }
 
-  // Externe Änderungen regelmäßig prüfen (z. B. SilverBullet, git pull, Texteditor auf dem Server)
+  // Externe Änderungen regelmäßig prüfen (z. B. git pull, Texteditor auf dem Server)
   const poll = setInterval(() => {
     for (const d of docs.values()) if (!d.saving) pullFromDisk(d).catch(() => {});
   }, POLL_INTERVAL);
@@ -287,6 +287,9 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     }
 
     ws.on('message', data => {
+      // Getrennte Verbindungen (abgemeldet, Notiz jetzt privat oder gelöscht) können noch Nachrichten schicken, bis der
+      // Browser das Schließen bestätigt – die zählen nicht mehr
+      if (ws.readyState !== 1 || d.conns.get(ws) !== conn) return;
       try {
         const msg = new Uint8Array(data);
         const dec = decoding.createDecoder(msg);

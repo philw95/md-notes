@@ -3,3 +3,8 @@ notes
 data
 *.zip
 .env
+.git
+.github
+.gitignore
+test
+docs

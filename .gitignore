@@ -1,0 +1,14 @@
+# Schlüssel, Benutzerdaten und Notizen gehören nie in dieses Repository
+.env
+.env.*
+/data/
+/notes/
+/data-backup/
+
+node_modules/
+*.zip
+*.tmp
+docker-compose.alt.yml
+docker-compose.override.yml
+.DS_Store
+test/browser/bilder/

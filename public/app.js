@@ -31,7 +31,7 @@
   const safeDecode = s => { try { return decodeURIComponent(s); } catch { return s; } };   // „%zz“ und Ähnliches nicht als Fehler werten
   const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 
-  async function api(method, url, body, raw) {
+  async function api(method, url, body, raw, again = false) {
     const opts = { method, headers: { 'X-MDN': '1' } };
     if (raw) { opts.body = raw; }
     else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
@@ -41,6 +41,11 @@
     if (res.status === 401 && data && data.login) {
       location.href = '/login?next=' + encodeURIComponent('/' + location.hash);
       throw new Error('Bitte anmelden');
+    }
+    // Heikle Änderung: erst bestätigen, dann dieselbe Anfrage noch einmal
+    if (res.status === 403 && data && data.confirm && !again) {
+      if (!(await askSudo())) throw new Error('Nicht bestätigt – es wurde nichts geändert.');
+      return api(method, url, body, raw, true);
     }
     if (!res.ok) { const e = new Error((data && data.error) || res.statusText); e.status = res.status; e.data = data; throw e; }
     return data;
@@ -1150,7 +1155,8 @@
     const pick = (key, cssVar) => { const c = solid(cssVar); if (c) v[key] = c; };
     pick('primaryBorderColor', '--accent'); pick('primaryTextColor', '--text'); pick('textColor', '--text'); pick('noteTextColor', '--text');
     pick('lineColor', '--text-3'); pick('primaryColor', '--code-bg'); pick('mainBkg', '--code-bg'); pick('tertiaryColor', '--sidebar'); pick('edgeLabelBackground', '--bg-elev');
-    return { startOnLoad: false, securityLevel: 'strict', theme: 'base', darkMode: dark,
+    // look/layout ausdrücklich: Seit Mermaid 12 sind andere Vorgaben Standard, bestehende Diagramme sähen sonst anders aus
+    return { startOnLoad: false, securityLevel: 'strict', look: 'classic', layout: 'dagre', theme: 'base', darkMode: dark,
       fontFamily: getComputedStyle(document.body).fontFamily, themeVariables: { ...v, darkMode: dark, fontSize: '14px' } };
   }
   // Ersetzt ```mermaid-Blöcke durch Platzhalter und zeichnet sie danach
@@ -4570,7 +4576,7 @@
       <div class="m-body">${body}</div>${foot ? `<div class="m-foot">${foot}</div>` : ''}`;
     ov.hidden = false;
     const close = () => { ov.hidden = true; document.removeEventListener('keydown', onKey, true); onClose && onClose(); };
-    const onKey = e => { if (e.key === 'Escape' && $('#dialog').hidden) { e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && $('#dialog').hidden && !$('.sudo')) { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
     box.querySelector('[data-close]').onclick = close;
     ov.onmousedown = e => { if (e.target === ov) close(); };
@@ -4581,7 +4587,7 @@
   $('#btnUser').addEventListener('click', e => {
     const r = e.currentTarget.getBoundingClientRect();
     const items = [{ icon: 'i-user', label: 'Mein Konto', action: openProfile }, { icon: 'i-palette', label: 'Design wählen …', action: openDesigns }];
-    if (state.user.role === 'admin') items.push({ icon: 'i-users', label: 'Benutzerverwaltung', action: openUsers });
+    if (state.user.role === 'admin') items.push({ icon: 'i-users', label: 'Benutzerverwaltung', action: openUsers }, { icon: 'i-shield', label: 'Anmeldung und SSO', action: openSso }, { icon: 'i-history', label: 'Versionierung (Git)', action: openGit }, { icon: 'i-server', label: 'Server-Einstellungen', action: openServer });
     items.push('-', { icon: 'i-logout', label: 'Abmelden', action: logout });
     showMenu(r.left, r.top - 8 - (items.length * 34 + 10), items);
   });
@@ -4593,8 +4599,8 @@
   }
 
   async function openProfile() {
-    // 2FA-Status frisch holen – er kann sich auf einem anderen Gerät geändert haben
-    try { const r = await api('GET', '/api/me'); Object.assign(state.user, { totp: r.user.totp, recoveryLeft: r.user.recoveryLeft, hasPassword: r.user.hasPassword }); } catch {}
+    // Anmeldewege frisch holen – sie können sich auf einem anderen Gerät geändert haben
+    try { const r = await api('GET', '/api/me'); state.user = r.user; state.auth = r; } catch {}
     const u = state.user;
     const pw = u.hasPassword;   // SSO-Konten: ein Passwort vergibt nur der Administrator
     const m = modal({
@@ -4612,18 +4618,16 @@
           <div class="field"><label>Wiederholen</label><input id="pNew2" type="password" autocomplete="new-password"></div>
         </div>` : ''}
         <div class="help" style="font-size:12px;color:var(--text-3)">Name und E-Mail erscheinen als Autor in den Git-Versionen.</div>
-        ${u.hasPassword && state.auth.passwordLogin ? `<div class="section-label">Zwei-Faktor-Anmeldung</div>
-        <div class="tf-status${u.totp ? '' : ' open'}"><svg><use href="#i-shield"/></svg><div><b>${u.totp ? 'Aktiv' : 'Noch nicht eingerichtet'}</b>
-          <span>${u.totp ? (u.recoveryLeft ? `Noch ${u.recoveryLeft} von 10 Wiederherstellungscodes` : 'Keine Wiederherstellungscodes mehr – bitte neue erzeugen') : 'Bei der nächsten Anmeldung mit Passwort ist sie Pflicht'}</span></div></div>
-        <div class="tf-row"><button class="btn" data-2fa-new>${u.totp ? 'Neues Gerät einrichten' : 'Jetzt einrichten'}</button>${u.totp ? '<button class="btn" data-2fa-codes>Neue Codes erzeugen</button>' : ''}</div>` : ''}
+        ${signInHtml(u)}
         <div class="section-label">Hinweise</div>
         <label class="pw-check pw-profile"><input type="checkbox" id="pPrivWarn" ${privWarnOn() ? 'checked' : ''}> Hinweis anzeigen, bevor etwas im Bereich „Privat“ landet <small>(nicht verschlüsselt, versioniert)</small></label>`,
       foot: '<button class="btn" data-cancel>Abbrechen</button><button class="btn primary" data-save>Speichern</button>',
     });
     m.box.querySelector('[data-cancel]').onclick = m.close;
-    const n2 = m.box.querySelector('[data-2fa-new]'), c2 = m.box.querySelector('[data-2fa-codes]');
-    if (n2) n2.onclick = () => { m.close(); totpChange(); };
-    if (c2) c2.onclick = () => { m.close(); totpCodes(); };
+    const on = (sel, fn) => m.box.querySelectorAll(sel).forEach(b => { b.onclick = () => { m.close(); fn(b); }; });
+    on('[data-2fa-new]', totpChange); on('[data-2fa-codes]', totpCodes); on('[data-2fa-off]', totpOff);
+    on('[data-pk-add]', passkeyAdd); on('[data-pk-del]', b => passkeyRemove(u.passkeyList[+b.dataset.pkDel]));
+    on('[data-pw-del]', passwordRemove); on('[data-pw-set]', passwordSet);
     $('#pPrivWarn').onchange = e => { savePrefs({ privateWarn: e.target.checked }); toast(e.target.checked ? 'Der Hinweis zu privaten Notizen wird wieder angezeigt.' : 'Der Hinweis zu privaten Notizen wird nicht mehr angezeigt.'); };
     m.box.querySelector('[data-save]').onclick = async () => {
       const body = { name: $('#pName').value, email: $('#pEmail').value };
@@ -4640,16 +4644,92 @@
     };
   }
 
-  // ---------- Zwei-Faktor-Anmeldung im eigenen Konto ----------
-  const secondField = id => `<div class="field"><label>Code aus der App <small>(oder ein Wiederherstellungscode)</small></label><input id="${id}" autocomplete="one-time-code" spellcheck="false"></div>`;
-  function totpForm({ title, body, ok, run }) {
-    const m = modal({ title, body: `<div class="m-err" hidden></div>${body}`, foot: `<button class="btn" data-cancel>Abbrechen</button><button class="btn primary" data-ok>${ok}</button>` });
+  // ---------- Anmeldewege im eigenen Konto: Authenticator-App, Passkeys, Passwort ----------
+  const passkeysHere = () => state.auth.passkeys && Passkey.supported();
+  function signInHtml(u) {
+    if (!state.auth.passwordLogin || !(u.hasPassword || u.passkeys)) return '';   // reine SSO-Konten verwalten das beim Anbieter
+    const second = u.totp || u.passkeys > 0;
+    const left = u.recoveryLeft ? `noch ${u.recoveryLeft} von 10 Wiederherstellungscodes` : 'keine Wiederherstellungscodes mehr – bitte neue erzeugen';
+    const info = second ? `${[u.totp && 'Code aus der App', u.passkeys && 'Passkey'].filter(Boolean).join(' oder ')} · ${left}`
+      : u.need2fa ? 'Bei der nächsten Anmeldung mit Passwort ist sie Pflicht' : u.role === 'admin' ? '<b>Dringend empfohlen:</b> Ein gestohlenes Passwort reicht sonst für den vollen Zugriff auf alle Benutzer und Einstellungen'
+      : 'Freiwillig, aber empfohlen: Ein gestohlenes Passwort reicht dann nicht mehr';
+    const rows = u.passkeyList.map((k, i) => `<div class="pk-row"><svg><use href="#i-passkey"/></svg><div><b>${esc(k.name)}</b>
+        <span>${k.synced ? 'synchronisiert' : 'nur auf einem Gerät'} · angelegt ${esc(relTime(k.created))}${k.lastUsed ? ` · benutzt ${esc(relTime(k.lastUsed))}` : ''}${k.here ? '' : ` · gilt nur für ${esc(k.host)}`}</span></div>
+        <button class="icon-btn" type="button" data-pk-del="${i}" title="Passkey entfernen" aria-label="Passkey „${esc(k.name)}“ entfernen"><svg><use href="#i-trash"/></svg></button></div>`).join('');
+    return (u.hasPassword ? `<div class="section-label">Zwei-Faktor-Anmeldung</div>
+        <div class="tf-status${second ? '' : ' open'}"><svg><use href="#i-shield"/></svg><div><b>${second ? 'Aktiv' : 'Nicht eingerichtet'}</b><span>${info}</span></div></div>
+        <div class="tf-row"><button class="btn" type="button" data-2fa-new>${u.totp ? 'Neues Gerät einrichten' : 'App einrichten'}</button>${second ? '<button class="btn" type="button" data-2fa-codes>Neue Codes erzeugen</button>' : ''}${u.totp && (!u.need2fa || u.passkeys) ? '<button class="btn" type="button" data-2fa-off>App entfernen</button>' : ''}</div>` : '')
+      + `<div class="section-label">Passkeys</div>
+        ${rows || '<p class="tf-text">Melde dich mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel an, ohne Passwort. Nach dem Passwort ersetzt ein Passkey außerdem den Code aus der App.</p>'}
+        ${passkeysHere() ? '' : '<p class="tf-text">Anlegen und benutzen lassen sich Passkeys nur über HTTPS und einen Domainnamen, also nicht über eine IP-Adresse.</p>'}
+        <div class="tf-row">${passkeysHere() ? '<button class="btn" type="button" data-pk-add>Passkey hinzufügen</button>' : ''}${!u.hasPassword ? '<button class="btn" type="button" data-pw-set>Passwort setzen</button>' : u.passkeys && passkeysHere() ? '<button class="btn danger" type="button" data-pw-del>Passwort löschen …</button>' : ''}</div>
+        ${u.hasPassword ? '' : '<p class="tf-text pk-only">Dein Konto hat kein Passwort. Du meldest dich nur mit Passkey an.</p>'}`;
+  }
+  const secondField = id => `<div class="field"><label>${state.user.totp ? 'Code aus der App <small>(oder ein Wiederherstellungscode)</small>' : 'Wiederherstellungscode'}</label><input id="${id}" autocomplete="one-time-code" spellcheck="false"></div>`;
+  function totpForm({ title, body, ok, run, danger = false }) {
+    const m = modal({ title, body: `<div class="m-err" hidden></div>${body}`, foot: `<button class="btn" data-cancel>Abbrechen</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${ok}</button>` });
     const btn = m.box.querySelector('[data-ok]');
-    const go = async () => { if (btn.disabled) return; btn.disabled = true; m.err(''); try { await run(m); } catch (e) { m.err(e.message); } finally { btn.disabled = false; } };
+    const go = async (fn = run) => { if (btn.disabled) return; btn.disabled = true; m.err(''); try { await fn(m); } catch (e) { m.err(e.message); } finally { btn.disabled = false; } };
     m.box.querySelector('[data-cancel]').onclick = m.close;
-    btn.onclick = go;
+    btn.onclick = () => go();
     m.box.querySelectorAll('.m-body input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } }));
     return { m, go };
+  }
+  // Fragt vor einer Änderung nach, ob es wirklich der Benutzer ist: Passwort (und zweiter Faktor) oder Passkey.
+  // run(nachweis, fenster) bekommt, was der Server zur Prüfung braucht. check() kann vorher noch etwas verlangen.
+  function identityForm({ title, text = '', extra = '', ok = 'Weiter', danger, onlyPasskey = false, askPassword = true, check = () => {}, run }) {
+    const u = state.user, key = passkeysHere() && u.passkeyList.some(k => k.here), pw = u.hasPassword && !onlyPasskey;
+    if (!pw && !key) return toast(`Das musst du mit deinem Passkey bestätigen. Er funktioniert nur unter ${u.passkeyList[0]?.host || 'seiner Adresse'}.`, true);
+    const viaKey = async m => { check(); await run({ passkey: await Passkey.get(await api('POST', '/api/me/passkeys/ask', {})) }, m); };
+    const viaPw = async m => { check(); await run({ password: $('#idPw')?.value || '', code: $('#idCode')?.value || '' }, m); };
+    const f = totpForm({
+      title, danger, ok: pw ? ok : ok + ' (mit Passkey)', run: pw ? viaPw : viaKey,
+      body: `${text ? `<p class="tf-text">${esc(text)}</p>` : ''}${extra}${pw ? `${askPassword ? '<div class="field"><label>Passwort</label><input id="idPw" type="password" autocomplete="current-password"></div>' : ''}${u.totp || u.passkeys ? secondField('idCode') : ''}` : ''}
+        ${pw && key ? '<button class="btn pk-alt" type="button" data-viakey><svg><use href="#i-passkey"/></svg>Stattdessen mit Passkey bestätigen</button>' : ''}`,
+    });
+    const alt = f.m.box.querySelector('[data-viakey]');
+    if (alt) alt.onclick = () => f.go(viaKey);
+    return f;
+  }
+  // Benutzerverwaltung und Einstellungen verlangen eine frische Bestätigung, sie gilt danach 10 Minuten. Eigenes Fenster über allem
+  // anderen, damit ein offenes Formular mit seinen Eingaben erhalten bleibt. Liefert true, wenn bestätigt wurde.
+  let sudoOpen = null;
+  const askSudo = () => (sudoOpen ||= sudoDialog().finally(() => { sudoOpen = null; }));
+  async function sudoDialog() {
+    const a = await api('GET', '/api/me'), u = a.user;
+    const pw = a.passwordLogin && u.hasPassword, key = a.passkeys && Passkey.supported() && u.passkeyList.some(k => k.here), sso = u.sso && a.oidc;
+    return new Promise(resolve => {
+      const ov = document.createElement('div');
+      ov.className = 'overlay priv-warn sudo';
+      ov.innerHTML = `<form class="pw-box sudo-box" role="dialog" aria-modal="true" aria-labelledby="sudoTitle">
+        <div class="pw-head"><span class="pw-ico"><svg><use href="#i-shield"/></svg></span><div><h3 id="sudoTitle">Bitte bestätige, dass du es bist</h3>
+          <p>Das schützt Benutzer und Einstellungen, falls jemand deine Sitzung übernimmt. Es gilt danach 10 Minuten.</p></div></div>
+        <div class="m-err" hidden></div>
+        ${pw ? `<div class="field"><label for="suPw">Passwort</label><input id="suPw" type="password" autocomplete="current-password"></div>
+          ${u.totp || u.passkeys ? `<div class="field"><label for="suCode">${u.totp ? 'Code aus der App <small>(oder ein Wiederherstellungscode)</small>' : 'Wiederherstellungscode'}</label><input id="suCode" autocomplete="one-time-code" spellcheck="false"></div>` : ''}` : ''}
+        ${key ? `<button class="btn pk-alt${pw ? '' : ' primary'}" type="button" data-key><svg><use href="#i-passkey"/></svg>Mit Passkey bestätigen</button>` : ''}
+        ${sso ? `<button class="btn pk-alt${pw || key ? '' : ' primary'}" type="button" data-sso><svg><use href="#i-shield"/></svg>Über ${esc(a.oidc.name)} bestätigen</button><p class="pw-tip">Dafür verlässt du kurz die Seite. Mach die Änderung danach noch einmal.</p>` : ''}
+        ${pw || key || sso ? '' : '<p class="tf-text">Unter dieser Adresse geht das gerade nicht. Melde dich ab und wieder an.</p>'}
+        <div class="pw-foot"><button class="btn" type="button" data-no>Abbrechen</button>${pw ? '<button class="btn primary" type="submit">Bestätigen</button>' : ''}</div>
+      </form>`;
+      document.body.appendChild(ov);
+      const q = s => ov.querySelector(s), err = t => { q('.m-err').textContent = t; q('.m-err').hidden = !t; };
+      const close = ok => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(ok); };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); } };
+      document.addEventListener('keydown', onKey, true);
+      let busy = false;
+      const go = async proof => {
+        if (busy) return;
+        busy = true; err('');
+        try { await api('POST', '/api/me/confirm', await proof()); close(true); }
+        catch (e) { err(e.message); const c = q('#suCode'); if (c) c.value = ''; } finally { busy = false; }
+      };
+      q('form').onsubmit = e => { e.preventDefault(); if (pw) go(() => ({ password: q('#suPw').value, code: q('#suCode')?.value || '' })); };
+      if (key) q('[data-key]').onclick = () => go(async () => ({ passkey: await Passkey.get(await api('POST', '/api/me/passkeys/ask', {})) }));
+      if (sso) q('[data-sso]').onclick = async () => { if (state.dirty) await save(); location.href = '/auth/oidc/start?next=/'; };
+      q('[data-no]').onclick = () => close(false);
+      setTimeout(() => (q('#suPw') || q('.btn.primary'))?.focus(), 30);
+    });
   }
   function showRecovery(codes) {
     const m = modal({ title: 'Wiederherstellungscodes', body: TotpUI.recoveryHtml(codes), foot: '<button class="btn primary" data-ok>Fertig</button>', onClose: () => loadMe().catch(() => {}) });
@@ -4658,27 +4738,77 @@
     TotpUI.bindRecovery(m.box, codes, state.user.username, ok);
     ok.onclick = m.close;
   }
+  // Nach einer Änderung: neue Wiederherstellungscodes zeigen oder zurück zu „Mein Konto“
+  const signInDone = (m, msg, codes) => { m.close(); toast(msg); if (codes) showRecovery(codes); else openProfile(); };
   function totpChange() {
     const has = state.user.totp;
-    totpForm({
-      title: has ? 'Neues Gerät einrichten' : 'Zwei-Faktor-Anmeldung einrichten', ok: 'Weiter',
-      body: `<p class="tf-text">${has ? 'Danach gilt nur noch das neue Gerät. Alte Wiederherstellungscodes werden ungültig, und andere angemeldete Geräte müssen sich neu anmelden.' : 'Bestätige zuerst dein Passwort.'}</p>
-        <div class="field"><label>Passwort</label><input id="tfPw" type="password" autocomplete="current-password"></div>${has ? secondField('tfOld') : ''}`,
-      run: async m => {
-        const info = await api('POST', '/api/me/2fa/start', { password: $('#tfPw').value, code: $('#tfOld')?.value || '' });
+    identityForm({
+      title: has ? 'Neues Gerät einrichten' : 'Authenticator-App einrichten',
+      text: has ? 'Danach gilt nur noch das neue Gerät. Alte Wiederherstellungscodes werden ungültig, und andere angemeldete Geräte müssen sich neu anmelden.' : 'Bestätige zuerst, dass du es bist. Andere angemeldete Geräte müssen sich danach neu anmelden.',
+      run: async (proof, m) => {
+        const info = await api('POST', '/api/me/2fa/start', proof);
         m.close();
         const f = totpForm({ title: 'Authenticator-App verbinden', ok: 'Einrichten', body: TotpUI.setupHtml(info, 'tfNew'),
           run: async m2 => {
-            try { const r = await api('POST', '/api/me/2fa/confirm', { token: info.token, code: $('#tfNew').value }); m2.close(); toast('Zwei-Faktor-Anmeldung eingerichtet'); showRecovery(r.recovery); }
+            try { const r = await api('POST', '/api/me/2fa/confirm', { token: info.token, code: $('#tfNew').value }); signInDone(m2, 'Zwei-Faktor-Anmeldung eingerichtet', r.recovery); }
             catch (e) { $('#tfNew').value = ''; $('#tfNew').focus(); throw e; }
           } });
-        TotpUI.bindSetup(f.m.box, info); TotpUI.bindCode($('#tfNew'), f.go);
+        TotpUI.bindSetup(f.m.box, info); TotpUI.bindCode($('#tfNew'), () => f.go());
       },
     });
   }
   function totpCodes() {
-    totpForm({ title: 'Neue Wiederherstellungscodes', ok: 'Erzeugen', body: `<p class="tf-text">Die bisherigen Codes werden damit ungültig.</p>${secondField('tfOld')}`,
-      run: async m => { const r = await api('POST', '/api/me/2fa/recovery', { code: $('#tfOld').value }); m.close(); showRecovery(r.recovery); } });
+    identityForm({ title: 'Neue Wiederherstellungscodes', ok: 'Erzeugen', text: 'Die bisherigen Codes werden damit ungültig.', askPassword: false,
+      run: async (proof, m) => signInDone(m, 'Neue Codes erzeugt', (await api('POST', '/api/me/2fa/recovery', proof)).recovery) });
+  }
+  function totpOff() {
+    identityForm({ title: 'Authenticator-App entfernen?', ok: 'Entfernen', danger: true,
+      text: state.user.passkeys ? 'Codes aus der App gelten danach nicht mehr. Nach dem Passwort bestätigst du die Anmeldung mit deinem Passkey.' : 'Danach reicht zum Anmelden dein Passwort allein. Wiederherstellungscodes werden ungültig.',
+      run: async (proof, m) => { await api('POST', '/api/me/2fa/disable', proof); signInDone(m, 'Authenticator-App entfernt'); } });
+  }
+  function passkeyAdd() {
+    const first = !state.user.totp && !state.user.passkeys;
+    identityForm({
+      title: 'Passkey hinzufügen', text: 'Bestätige zuerst, dass du es bist.' + (first ? ' Danach verlangt die Anmeldung mit Passwort immer einen zweiten Schritt, und andere angemeldete Geräte müssen sich neu anmelden.' : ''),
+      run: async (proof, m) => {
+        const options = await api('POST', '/api/me/passkeys/start', proof);
+        m.close();
+        // eigener Schritt: Manche Browser öffnen das Passkey-Fenster nur direkt nach einem Klick
+        totpForm({ title: 'Passkey anlegen', ok: 'Passkey anlegen',
+          body: `<p class="tf-text">Dein Gerät fragt gleich nach Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel. Der Passkey gilt für <b>${esc(options.rp.id)}</b>.</p>
+            <div class="field"><label>Name <small>(damit du ihn später wiedererkennst)</small></label><input id="pkName" maxlength="60" value="${esc(Passkey.deviceName())}"></div>`,
+          run: async m2 => { const r = await api('POST', '/api/me/passkeys/add', { passkey: await Passkey.create(options), name: $('#pkName').value }); signInDone(m2, 'Passkey eingerichtet', r.recovery); } });
+      },
+    });
+  }
+  function passkeyRemove(k) {
+    identityForm({ title: 'Passkey entfernen?', ok: 'Entfernen', danger: true,
+      text: `Mit „${k.name}“ kann sich danach niemand mehr anmelden. Alle anderen Geräte werden abgemeldet. Den Eintrag auf dem Gerät selbst löschst du in dessen Passwortverwaltung.`,
+      run: async (proof, m) => { await api('POST', '/api/me/passkeys/remove', { ...proof, id: k.id }); signInDone(m, 'Passkey entfernt'); } });
+  }
+  function passwordRemove() {
+    const u = state.user, here = u.passkeyList.filter(k => k.here);
+    identityForm({
+      title: 'Passwort wirklich löschen?', ok: 'Passwort löschen', danger: true, onlyPasskey: true,
+      extra: `<div class="u-warn"><svg><use href="#i-key"/></svg><div><b>Danach kommst du nur noch mit Passkey in dein Konto.</b>
+          <ul class="pk-warn">
+            <li>Passwort, Codes aus der App und Wiederherstellungscodes gelten nicht mehr.</li>
+            <li>Deine Passkeys funktionieren nur unter <b>${esc(location.host)}</b>. Über eine andere Adresse oder die IP kommst du nicht hinein, auch nicht nach einem Umzug auf eine neue Domain.</li>
+            <li>Verlierst du alle Passkeys, kann dir nur ${u.role === 'admin' ? 'ein anderer Administrator oder jemand mit Zugriff auf den Server' : 'ein Administrator'} helfen.</li>
+            ${here.length < 2 ? `<li><b>Du hast hier nur einen Passkey${here[0] && !here[0].synced ? ', und er liegt nur auf einem Gerät' : ''}.</b> Richte am besten vorher einen zweiten auf einem anderen Gerät ein.</li>` : ''}
+            <li>Alle anderen Geräte werden abgemeldet.</li>
+          </ul></div></div>
+        <label class="tf-check"><input type="checkbox" id="pwGone"> Ich habe das verstanden</label>`,
+      check: () => { if (!$('#pwGone').checked) throw new Error('Bitte bestätige zuerst, dass du die Hinweise verstanden hast.'); },
+      run: async (proof, m) => { await api('POST', '/api/me/password/remove', proof); signInDone(m, 'Passwort gelöscht – ab jetzt nur noch mit Passkey'); },
+    });
+  }
+  function passwordSet() {
+    identityForm({ title: 'Passwort setzen', ok: 'Speichern', onlyPasskey: true, text: 'Danach kannst du dich auch wieder mit Passwort und einem zweiten Schritt anmelden.',
+      extra: `<div class="row2"><div class="field"><label>Neues Passwort</label><input id="pwA" type="password" autocomplete="new-password" placeholder="mind. 8 Zeichen"></div>
+        <div class="field"><label>Wiederholen</label><input id="pwB" type="password" autocomplete="new-password"></div></div>`,
+      check: () => { if ($('#pwA').value.length < 8) throw new Error('Das Passwort muss mindestens 8 Zeichen haben.'); if ($('#pwA').value !== $('#pwB').value) throw new Error('Die Passwörter stimmen nicht überein.'); },
+      run: async (proof, m) => signInDone(m, 'Passwort gesetzt', (await api('POST', '/api/me/password/set', { ...proof, newPassword: $('#pwA').value })).recovery) });
   }
   // Nach der Anmeldung mit einem Wiederherstellungscode daran erinnern
   function recoveryReminder() {
@@ -4687,6 +4817,243 @@
     if (left === null) return;
     dialog({ title: 'Mit Wiederherstellungscode angemeldet', ok: 'Neues Gerät einrichten', cancel: 'Später',
       text: `Dieser Code ist jetzt verbraucht, du hast noch ${+left}. Hast du dein Handy nicht mehr? Richte ein neues Gerät ein – dafür brauchst du noch einen weiteren Wiederherstellungscode. Hast du keinen mehr, kann ein Administrator deine 2FA zurücksetzen.` }).then(ok => { if (ok) totpChange(); });
+  }
+
+  // ---------- Anmeldung mit Passwort und SSO einstellen (nur Administratoren) ----------
+  // Sind OIDC_…-Variablen gesetzt, bestimmt die Umgebung alles: Die Felder zeigen die Werte nur an.
+  async function openSso() {
+    let d;
+    try { d = await api('GET', '/api/settings/oidc'); } catch (e) { return toast(e.message, true); }
+    const v = d.values, locked = d.env.length > 0, dis = locked ? ' disabled' : '';
+    // Herkunft eines gesperrten Werts: Variable oder Standard
+    const from = k => locked ? ` <small>(${d.env.includes(d.vars[k]) ? esc(d.vars[k]) : 'Standard'})</small>` : '';
+    const text = (k, label, { ph = '', help = '', val = v[k] } = {}) => `<div class="field"><label for="so-${k}">${label}${from(k)}</label>
+      <input id="so-${k}" value="${esc(val)}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="none" spellcheck="false"${locked ? ' readonly' : ''}>${help ? `<div class="help">${help}</div>` : ''}</div>`;
+    const check = (k, label, on) => `<label class="pw-check so-check"><input type="checkbox" id="so-${k}"${on ? ' checked' : ''}${dis}> <span>${label}${d.vars[k] ? from(k) : ''}</span></label>`;
+    const m = modal({
+      title: 'Anmeldung und SSO', wide: true,
+      body: `<div class="m-err" hidden></div>
+        <div class="section-label so-first">Passwort und Passkey</div>
+        <div id="so-pw"></div>
+        <div class="section-label">SSO</div>
+        ${locked ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div><b>Über Umgebungsvariablen eingestellt, hier nur zum Ansehen.</b> Gesetzt: ${d.env.map(x => `<code>${esc(x)}</code>`).join(', ')}.
+          Ändern kannst du sie z. B. in der <code>docker-compose.yml</code>. Entfernst du dort alle <code>OIDC_…</code>-Variablen, lässt sich SSO hier einstellen.</div></div>` : ''}
+        ${d.secretUnreadable ? '<div class="u-warn"><svg><use href="#i-key"/></svg><div><b>SSO ist aus:</b> Das gespeicherte Client-Secret passt nicht zum geheimen Schlüssel auf dem Server. Trag dort den bisherigen Schlüssel ein oder gib das Secret hier neu ein.</div></div>' : ''}
+        ${locked ? '' : '<div class="u-warn" id="so-only"><svg><use href="#i-shield"/></svg><div><b>SSO ist der einzige Weg in die App.</b> Stimmt hier etwas nicht, kommt niemand mehr hinein. Dann hilft nur, auf dem Server <code>PASSWORD_LOGIN=true</code> oder die richtigen <code>OIDC_…</code>-Variablen zu setzen.</div></div>'}
+        ${check('on', '<b>Anmeldung per SSO aktiv</b>', v.on)}
+        <div class="section-label">Anbieter</div>
+        ${text('issuer', 'Issuer-URL', { ph: 'https://auth.example.com/application/o/mdnotes', help: d.linked && !locked ? `${d.linked} ${d.linked === 1 ? 'Konto ist' : 'Konten sind'} schon mit einem Anbieter verknüpft. Nach einem Wechsel erkennt MD Notes verknüpfte Konten erst wieder, wenn du in der Benutzerverwaltung ihre SSO-Verknüpfung löst und dort eine E-Mail-Adresse steht, die der neue Anbieter bestätigt.` : '' })}
+        <div class="row2">
+          ${text('clientId', 'Client-ID')}
+          <div class="field"><label for="so-secret">Client-Secret${from('clientSecret')}</label>
+            <input id="so-secret" type="password" autocomplete="new-password" placeholder="${d.hasSecret ? `•••••••• (${locked ? 'gesetzt' : 'gespeichert'})` : locked ? 'nicht gesetzt' : ''}"${locked ? ' readonly' : ''}>
+            ${locked ? '' : `<div class="help">${d.hasSecret ? 'Leer lassen, um es zu behalten. <button type="button" class="so-link" data-nosecret>Entfernen</button>' : 'Wird verschlüsselt gespeichert und nie wieder angezeigt.'}</div>`}</div>
+        </div>
+        <div class="field"><label for="so-redirect">Redirect-URI <small>(beim Anbieter eintragen)</small></label>
+          <div class="so-copy"><input id="so-redirect" value="${esc(d.redirectUri)}" readonly><button class="btn" type="button" data-copyuri>Kopieren</button></div>
+          ${d.baseUrl ? '' : '<div class="help">Abgeleitet von der Adresse, die du gerade benutzt. Setz auf dem Server <code>BASE_URL</code>, damit sie immer gleich ist.</div>'}</div>
+        ${text('name', 'Text auf dem Login-Button', { ph: 'SSO' })}
+        <div class="section-label">Benutzer und Rechte</div>
+        <div class="row2">
+          ${text('allowedGroups', 'Erlaubte Gruppen', { val: v.allowedGroups.join(', '), ph: 'alle', help: 'Mit Komma getrennt. Leer: Jeder beim Anbieter darf sich anmelden.' })}
+          ${text('adminGroup', 'Gruppe für Administratoren', { ph: 'keine', help: 'Wird bei jeder SSO-Anmeldung abgeglichen: Wer nicht in der Gruppe ist, verliert die Rolle.' })}
+        </div>
+        <div class="field"><label for="so-defaultRole">Rolle neuer Benutzer${from('defaultRole')}</label><select id="so-defaultRole"${dis}>${(v.defaultRole === 'admin' ? ['admin'] : ['editor', 'viewer']).map(r => `<option value="${r}"${r === v.defaultRole ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
+        ${check('autoCreate', 'Neue Benutzer beim ersten SSO-Login automatisch anlegen', v.autoCreate)}
+        ${check('autoRedirect', 'Login-Seite überspringen und direkt zum Anbieter leiten <small>(/login?local zeigt sie trotzdem)</small>', v.autoRedirect)}
+        <details class="so-more"><summary>Erweitert</summary>
+          ${text('scopes', 'Scopes', { ph: 'openid profile email' })}
+          <div class="row2">${text('usernameClaim', 'Claim für den Benutzernamen', { ph: 'preferred_username' })}${text('groupsClaim', 'Claim mit den Gruppen', { ph: 'groups', help: 'Bei Keycloak z. B. <code>realm_access.roles</code>' })}</div>
+        </details>`,
+      foot: `<span class="so-state" aria-live="polite"></span><button class="btn" data-test>Verbindung testen</button><button class="btn${locked ? ' primary' : ''}" data-cancel>${locked ? 'Schließen' : 'Abbrechen'}</button>${locked ? '' : '<button class="btn primary" data-save>Speichern</button>'}`,
+    });
+    const q = s => m.box.querySelector(s), val = k => q('#so-' + k).value, on = k => q('#so-' + k).checked, say = t => { q('.so-state').textContent = t; };
+    const fail = e => { say(''); m.err(e.message); q('.m-body').scrollTop = 0; };
+    let noSecret = false, force = false;
+    // Passwort-Anmeldung: eigener Schalter, der sofort wirkt – unabhängig vom Formular darunter
+    const drawPw = () => {
+      const can = d.passwordLogin ? d.enabled && d.ssoProven : true;
+      const hint = d.passwordEnv ? 'Über die Umgebungsvariable <code>PASSWORD_LOGIN</code> eingestellt, hier nur zum Ansehen.'
+        : !d.passwordLogin ? 'Alle melden sich über SSO an. Passwörter und Passkeys gelten nicht.'
+        : can ? 'Benutzer melden sich mit Passwort oder Passkey an. Du kannst das abschalten, dann geht nur noch SSO.'
+        : d.enabled ? 'Abschalten geht, sobald du selbst per SSO als Administrator angemeldet bist. So steht fest, dass danach noch jemand hineinkommt.'
+        : 'Abschalten geht erst, wenn SSO aktiv ist.';
+      q('#so-pw').innerHTML = `<div class="tf-status${d.passwordLogin ? '' : ' open'}"><svg><use href="#i-key"/></svg><div><b>${d.passwordLogin ? 'Erlaubt' : 'Abgeschaltet – nur SSO'}</b><span>${hint}</span></div>
+        ${d.passwordEnv ? '' : `<button class="btn" type="button" data-pwlogin${can ? '' : ' disabled'}>${d.passwordLogin ? 'Abschalten …' : 'Wieder erlauben'}</button>`}</div>`;
+      const only = q('#so-only'); if (only) only.hidden = d.passwordLogin;
+      const b = q('[data-pwlogin]');
+      if (b) b.onclick = async () => {
+        const allowed = !d.passwordLogin;
+        if (!allowed && !(await dialog({ title: 'Anmeldung mit Passwort abschalten?', ok: 'Abschalten', danger: true,
+          text: `Danach geht die Anmeldung nur noch über „${v.name}“. Passwörter und Passkeys gelten nicht mehr, und wer so angemeldet ist, wird sofort abgemeldet.`
+            + (d.unlinked ? ` ${d.unlinked === 1 ? 'Ein aktives Konto ist' : d.unlinked + ' aktive Konten sind'} noch nicht mit SSO verknüpft. Verknüpft wird beim ersten SSO-Login über die E-Mail-Adresse, die ein Administrator eingetragen hat – ohne sie entsteht ein neues, leeres Konto.` : '')
+            + ' Fällt der Anbieter aus, hilft nur PASSWORD_LOGIN=true auf dem Server.' }))) return;
+        b.disabled = true; m.err('');
+        try {
+          const r = await api('PUT', '/api/settings/password', { allowed });
+          d.passwordLogin = r.passwordLogin; d.ssoProven = r.ssoProven; d.enabled = r.enabled; d.unlinked = r.unlinked;
+          drawPw(); toast(allowed ? 'Anmeldung mit Passwort ist wieder erlaubt' : 'Anmeldung mit Passwort ist abgeschaltet'); loadMe().catch(() => {});
+        } catch (e) { fail(e); b.disabled = false; }
+      };
+    };
+    drawPw();
+    q('[data-cancel]').onclick = m.close;
+    q('[data-copyuri]').onclick = async () => toast(await copyText(d.redirectUri) ? 'Kopiert' : 'Kopieren nicht möglich');
+    q('[data-test]').onclick = async e => {
+      const b = e.currentTarget; b.disabled = true; m.err(''); say('Prüfe …');
+      try { const r = await api('POST', '/api/settings/oidc/test', { issuer: val('issuer') }); say('Anbieter erreichbar'); q('.so-state').title = r.issuer; }
+      catch (x) { fail(x); } finally { b.disabled = false; }
+    };
+    if (locked) return;
+    const rm = q('[data-nosecret]');
+    if (rm) rm.onclick = () => { noSecret = true; q('#so-secret').placeholder = 'wird beim Speichern entfernt'; q('#so-secret').value = ''; rm.remove(); };
+    const save = q('[data-save]');
+    // Nach jeder Änderung wird wieder normal geprüft
+    m.box.addEventListener('input', () => { if (force) { force = false; save.textContent = 'Speichern'; } });
+    save.onclick = async () => {
+      save.disabled = true; m.err(''); say('Speichert …');
+      try {
+        const body = { on: on('on'), clientSecret: val('secret') || (noSecret ? null : ''), autoCreate: on('autoCreate'), autoRedirect: on('autoRedirect'), force };
+        for (const k of ['issuer', 'clientId', 'name', 'allowedGroups', 'adminGroup', 'defaultRole', 'scopes', 'usernameClaim', 'groupsClaim']) body[k] = val(k);
+        const r = await api('PUT', '/api/settings/oidc', body);
+        m.close(); await loadMe();
+        toast(r.enabled ? 'SSO ist aktiv. Teste die Anmeldung am besten gleich in einem privaten Fenster.' : 'Gespeichert – SSO ist aus');
+      } catch (e) {
+        fail(e);
+        if (e.status === 422 && d.passwordLogin) { force = true; save.textContent = 'Trotzdem speichern'; }
+      } finally { save.disabled = false; }
+    };
+  }
+
+  // Bausteine für Einstellungen, bei denen jeder Wert einzeln gesperrt ist, wenn seine Umgebungsvariable gesetzt ist.
+  // d: { env: gesperrte Werte, vars: Wert → Variable, values }
+  function settingFields(d, prefix) {
+    const locked = k => d.env.includes(k), keys = Object.keys(d.vars), all = keys.every(locked);
+    const from = k => locked(k) ? ` <small>(${esc(d.vars[k])})</small>` : '';
+    const field = (k, label, inner, help) => `<div class="field"><label for="${prefix}-${k}">${label}${from(k)}</label>${inner}${help ? `<div class="help">${help}</div>` : ''}</div>`;
+    return {
+      locked, keys, all,
+      text: (k, label, { help = '', attr = '', ph = '' } = {}) => field(k, label, `<input id="${prefix}-${k}" value="${esc(d.values[k])}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="none" spellcheck="false" ${attr}${locked(k) ? ' readonly' : ''}>`, help),
+      select: (k, label, options, help = '') => field(k, label, `<select id="${prefix}-${k}"${locked(k) ? ' disabled' : ''}>${options.map(([v, t]) => `<option value="${v}"${v === d.values[k] ? ' selected' : ''}>${t}</option>`).join('')}</select>`, help),
+      check: (k, label, on, help = '') => `<label class="pw-check so-check"><input type="checkbox" id="${prefix}-${k}"${on ? ' checked' : ''}${locked(k) ? ' disabled' : ''}> <span>${label}${from(k)}${help ? `<small class="gi-help">${help}</small>` : ''}</span></label>`,
+      banner: d.env.length ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div><b>${all ? 'Alles ist' : 'Einige Werte sind'} über Umgebungsvariablen eingestellt und hier nur zum Ansehen:</b> ${d.env.map(k => `<code>${esc(d.vars[k])}</code>`).join(', ')}. Entfernst du eine Variable, z. B. aus der <code>docker-compose.yml</code>, lässt sich ihr Wert hier ändern.</div></div>` : '',
+      buttons: `<button class="btn${all ? ' primary' : ''}" data-cancel>${all ? 'Schließen' : 'Abbrechen'}</button>${all ? '' : '<button class="btn primary" data-save>Speichern</button>'}`,
+    };
+  }
+
+  // ---------- Server-Einstellungen (nur Administratoren) ----------
+  async function openServer() {
+    let d;
+    try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
+    const f = settingFields(d, 'sv');
+    const SOURCE = { env: 'Umgebungsvariable', json: 'settings.json', default: 'Standard' };
+    const row = (name, value, source) => `<tr><td><code>${esc(name)}</code></td><td class="sv-val">${esc(value)}</td><td>${source}</td></tr>`;
+    const m = modal({
+      title: 'Server-Einstellungen', wide: true,
+      body: `<div class="m-err" hidden></div>${f.banner}
+        <div class="section-label${d.env.length ? '' : ' so-first'}">Adresse</div>
+        ${f.text('baseUrl', 'Öffentliche Adresse', { ph: 'automatisch', help: 'Nötig für SSO, empfohlen für Passkeys, z. B. <code>https://notes.example.com</code>. Beides funktioniert dann nur noch unter dieser Adresse. Leer: Es gilt die gerade benutzte.' })}
+        <div class="row2">
+          ${f.select('cookieSecure', 'Anmelde-Cookie nur über HTTPS', [['auto', 'Automatisch'], ['true', 'Immer'], ['false', 'Nie']], 'Automatisch passt fast immer. Bei „Immer“ geht die Anmeldung über http:// nicht mehr. „Nie“ ist über https:// gesperrt.')}
+          ${f.select('trustProxy', 'Reverse-Proxy meldet die Adresse der Besucher', [['false', 'Nein'], ['true', 'Ja'], ['auto', 'Nur aus dem eigenen Netz']], 'Betrifft die Sperre nach falschen Passwörtern. „Ja“ nur, wenn der Port ausschließlich über den Proxy erreichbar ist.')}
+        </div>
+        ${d.viaProxy && d.values.trustProxy === 'false' ? '<div class="u-warn"><svg><use href="#i-shield"/></svg><div><b>Diese Seite kommt über einen Reverse-Proxy.</b> Solange hier „Nein“ steht, zählen alle Besucher als eine Adresse: Fünf falsche Passwörter von irgendwem bremsen neue Geräte aller Benutzer. Stell auf „Ja“, wenn der Port nur über den Proxy erreichbar ist.</div></div>' : ''}
+        <div class="section-label">Anmeldung</div>
+        <div class="row2">
+          ${f.select('require2fa', 'Zwei-Faktor-Anmeldung ist Pflicht für', [['admin', 'Administratoren'], ['all', 'Alle'], ['off', 'Niemanden (nicht empfohlen)']], 'Wer sie noch nicht hat, muss sich neu anmelden und richtet sie dabei ein.')}
+          ${f.text('sessionDays', 'Angemeldet bleiben (Tage)', { attr: 'type="number" min="1" max="365" step="1"', help: 'Eine kürzere Dauer gilt auch für laufende Anmeldungen.' })}
+        </div>
+        <div class="u-warn sv-no2fa" id="sv-no2fa"><svg><use href="#i-shield"/></svg><div><b>Nicht empfohlen: Auch Administratoren brauchen dann keinen zweiten Schritt.</b> Ein erratenes oder gestohlenes Passwort reicht für den vollen Zugriff:
+          alle gemeinsamen Notizen, alle Benutzer, alle Einstellungen. Besonders gefährlich ist das, wenn MD Notes aus dem Internet erreichbar ist. Bequemer und trotzdem sicher ist ein Passkey.<br>
+          Bereits eingerichtete Zwei-Faktor-Anmeldungen bleiben aktiv, bis jemand sie unter „Mein Konto“ selbst entfernt.</div></div>
+        ${f.text('totpIssuer', 'Name in Authenticator-App und Passkey', { attr: 'maxlength="40"', ph: 'MD Notes', help: 'Gilt für neu eingerichtete Geräte.' })}
+        <div class="section-label">Nur auf dem Server änderbar</div>
+        <p class="tf-text">Diese Werte lassen sich nur per <b>Umgebungsvariable</b> oder in der <b>settings.json</b> ändern und gelten nach einem Neustart.</p>
+        <table class="users-table sv-table"><thead><tr><th>Einstellung</th><th>Wert</th><th>Kommt aus</th></tr></thead><tbody>
+          ${d.server.map(x => row(x.name, x.value, `${SOURCE[x.source]}${x.source === 'env' ? '' : ` <small>(in settings.json: <code>${esc(x.key)}</code>)</small>`}`)).join('')}
+          ${d.docker.map(x => row(x.name, x.value, 'Umgebungsvariable <small>(nur Docker)</small>')).join('')}
+        </tbody></table>
+        <p class="tf-text sv-file">Datei: <code>${esc(d.file)}</code></p>`,
+      foot: `<span class="so-state" aria-live="polite"></span>${f.buttons}`,
+    });
+    const q = s => m.box.querySelector(s), el = k => q('#sv-' + k), say = t => { q('.so-state').textContent = t; };
+    q('[data-cancel]').onclick = m.close;
+    const warn2fa = () => { q('#sv-no2fa').hidden = el('require2fa').value !== 'off'; };
+    el('require2fa').addEventListener('change', warn2fa); warn2fa();
+    const save = q('[data-save]');
+    if (!save) return;
+    let force = false;
+    m.box.addEventListener('input', () => { if (force) { force = false; save.textContent = 'Speichern'; } });
+    save.onclick = async () => {
+      const now = { force };
+      for (const k of f.keys) if (!f.locked(k)) now[k] = k === 'sessionDays' ? Number(el(k).value) : el(k).value;
+      if (now.require2fa === 'off' && d.values.require2fa !== 'off' && !force && !(await dialog({ title: 'Zwei-Faktor-Pflicht wirklich abschalten?', ok: 'Trotzdem abschalten', cancel: 'Pflicht behalten', danger: true,
+        text: 'Das ist nicht empfohlen. Danach kommt man auch in Administrator-Konten allein mit dem Passwort. Wer eines errät oder stiehlt, kann alle gemeinsamen Notizen lesen und löschen, Benutzer anlegen, Passwörter zurücksetzen und Einstellungen ändern.' }))) return;
+      save.disabled = true; m.err(''); say('Speichert …');
+      try { await api('PUT', '/api/settings/general', now); m.close(); toast('Gespeichert'); loadMe().catch(() => {}); }
+      catch (e) {
+        say(''); m.err(e.message); q('.m-body').scrollTop = 0;
+        if (e.status === 422) { force = true; save.textContent = 'Trotzdem speichern'; }
+      } finally { save.disabled = false; }
+    };
+  }
+
+  // ---------- Git-Einstellungen (nur Administratoren) ----------
+  async function openGit() {
+    let d;
+    try { d = await api('GET', '/api/settings/git'); } catch (e) { return toast(e.message, true); }
+    const v = d.values, { locked, keys, text, check, banner, buttons } = settingFields(d, 'gi');
+    const status = d.error ? ['open', 'Nicht aktiv', esc(d.error)] : !d.enabled ? ['open', 'Aus', 'Änderungen werden nicht versioniert. Vorhandene Versionen bleiben erhalten.']
+      : ['', 'Aktiv', `Jede Änderung wird automatisch als Version gespeichert.${d.values.push ? (d.pushError ? ' <b>Die letzte Übertragung ist fehlgeschlagen.</b>' : ' Übertragung ist eingeschaltet.') : ''}`];
+    const m = modal({
+      title: 'Versionierung (Git)', wide: true,
+      body: `<div class="m-err" hidden></div>
+        ${banner}
+        <div class="tf-status ${status[0]}"><svg><use href="#i-history"/></svg><div><b>${status[1]}</b><span>${status[2]}</span></div></div>
+        <div class="section-label">Automatische Versionen</div>
+        ${check('mode', '<b>Notizen mit Git versionieren</b>', v.mode !== 'off')}
+        ${check('private', 'Private Notizen mitversionieren', v.private, v.private && d.enabled && !d.privateVersioned ? 'Zurzeit ausgeschlossen, weil <code>.private/</code> von Hand in der <code>.gitignore</code> steht.' : 'Ausgeschaltet haben private Notizen keinen Verlauf. Bereits gespeicherte Versionen bleiben im Repository.')}
+        <div class="row2">
+          ${text('delay', 'Wartezeit in Sekunden', { attr: `type="number" min="5" max="${d.maxDelay}" step="1"`, help: 'So lange ohne Änderung, dann entsteht eine Version. Spätestens nach 5 Minuten.' })}
+          <div></div>
+          ${text('name', 'Name für automatische Commits')}${text('email', 'E-Mail für automatische Commits')}
+        </div>
+        <div class="help gi-note">Änderungen von Benutzern tragen immer deren eigenen Namen.</div>
+        <div class="section-label">Übertragung (Push)</div>
+        ${check('push', 'Nach jeder Version an ein entferntes Repository übertragen', v.push)}
+        <div class="u-warn" id="gi-privwarn"><svg><use href="#i-lock"/></svg><div></div></div>
+        <div class="field"><label>Entferntes Repository</label><div class="gi-remote">${d.remote ? `<code>${esc(d.remote)}</code>` : 'Keins eingetragen. Das geht nur auf dem Server im Notizen-Ordner: <code>git remote add origin …</code>, danach einmal <code>git push -u origin HEAD</code>.'}</div></div>
+        ${d.pushError ? `<div class="field"><label>Letzter Fehler</label><pre class="gi-err">${esc(d.pushError)}</pre></div>` : ''}`,
+      foot: `<span class="so-state" aria-live="polite"></span>${d.enabled ? '<button class="btn" data-test>Übertragung testen</button>' : ''}${buttons}`,
+    });
+    const q = s => m.box.querySelector(s), el = k => q('#gi-' + k), say = t => { q('.so-state').textContent = t; };
+    const fail = e => { say(''); m.err(e.message); q('.m-body').scrollTop = 0; };
+    // Vor dem Einschalten der Übertragung sagen, was von privaten Notizen mitgeht
+    const warn = () => {
+      const now = el('private').checked;
+      q('#gi-privwarn').hidden = !(el('push').checked && el('mode').checked && (now || d.privateHistory));
+      q('#gi-privwarn > div').innerHTML = (now ? '<b>Auch private Notizen aller Benutzer werden übertragen.</b> Schalte oben „Private Notizen mitversionieren“ aus, wenn das nicht gewollt ist.'
+        : '<b>Im Verlauf stehen noch ältere Versionen privater Notizen, und die werden mit übertragen.</b> Neue kommen nicht mehr dazu.')
+        + ' Wer das entfernte Repository lesen darf, kann sie dort lesen.' + (d.privateHistory ? ' Ganz vermeiden lässt sich das nur mit einem neuen Repository ohne den bisherigen Verlauf.' : '');
+    };
+    m.box.addEventListener('change', warn); warn();
+    q('[data-cancel]').onclick = m.close;
+    const t = q('[data-test]');
+    if (t) t.onclick = async () => {
+      t.disabled = true; m.err(''); say('Prüfe …');
+      try { await api('POST', '/api/settings/git/test', {}); say('Übertragung möglich'); } catch (e) { fail(e); } finally { t.disabled = false; }
+    };
+    const save = q('[data-save]');
+    if (save) save.onclick = async () => {
+      const now = { mode: el('mode').checked ? 'auto' : 'off', private: el('private').checked, push: el('push').checked, delay: Number(el('delay').value), name: el('name').value, email: el('email').value };
+      for (const k of keys) if (locked(k)) delete now[k];
+      save.disabled = true; m.err(''); say('Speichert …');
+      try {
+        const r = await api('PUT', '/api/settings/git', now);
+        m.close(); toast(r.error || (r.enabled ? 'Gespeichert – Versionierung ist aktiv' : 'Gespeichert – Versionierung ist aus'), !!r.error);
+        checkGit(); refreshTree();
+      } catch (e) { fail(e); } finally { save.disabled = false; }
+    };
   }
 
   async function openUsers() {
@@ -4700,13 +5067,13 @@
         <td><div class="u-name">${avatarHtml(u)}<div><b>${esc(u.name)}${u.id === state.user.id ? ' <span class="badge">Du</span>' : ''}</b><span>${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div></div></td>
         <td><select class="u-role" data-role ${u.id === state.user.id ? 'disabled title="Die eigene Rolle kannst du nicht ändern"' : ''}>
           ${data.roles.map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
-        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? '<span class="badge"><svg><use href="#i-key"/></svg>Passwort</span>' + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : '<span class="badge" title="Wird bei der nächsten Anmeldung mit Passwort eingerichtet">2FA offen</span>') : ''}${u.disabled ? '<span class="badge off">deaktiviert</span>' : ''}</div></td>
+        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? '<span class="badge"><svg><use href="#i-key"/></svg>Passwort</span>' + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : u.need2fa && !u.passkeys ? '<span class="badge" title="Wird bei der nächsten Anmeldung mit Passwort eingerichtet">2FA offen</span>' : '') : ''}${u.passkeys ? `<span class="badge ok"><svg><use href="#i-passkey"/></svg>${u.passkeys > 1 ? u.passkeys + ' Passkeys' : 'Passkey'}</span>` : ''}${u.disabled ? '<span class="badge off">deaktiviert</span>' : ''}</div></td>
         <td class="u-last">${u.lastLogin ? esc(relTime(u.lastLogin)) : 'noch nie'}</td>
         <td style="text-align:right"><button class="icon-btn" data-more title="Aktionen"><svg><use href="#i-dots"/></svg></button></td>
       </tr>`).join('');
     m.box.querySelector('.m-body').innerHTML = `
       <p style="margin:0 0 14px;color:var(--text-2);font-size:13px"><b>Administratoren</b> verwalten Benutzer, <b>Bearbeiter</b> dürfen Notizen anlegen und ändern, <b>Leser</b> dürfen nur lesen.${data.oidc?.adminGroup ? ` Mitglieder der Gruppe <code>${esc(data.oidc.adminGroup)}</code> werden beim ${esc(data.oidc.name)}-Login automatisch Administrator.` : ''}</p>
-      ${data.totpUnreadable ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div><b>Der SECRET_KEY auf dem Server passt nicht zu ${data.totpUnreadable} ${data.totpUnreadable === 1 ? 'Konto' : 'Konten'}.</b> Codes aus der App funktionieren dort nicht, nur Wiederherstellungscodes. Trag den bisherigen Schlüssel wieder ein. Ist er verloren, setz die 2FA dieser Konten zurück.</div></div>` : ''}
+      ${data.totpUnreadable ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div><b>Der geheime Schlüssel auf dem Server passt nicht zu ${data.totpUnreadable} ${data.totpUnreadable === 1 ? 'Konto' : 'Konten'}.</b> Codes aus der App funktionieren dort nicht, nur Wiederherstellungscodes. Trag den bisherigen Schlüssel wieder ein. Ist er verloren, setz die 2FA dieser Konten zurück.</div></div>` : ''}
       <table class="users-table"><thead><tr><th>Benutzer</th><th>Rolle</th><th>Anmeldung</th><th>Zuletzt aktiv</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
     const byId = id => data.users.find(u => u.id === id);
     m.box.querySelectorAll('[data-role]').forEach(sel => sel.onchange = async () => {
@@ -4719,10 +5086,16 @@
       const r = btn.getBoundingClientRect();
       const items = [
         { icon: 'i-rename', label: 'Bearbeiten', action: () => userForm(u, () => openUsers()) },
-        { icon: 'i-key', label: u.hasPassword ? 'Passwort zurücksetzen' : 'Passwort vergeben', action: () => setUserPassword(u) },
       ];
-      if (u.totp && u.id !== state.user.id) items.push({ icon: 'i-shield', label: '2FA zurücksetzen', action: async () => {
-        const ok = await dialog({ title: '2FA zurücksetzen?', text: `„${u.name}“ wird überall abgemeldet und richtet die Zwei-Faktor-Anmeldung beim nächsten Login neu ein. Bis dahin schützt nur das Passwort das Konto. Mach das nur, wenn du sicher bist, dass die Anfrage wirklich von dieser Person kommt.`, ok: 'Zurücksetzen', danger: true });
+      // Konto ohne Passwort: neues Passwort und Passkeys entfernen gehören zusammen, sonst käme man mit dem Passwort allein nicht hinein
+      const onlyKeys = !u.hasPassword && u.passkeys > 0;
+      if (!onlyKeys) items.push({ icon: 'i-key', label: u.hasPassword ? 'Passwort zurücksetzen' : 'Passwort vergeben', action: () => setUserPassword(u) });
+      else if (u.id !== state.user.id) items.push({ icon: 'i-key', label: 'Zugang zurücksetzen', action: async () => {
+        const pw = await dialog({ title: 'Zugang zurücksetzen?', text: `„${u.name}“ meldet sich nur mit Passkey an. Alle Passkeys werden entfernt, und es gilt das Passwort, das du hier vergibst (mindestens 8 Zeichen). Mach das nur, wenn du sicher bist, dass die Anfrage wirklich von dieser Person kommt.`, value: '', ok: 'Zurücksetzen', danger: true, type: 'password' });
+        if (pw) patchUser(u, { password: pw, reset2fa: true }, 'Zugang zurückgesetzt');
+      } });
+      if ((u.totp || u.passkeys) && !onlyKeys && u.id !== state.user.id) items.push({ icon: 'i-shield', label: '2FA zurücksetzen', action: async () => {
+        const ok = await dialog({ title: '2FA zurücksetzen?', text: `„${u.name}“ wird überall abgemeldet. Authenticator-App, Passkeys und Wiederherstellungscodes werden entfernt. ${u.need2fa ? 'Beim nächsten Login wird die Zwei-Faktor-Anmeldung neu eingerichtet, bis dahin' : 'Danach'} schützt nur das Passwort das Konto. Mach das nur, wenn du sicher bist, dass die Anfrage wirklich von dieser Person kommt.`, ok: 'Zurücksetzen', danger: true });
         if (ok) patchUser(u, { reset2fa: true }, '2FA zurückgesetzt');
       } });
       if (u.sso) items.push({ icon: 'i-shield', label: 'SSO-Verknüpfung lösen', action: () => patchUser(u, { unlinkSso: true }, 'SSO-Verknüpfung gelöst') });
@@ -4766,7 +5139,7 @@
             ${sso && !u ? `<div class="help">Meldet sich die Person per ${esc(sso.name)} mit dieser (bestätigten) E-Mail an, wird das Konto automatisch verknüpft.</div>` : ''}</div>
           <div class="field"><label>Rolle</label><select id="uRole">${['editor', 'viewer', 'admin'].map(r => `<option value="${r}" ${(u?.role || 'editor') === r ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
         </div>
-        ${u ? '' : `<div class="field"><label>Passwort${sso ? ' (optional, wenn nur ' + esc(sso.name) + ' genutzt wird)' : ''}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="mind. 8 Zeichen"><div class="help">Beim ersten Login mit Passwort richtet die Person ihre Zwei-Faktor-Anmeldung ein.</div></div>`}`,
+        ${u ? '' : `<div class="field"><label>Passwort${sso ? ' (optional, wenn nur ' + esc(sso.name) + ' genutzt wird)' : ''}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="mind. 8 Zeichen"><div class="help">${state.auth.require2fa === 'all' ? 'Beim ersten Login richtet die Person ihre Zwei-Faktor-Anmeldung ein.' : state.auth.require2fa === 'off' ? 'Die Zwei-Faktor-Anmeldung ist für alle freiwillig, auch für Administratoren.' : 'Administratoren richten beim ersten Login eine Zwei-Faktor-Anmeldung ein, für andere ist sie freiwillig.'}</div></div>`}`,
       foot: `<button class="btn" data-cancel>Abbrechen</button><button class="btn primary" data-save>${u ? 'Speichern' : 'Anlegen'}</button>`,
     });
     if (u && u.id === state.user.id) $('#uRole').disabled = true;

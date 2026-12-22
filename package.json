@@ -5,7 +5,11 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "esbuild client/collab-client.js --bundle --minify --format=iife --alias:codemirror=./client/codemirror-shim.js --outfile=public/vendor/collab.js"
+    "build": "esbuild client/collab-client.js --bundle --minify --format=iife --alias:codemirror=./client/codemirror-shim.js --outfile=public/vendor/collab.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test test/browser/*.test.js",
+    "test:docker": "bash test/docker.sh",
+    "version": "node docs/version-badge.js && git add README.md"
   },
   "engines": {
     "node": ">=18"
@@ -19,6 +23,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "playwright": "1.63.0",
     "y-codemirror": "^3.0.1"
   }
 }

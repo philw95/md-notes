@@ -1,11 +1,17 @@
 services:
   mdnotes:
     build: .
+    # Statt selbst zu bauen das fertige Image von GitHub nehmen: „build: .“ löschen und diese Zeile aktivieren (siehe README)
+    # image: ghcr.io/philw95/md-notes:latest
     container_name: mdnotes
     restart: unless-stopped
     ports:
+      # Mit Reverse-Proxy auf demselben Server: "127.0.0.1:3000:3000" (nur der Proxy kommt an den Port), siehe TRUST_PROXY
       - "3000:3000"
     environment:
+      # Notwendig ist nur SECRET_KEY. Fast alles andere lässt sich auch in der App einstellen (Benutzermenü unten links).
+      # Eine hier gesetzte Variable hat immer Vorrang, der Wert ist dann in der App gesperrt.
+
       # --- Schlüssel (Pflicht) ---
       # Verschlüsselt die 2FA-Schlüssel der Benutzer. Er steht in der Datei .env neben dieser Datei:
       #   SECRET_KEY=...     erzeugen mit:  openssl rand -base64 60 | tr -d '\n'
@@ -14,11 +20,20 @@ services:
       # Nur beim Wechsel des Schlüssels: bisheriger Schlüssel
       # - "SECRET_KEY_OLD=${SECRET_KEY_OLD}"
 
-      # Öffentliche Adresse – nur nötig für OIDC/SSO (Redirect-URI). Ohne SSO einfach weglassen.
+      # Öffentliche Adresse – nötig für OIDC/SSO (Redirect-URI), empfohlen für Passkeys (brauchen HTTPS und einen Domainnamen).
       # - BASE_URL=https://notes.example.com
       # Cookies nur über HTTPS senden: wird automatisch erkannt (auch hinter Reverse-Proxy).
       # Nur erzwingen, wenn die Seite ausschließlich per https:// erreichbar ist:
       # - COOKIE_SECURE=true
+
+      # Zwei-Faktor-Anmeldung (Authenticator-App oder Passkey): Pflicht nur für Administratoren (admin) oder für alle (all)
+      # false = für niemanden, auch nicht für Administratoren. NICHT EMPFOHLEN: Dann reicht ein gestohlenes Passwort für den vollen Zugriff!
+      # - REQUIRE_2FA=admin
+
+      # Login-Bremse: Darf X-Forwarded-For die Adresse des Besuchers angeben? Standard ist false – sonst könnte jeder im eigenen
+      # Netz die Sperre je Adresse umgehen. Hinter einem Reverse-Proxy auf true setzen (sonst zählen alle Besucher als eine
+      # Adresse) und den Port oben nur für den Proxy öffnen.
+      # - TRUST_PROXY=true
 
       # Erster Administrator (nur beim allerersten Start, wenn noch keine Benutzer existieren).
       # Weglassen = Einrichtung im Browser.
@@ -26,6 +41,8 @@ services:
       # - ADMIN_PASS=${ADMIN_PASS}      # eigenes Passwort in .env eintragen
 
       # --- OIDC / SSO (optional) ---
+      # Geht auch in der App: Benutzermenü → „Anmeldung und SSO“. Ist hier eine OIDC_…-Variable gesetzt, gilt nur diese Datei,
+      # und die App zeigt die Werte nur noch an.
       # - OIDC_ISSUER=https://auth.example.com/application/o/mdnotes
       # - OIDC_CLIENT_ID=mdnotes
       # - OIDC_CLIENT_SECRET=geheim
@@ -33,7 +50,7 @@ services:
       # - OIDC_ADMIN_GROUP=notes-admins  # Mitglieder werden Administrator
       # - OIDC_ALLOWED_GROUPS=notes      # nur diese Gruppen dürfen sich anmelden
       # - OIDC_DEFAULT_ROLE=editor       # Rolle neuer SSO-Benutzer: editor | viewer
-      # - PASSWORD_LOGIN=false           # nur noch SSO erlauben
+      # - PASSWORD_LOGIN=false           # nur noch SSO erlauben (auch in der App einstellbar; hier gesetzt, gilt nur dieser Wert)
       # - OIDC_AUTO_REDIRECT=true        # Login-Seite überspringen, direkt zum SSO
 
       # --- Dateirechte ---
@@ -42,11 +59,12 @@ services:
       - PGID=1000
 
       # --- Versionierung ---
-      - GIT=auto
-      - GIT_DELAY=60
-      - GIT_PUSH=false
+      # Geht auch in der App: Benutzermenü → „Versionierung (Git)“. Jeder hier gesetzte Wert ist dort gesperrt.
+      # - GIT=auto                       # auto | on | off
+      # - GIT_DELAY=60                   # Sekunden ohne Änderung bis zur nächsten Version
+      # - GIT_PUSH=true                  # nach jeder Version an das entfernte Repository übertragen
       # Private Notizen nicht in Git speichern (empfohlen, wenn GIT_PUSH an ist):
       # - GIT_PRIVATE=off
     volumes:
-      - ./notes:/notes   # Markdown-Dateien (auch dein SilverBullet-Ordner möglich)
+      - ./notes:/notes   # Markdown-Dateien
       - ./data:/data     # Benutzer und Sitzungen

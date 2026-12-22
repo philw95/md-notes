@@ -1,0 +1,90 @@
+# Prüft den Code bei jedem Push und jedem Pull Request. Ein neues Docker-Image erscheint nur, wenn alles grün ist
+# (docker-image.yml ruft diese Prüfungen vorher auf).
+name: Prüfungen
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server-Tests (Node ${{ matrix.node }})
+    # Pull Requests aus dem eigenen Repository sind durch den Push schon geprüft
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 22, 24]   # 18 = älteste unterstützte Version, 22 = Version im Docker-Image
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  packages:
+    name: Pakete
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Bekannte Sicherheitslücken
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Gebündelte Datei passt zum Quelltext (client/ → public/vendor/collab.js)
+        run: |
+          npm run build
+          git diff --exit-code --stat -- public/vendor/collab.js
+
+  browser:
+    name: Browser-Tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Bilder von fehlgeschlagenen Tests aufheben
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bilder
+          path: test/browser/bilder/
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker-Image
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: npm run test:docker

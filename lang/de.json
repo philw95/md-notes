@@ -1155,5 +1155,6 @@
  "<b>These accounts share an email address: {0}.</b> Every address may only belong to one account. Please edit the accounts so that signing in via SSO finds the right one.": "<b>Diese Konten haben dieselbe E-Mail-Adresse: {0}.</b> Jede Adresse darf nur zu einem Konto gehören. Bitte bearbeite die Konten, damit die Anmeldung über SSO das richtige findet.",
  "Wrap long lines in code blocks": "Lange Zeilen in Code-Blöcken umbrechen",
  "Long lines in code blocks are wrapped – click to show them on one line": "Lange Zeilen in Code-Blöcken werden umbrochen – klicken, um sie einzeilig anzuzeigen",
- "Long lines in code blocks stay on one line – click to wrap them": "Lange Zeilen in Code-Blöcken bleiben einzeilig – klicken, um sie umzubrechen"
+ "Long lines in code blocks stay on one line – click to wrap them": "Lange Zeilen in Code-Blöcken bleiben einzeilig – klicken, um sie umzubrechen",
+ "Don’t wrap long lines in code blocks": "Lange Zeilen in Code-Blöcken nicht umbrechen"
 }

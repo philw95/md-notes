@@ -97,7 +97,7 @@ window.MDN_HELP = [
    "Without a language: just three backticks.",
    "Three tildes `~~~` work instead of backticks too.",
    "In Read/Live, every code block has line numbers and a copy button.",
-   "Long lines: a button in the status bar (while editing) switches between one line and wrapping."
+   "Long lines: switch between one line and wrapping in the status bar while editing, or in the ⋯ menu when reading."
   ],
   "insert": "```js\nfunction hello(name) {\n  return `Hello ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```"
  },

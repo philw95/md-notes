@@ -3606,6 +3606,9 @@
     const items = [
       { icon: 'i-focus', label: $('#app').classList.contains('focus') ? tx('Leave focus mode') : tx('Focus mode (Ctrl+.)'), action: () => toggleFocus() },
     ];
+    // Without the status bar (reading, viewers, phone) its switch is here
+    if (state.current && state.view !== 'edit' && !$('#statusbar').offsetParent)
+      items.push({ icon: 'i-wrap', label: currentCodeWrap() ? tx('Don’t wrap long lines in code blocks') : tx('Wrap long lines in code blocks'), action: () => setCodeWrap(!currentCodeWrap(), true) });
     if (state.current && !canWrite()) {
       const p = state.current.path;
       items.push('-', { icon: 'i-download', label: tx('Download as .md'), action: () => download(p) });

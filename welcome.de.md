@@ -189,7 +189,7 @@ Tipp einen Doppelpunkt und den Anfang des Namens, zum Beispiel `:rock` oder `:he
 
 ## Code
 
-Code-Blöcke werden passend zur Sprache eingefärbt und haben Zeilennummern und einen Kopieren-Knopf. Beim Bearbeiten schaltet ein Knopf in der Statusleiste um, ob lange Zeilen umbrochen werden:
+Code-Blöcke werden passend zur Sprache eingefärbt und haben Zeilennummern und einen Kopieren-Knopf. Ob lange Zeilen umbrochen werden, schaltest du beim Bearbeiten in der Statusleiste um, beim Lesen im Menü **⋯**:
 
 ```js
 function hallo(name) {

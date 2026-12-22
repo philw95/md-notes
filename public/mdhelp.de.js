@@ -97,7 +97,7 @@ window.MDN_HELP = [
    "Ohne Sprache: einfach nur drei Backticks.",
    "Statt Backticks gehen auch drei Tilden `~~~`.",
    "Jeder Code-Block hat in Lesen/Live Zeilennummern und einen Kopieren-Knopf.",
-   "Lange Zeilen: Ein Knopf in der Statusleiste (beim Bearbeiten) schaltet zwischen einzeilig und umbrochen um."
+   "Lange Zeilen: Beim Bearbeiten in der Statusleiste, beim Lesen im Menü ⋯ zwischen einzeilig und umbrochen umschalten."
   ],
   "insert": "```js\nfunction hallo(name) {\n  return `Hallo ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```"
  },

@@ -97,7 +97,7 @@
 - Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
-  (wird im Konto gespeichert, gilt auch beim Lesen)
+  (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
 - Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
 - Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen

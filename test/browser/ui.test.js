@@ -269,7 +269,7 @@ ui('Offline changes are not lost when another note is opened', async open => {
 });
 
 ui('Code blocks: line numbers that are not copied, long lines can be wrapped', async open => {
-  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
   const code = `/* two\nlines */\n\nconst long = '${'x '.repeat(200)}';\n  last();\n`;
   fs.writeFileSync(path.join(s.notes, 'c.md'), 'Text\n\n```js\n' + code + '```\n\n```\none line\n```\n');
   const page = await open(s, bob.cookie);
@@ -298,4 +298,12 @@ ui('Code blocks: line numbers that are not copied, long lines can be wrapped', a
   await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.codeWrap === true, 'saved');
   const other = await open(s, bob.cookie);
   await other.waitForFunction(() => document.documentElement.dataset.codewrap === 'on');
+  // Viewers never see the status bar: they switch in the menu, for their own account
+  const vera = await s.addUser(admin, 'vera', 'viewer'), viewer = await open(s, vera.cookie), entry = async text => { await viewer.click('#btnMore'); await viewer.click(`#menu >> text=${text}`); };
+  await viewer.click('.tree-item[data-path="c.md"]'); await viewer.waitForSelector('#preview .cl');
+  const wraps = on => viewer.waitForFunction(on => { const c = document.querySelector('#preview pre code'); return (c.scrollWidth <= c.clientWidth) === on; }, on);
+  await wraps(false); await entry('Wrap long lines'); await wraps(true);
+  await until(async () => (await s.get('/api/me', vera.cookie)).body.user.prefs.codeWrap === true, 'saved');
+  await viewer.reload(); await viewer.waitForSelector('#preview .cl'); await wraps(true);
+  await entry('Don’t wrap long lines'); await wraps(false);
 });

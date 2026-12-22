@@ -94,7 +94,7 @@
 - Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
-  (saved in your account, also applies when reading)
+  (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
 - Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
 - Backlinks: below every note you can see which other notes link to it
 - Task lists `- [ ]`: tick boxes directly in the preview

@@ -19,9 +19,11 @@ const TX = { en: makeTx(DICT.en), de: makeTx(DICT.de) };
 function pick(req, user) {
   const chosen = user ? user.prefs && user.prefs.lang : (/(?:^|;\s*)mdn_lang=(\w+)/.exec(req.headers.cookie || '') || [])[1];
   if (LANGS.includes(chosen)) return chosen;
-  const wanted = String(req.headers['accept-language'] || '').toLowerCase().split(',').map(part => {
-    const [tag, q] = part.trim().split(/\s*;\s*q=/);
-    return { lang: tag.split('-')[0], q: q === undefined ? 1 : parseFloat(q) || 0 };
+  // Anyone can send this header, even without signing in: only look at the beginning and take it apart without a pattern
+  // that searches again and again (long runs of spaces would otherwise block the server)
+  const wanted = String(req.headers['accept-language'] || '').slice(0, 500).toLowerCase().split(',').map(part => {
+    const [tag, ...params] = part.split(';').map(x => x.trim()), q = params.find(x => x.startsWith('q='));
+    return { lang: tag.split('-')[0], q: q === undefined ? 1 : parseFloat(q.slice(2)) || 0 };
   }).filter(x => x.q > 0 && LANGS.includes(x.lang)).sort((a, b) => b.q - a.q);
   return wanted.length ? wanted[0].lang : 'en';
 }

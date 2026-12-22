@@ -86,6 +86,14 @@ test('Language: choice → browser → English', () => {
   assert.equal(pick('de', '', { prefs: { lang: 'en' } }), 'en');
 });
 
+test('A crafted language header does not slow down the server', () => {
+  const start = process.hrtime.bigint();
+  for (const text of ['a' + ' '.repeat(15000) + 'b', 'a,'.repeat(7500), 'a ;'.repeat(5000), 'de;q=' + '1'.repeat(15000)])
+    for (let i = 0; i < 20; i++) i18n.pick({ headers: { 'accept-language': text, cookie: ';' + text } });
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.ok(ms < 500, `${ms} ms`);   // before the fix it was about 250 ms per request
+});
+
 test('Pages, scripts and messages come in the language of the browser', async () => {
   const s = await startServer(), en = { 'Accept-Language': 'en-GB' }, de = { 'Accept-Language': 'de' };
   const page = async h => { const r = await s.get('/login', undefined, h); return [String(r.body), r.headers]; };

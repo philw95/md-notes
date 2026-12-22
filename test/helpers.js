@@ -8,6 +8,8 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { after } = require('node:test');
+// „localhost“ ist mancherorts zuerst ::1, der Testserver lauscht aber auf IPv4. Node 18 probiert nur die erste Adresse
+require('dns').setDefaultResultOrder('ipv4first');
 const totp = require('../totp');
 
 const APP = path.join(__dirname, '..');

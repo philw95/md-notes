@@ -79,6 +79,8 @@ Im Konto-Menü (dein Kürzel unten links) findest du **Design wählen …**. All
 - **Darstellung beim Bearbeiten** für Text-Editor und Live.
 - **Farben & Stil:** 13 Designs, jeweils hell und dunkel. Hell/Dunkel schaltest du auch über das Symbol in der Leiste unten links um.
 
+Die **Sprache** stellst du unter **Mein Konto** um. Von sich aus nimmt MD Notes die Sprache deines Browsers.
+
 ## Private Notizen 🔒
 
 Ganz oben im Dateibaum steht **Privat**: Was dort liegt, siehst nur du – niemand sonst, auch kein Administrator in der App. Mit Rechtsklick verschiebst du eine Notiz **in „Privat“** oder gibst sie später wieder **für alle frei**. Bilder privater Notizen landen ebenfalls im privaten Bereich.

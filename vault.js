@@ -4,6 +4,7 @@
 'use strict';
 const fs = require('fs');
 const crypto = require('crypto');
+const { tx } = require('./i18n');
 
 const PREFIX = 'enc1:';
 const MIN = 32;   // Zeichen
@@ -14,7 +15,7 @@ const derive = (raw, info) => Buffer.from(crypto.hkdfSync('sha256', Buffer.from(
 function makeKey(raw, where) {
   // openssl bricht lange Ausgaben um, und in Compose-Listen bleiben Anführungszeichen Teil des Werts – beides darf nichts ändern
   raw = String(raw).replace(/\s+/g, '').replace(/^(["'])(.*)\1$/, '$2');
-  if (raw.length < MIN || new Set(raw).size < 12) throw new VaultError(`Der Schlüssel aus ${where} ist zu kurz oder zu einfach (mindestens ${MIN} zufällige Zeichen).\n  Neuen erzeugen mit:  ${HOWTO}`);
+  if (raw.length < MIN || new Set(raw).size < 12) throw new VaultError(tx`Der Schlüssel aus ${where} ist zu kurz oder zu einfach (mindestens ${MIN} zufällige Zeichen).\n  Neuen erzeugen mit:  ${HOWTO}`);
   // id: daran erkennt man, mit welchem Schlüssel ein Eintrag verschlüsselt wurde (verrät nichts über ihn)
   return { key: derive(raw, 'totp-secret-encryption'), id: derive(raw, 'key-id').toString('hex').slice(0, 12), mac: derive(raw, 'mac') };
 }
@@ -25,7 +26,7 @@ function readKey(env, name) {
   if (!file) return null;
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); }
-  catch (e) { throw new VaultError(`Die Schlüsseldatei ${file} (${name}_FILE) ist nicht lesbar (${e.code}).`); }
+  catch (e) { throw new VaultError(tx`Die Schlüsseldatei ${file} (${name}_FILE) ist nicht lesbar (${e.code}).`); }
   return makeKey(raw, file);
 }
 
@@ -34,8 +35,8 @@ function open({ env, required, hasEncrypted }) {
   const cur = readKey(env, 'SECRET_KEY'), old = readKey(env, 'SECRET_KEY_OLD');
   if (!cur && (required || hasEncrypted)) {
     throw new VaultError(hasEncrypted
-      ? 'SECRET_KEY fehlt, aber es gibt schon damit verschlüsselte Daten (2FA oder SSO-Zugang).\n  Trag den BISHERIGEN Schlüssel wieder ein (z. B. aus dem Passwortmanager) – mit einem neuen lassen sie sich nicht lesen.\n  Ist er verloren: README, „Geheimer Schlüssel“.'
-      : `SECRET_KEY fehlt. Damit werden die 2FA-Schlüssel der Benutzer verschlüsselt.\n  1. Schlüssel erzeugen:  ${HOWTO}\n  2. In der Datei .env neben docker-compose.yml eintragen:  SECRET_KEY=<Schlüssel>\n     und in docker-compose.yml unter „environment“:  - SECRET_KEY=\${SECRET_KEY}\n  3. Den Schlüssel zusätzlich sicher aufbewahren (z. B. im Passwortmanager), dann neu starten.`);
+      ? tx('SECRET_KEY fehlt, aber es gibt schon damit verschlüsselte Daten (2FA oder SSO-Zugang).\n  Trag den BISHERIGEN Schlüssel wieder ein (z. B. aus dem Passwortmanager) – mit einem neuen lassen sie sich nicht lesen.\n  Ist er verloren: README, „Geheimer Schlüssel“.')
+      : tx`SECRET_KEY fehlt. Damit werden die 2FA-Schlüssel der Benutzer verschlüsselt.\n  1. Schlüssel erzeugen:  ${HOWTO}\n  2. In der Datei .env neben docker-compose.yml eintragen:  SECRET_KEY=<Schlüssel>\n     und in docker-compose.yml unter „environment“:  - SECRET_KEY=\${SECRET_KEY}\n  3. Den Schlüssel zusätzlich sicher aufbewahren (z. B. im Passwortmanager), dann neu starten.`);
   }
   const keys = [cur, old].filter(Boolean);
   return {
@@ -46,7 +47,7 @@ function open({ env, required, hasEncrypted }) {
     mac: text => crypto.createHmac('sha256', cur.mac).update(text).digest('base64url'),
     // context (Benutzer-ID) wird mitgesichert: Ein Eintrag lässt sich nicht in ein anderes Konto kopieren
     seal(plain, context) {
-      if (!cur) throw new VaultError('Kein Schlüssel');
+      if (!cur) throw new VaultError(tx('Kein Schlüssel'));
       const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', cur.key, iv);
       c.setAAD(Buffer.from('totp:' + context));
       const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
@@ -55,7 +56,7 @@ function open({ env, required, hasEncrypted }) {
     unseal(v, context) {
       const [id, body] = String(v).slice(PREFIX.length).split(':');
       const k = keys.find(x => x.id === id);
-      if (!k) throw new VaultError('Mit einem anderen Schlüssel verschlüsselt');
+      if (!k) throw new VaultError(tx('Mit einem anderen Schlüssel verschlüsselt'));
       const b = Buffer.from(body || '', 'base64url');
       const d = crypto.createDecipheriv('aes-256-gcm', k.key, b.subarray(0, 12), { authTagLength: 16 });
       d.setAAD(Buffer.from('totp:' + context)); d.setAuthTag(b.subarray(12, 28));

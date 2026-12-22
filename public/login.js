@@ -1,4 +1,5 @@
 (async () => {
+  const { tx } = window.MDN_I18N;
   const $ = s => document.querySelector(s);
   const params = new URLSearchParams(location.search);
   // nur Pfade auf dieser Seite – „//…“ und „/\…“ wären fremde Adressen
@@ -15,17 +16,17 @@
 
   let cfg;
   try { cfg = await (await fetch('/auth/config')).json(); }
-  catch { showErr('Server nicht erreichbar.'); return; }
+  catch { showErr(tx('Server nicht erreichbar.')); return; }
 
   // Hinweis, wenn die Seite über eine andere Adresse aufgerufen wird als in BASE_URL eingetragen
   if (cfg.baseUrl && cfg.origin && cfg.baseUrl.replace(/\/+$/, '') !== cfg.origin && cfg.oidc) {
     $('#hint').hidden = false;
-    $('#hint').textContent = `Hinweis: SSO ist für ${cfg.baseUrl} eingerichtet – du nutzt gerade ${cfg.origin}.`;
+    $('#hint').textContent = tx`Hinweis: SSO ist für ${cfg.baseUrl} eingerichtet – du nutzt gerade ${cfg.origin}.`;
   }
 
   if (cfg.oidc) {
     $('#ssoBox').hidden = false;
-    $('#ssoLabel').textContent = `Mit ${cfg.oidc.name} anmelden`;
+    $('#ssoLabel').textContent = tx`Mit ${cfg.oidc.name} anmelden`;
     $('#ssoBtn').href = '/auth/oidc/start?next=' + encodeURIComponent(next);
   }
 
@@ -41,21 +42,21 @@
   }
 
   if (cfg.setup) {
-    $('#title').textContent = 'Einrichtung';
-    $('#sub').textContent = 'Lege den ersten Administrator an.';
+    $('#title').textContent = tx('Einrichtung');
+    $('#sub').textContent = tx('Lege den ersten Administrator an.');
     $('#setupFields').hidden = $('#setupFields2').hidden = false;
     $('#password').autocomplete = 'new-password';
-    $('#submit').textContent = 'Administrator anlegen';
+    $('#submit').textContent = tx('Administrator anlegen');
     $('#form').hidden = false;
     if (cfg.oidc) {
-      $('#orLine').textContent = 'oder direkt per SSO';
+      $('#orLine').textContent = tx('oder direkt per SSO');
       $('#hint').hidden = false;
-      $('#hint').textContent = `Wer sich zuerst mit ${cfg.oidc.name} anmeldet, wird Administrator.`;
+      $('#hint').textContent = tx`Wer sich zuerst mit ${cfg.oidc.name} anmeldet, wird Administrator.`;
     }
   } else if (cfg.password) {
     $('#form').hidden = false;
   } else {
-    $('#sub').textContent = `Melde dich mit deinem ${cfg.oidc ? cfg.oidc.name : ''}-Konto an.`;
+    $('#sub').textContent = tx`Melde dich mit deinem ${cfg.oidc ? cfg.oidc.name : ''}-Konto an.`;
   }
   if (!$('#form').hidden) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) $(cfg.setup ? '#name' : '#username').focus(); }, 50);   // nie den Cursor aus einem Feld wegnehmen
 
@@ -64,7 +65,7 @@
     showErr('');
     const body = { username: $('#username').value.trim(), password: $('#password').value };
     if (cfg.setup) {
-      if (body.password !== $('#password2').value) return showErr('Die Passwörter stimmen nicht überein.');
+      if (body.password !== $('#password2').value) return showErr(tx('Die Passwörter stimmen nicht überein.'));
       body.name = $('#name').value.trim();
     }
     $('#submit').disabled = true;
@@ -81,9 +82,9 @@
   async function post(url, body) {
     let r;
     try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MDN': '1' }, body: JSON.stringify(body) }); }
-    catch { throw new Error('Server nicht erreichbar.'); }
+    catch { throw new Error(tx('Server nicht erreichbar.')); }
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(d.error || 'Anmeldung fehlgeschlagen'), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(d.error || tx('Anmeldung fehlgeschlagen')), { status: r.status });
     return d;
   }
 
@@ -129,20 +130,20 @@
       await finish();
     };
     const ways = {
-      app: d.totp && { link: 'Code aus der App eingeben', sub: 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.', html: () => T.codeInput('code', 'Code'), btn: 'Anmelden', go: () => sendCode(d.token, done) },
-      passkey: d.passkey && passkeys && { link: 'Passkey verwenden', sub: 'Bestätige die Anmeldung mit deinem Passkey.', html: () => '', btn: 'Mit Passkey bestätigen',
+      app: d.totp && { link: tx('Code aus der App eingeben'), sub: tx('Gib den 6-stelligen Code aus deiner Authenticator-App ein.'), html: () => T.codeInput('code', 'Code'), btn: tx('Anmelden'), go: () => sendCode(d.token, done) },
+      passkey: d.passkey && passkeys && { link: tx('Passkey verwenden'), sub: tx('Bestätige die Anmeldung mit deinem Passkey.'), html: () => '', btn: tx('Mit Passkey bestätigen'),
         go: () => send(d.token, async () => ({ passkey: await K.get(await options(d.token)) }), done) },
-      recovery: d.recoveryLeft && { link: 'Wiederherstellungscode verwenden', sub: 'Gib einen deiner Wiederherstellungscodes ein.', btn: 'Anmelden', go: () => sendCode(d.token, done),
-        html: () => '<label for="code">Wiederherstellungscode</label><input id="code" class="tf-rec" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx" maxlength="20" required>' },
+      recovery: d.recoveryLeft && { link: tx('Wiederherstellungscode verwenden'), sub: tx('Gib einen deiner Wiederherstellungscodes ein.'), btn: tx('Anmelden'), go: () => sendCode(d.token, done),
+        html: () => `<label for="code">${tx('Wiederherstellungscode')}</label><input id="code" class="tf-rec" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx-xxxx-xxxx" maxlength="20" required>` },
     };
     const names = Object.keys(ways).filter(k => ways[k]);
     if (!names.length) {
-      head('Bestätigen', 'Dein Passkey lässt sich unter dieser Adresse oder in diesem Browser nicht benutzen, und Wiederherstellungscodes hast du keine mehr. Bitte einen Administrator, deine 2FA zurückzusetzen.');
+      head(tx('Bestätigen'), tx('Dein Passkey lässt sich unter dieser Adresse oder in diesem Browser nicht benutzen, und Wiederherstellungscodes hast du keine mehr. Bitte einen Administrator, deine 2FA zurückzusetzen.'));
       btn.hidden = true; return;
     }
     const draw = name => {
       const w = ways[name];
-      showErr(''); head('Bestätigen', w.sub);
+      showErr(''); head(tx('Bestätigen'), w.sub);
       body.innerHTML = w.html(); btn.textContent = w.btn; onStep2 = w.go;
       if (name === 'app') T.bindCode($('#code'), w.go);
       links(names.filter(n => n !== name).map(n => [ways[n].link, () => draw(n)]));
@@ -155,28 +156,28 @@
     const body = $('#step2Body'), btn = $('#step2Btn');
     const done = r => showRecovery(r.recovery, d.account);
     const app = () => {
-      showErr(''); head('Zwei-Faktor-Anmeldung', 'Dein Konto braucht zum Schutz einen zweiten Schritt bei der Anmeldung. Einmal einrichten, fertig.');
+      showErr(''); head(tx('Zwei-Faktor-Anmeldung'), tx('Dein Konto braucht zum Schutz einen zweiten Schritt bei der Anmeldung. Einmal einrichten, fertig.'));
       body.innerHTML = T.setupHtml(d, 'code');
       T.bindSetup(body, d);
       onStep2 = () => sendCode(d.token, done); T.bindCode($('#code'), onStep2);
-      btn.textContent = 'Einrichten';
-      links(d.passkey && passkeys ? [['Stattdessen einen Passkey einrichten', key]] : []);
+      btn.textContent = tx('Einrichten');
+      links(d.passkey && passkeys ? [[tx('Stattdessen einen Passkey einrichten'), key]] : []);
     };
     const key = () => {
-      showErr(''); head('Passkey einrichten', 'Statt eines Codes bestätigst du die Anmeldung mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel.');
+      showErr(''); head(tx('Passkey einrichten'), tx('Statt eines Codes bestätigst du die Anmeldung mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel.'));
       body.innerHTML = '';
       onStep2 = () => send(d.token, async () => ({ passkey: await K.create(await options(d.token)), name: K.deviceName() }), done);
-      btn.textContent = 'Passkey einrichten';
-      links([['Lieber eine Authenticator-App einrichten', app]]);
+      btn.textContent = tx('Passkey einrichten');
+      links([[tx('Lieber eine Authenticator-App einrichten'), app]]);
     };
     app();
   }
   function showRecovery(codes, account) {
-    head('Wiederherstellungscodes', 'Die Zwei-Faktor-Anmeldung ist eingerichtet.');
+    head(tx('Wiederherstellungscodes'), tx('Die Zwei-Faktor-Anmeldung ist eingerichtet.'));
     const body = $('#step2Body'), btn = $('#step2Btn');
     $('#step2Back').hidden = true; links([]);
     body.innerHTML = T.recoveryHtml(codes);
-    btn.textContent = 'Weiter zu MD Notes';
+    btn.textContent = tx('Weiter zu MD Notes');
     onStep2 = null;
     setTimeout(() => {
       T.bindRecovery(body, codes, account, btn);
@@ -188,8 +189,8 @@
     // Prüfen, ob der Browser das Sitzungs-Cookie wirklich gespeichert hat
     const me = await fetch('/api/me', { cache: 'no-store' });
     if (me.status === 401) {
-      throw new Error('Die Anmeldung hat geklappt, aber dein Browser hat sie nicht gespeichert (Cookie). '
-        + (location.protocol === 'http:' ? 'Ursache ist meist, dass die Seite per http:// aufgerufen wird, der Server aber HTTPS erwartet (COOKIE_SECURE=true). Rufe die Seite über https:// auf oder entferne COOKIE_SECURE.' : 'Bitte Cookies für diese Seite erlauben.'));
+      throw new Error(`${tx('Die Anmeldung hat geklappt, aber dein Browser hat sie nicht gespeichert (Cookie).')} `
+        + (location.protocol === 'http:' ? tx('Ursache ist meist, dass die Seite per http:// aufgerufen wird, der Server aber HTTPS erwartet (COOKIE_SECURE=true). Rufe die Seite über https:// auf oder entferne COOKIE_SECURE.') : tx('Bitte Cookies für diese Seite erlauben.')));
     }
     location.href = next;
   }

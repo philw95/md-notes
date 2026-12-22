@@ -46,7 +46,7 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
   for (const s of [child.stdout, child.stderr]) s.on('data', d => { log += d; });
   child.on('exit', c => { exit = c ?? -1; });
   cleanup.push(() => child.kill('SIGKILL'));
-  await until(() => exit !== null || log.includes('Notizen-Ordner:'), 'Serverstart');
+  await until(() => exit !== null || /^(Notizen-Ordner|Notes folder): /m.test(log), 'Serverstart');
   if (exit !== null && !mayFail) throw new Error('Der Server ist nicht gestartet:\n' + log);
 
   const url = `http://localhost:${port}`;
@@ -58,7 +58,7 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
     async request(method, target, { cookie, body, raw, headers = {} } = {}) {
       const r = await fetch(url + target, {
         method, redirect: 'manual', body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
-        headers: { 'X-MDN': '1', ...(cookie ? { Cookie: cookie } : {}), ...headers },
+        headers: { 'X-MDN': '1', 'Accept-Language': 'de', ...(cookie ? { Cookie: cookie } : {}), ...headers },
       });
       const text = await r.text();
       let parsed = text;
@@ -99,11 +99,11 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), mayFail = fa
     confirmWith: async (key, cookie) => key.get((await server.post('/api/me/passkeys/ask', {}, cookie)).body, url),
     // Kompletter Weg über den SSO-Anbieter. Liefert { cookie, message }
     async sso() {
-      let r = await fetch(url + '/auth/oidc/start', { redirect: 'manual' });
+      let r = await fetch(url + '/auth/oidc/start', { redirect: 'manual', headers: { 'Accept-Language': 'de' } });
       const state = (r.headers.getSetCookie()[0] || '').split(';')[0], to = r.headers.get('location');
       if (to.startsWith('/')) return { message: decodeURIComponent((r.headers.getSetCookie().join().match(/mdn_msg=([^;]*)/) || [])[1] || '') };
       r = await fetch(to, { redirect: 'manual' });
-      r = await fetch(r.headers.get('location'), { redirect: 'manual', headers: { cookie: state } });
+      r = await fetch(r.headers.get('location'), { redirect: 'manual', headers: { cookie: state, 'Accept-Language': 'de' } });
       const cookies = r.headers.getSetCookie();
       return {
         cookie: cookies.find(c => /^mdn_session=[^;]/.test(c))?.split(';')[0],

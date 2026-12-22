@@ -3,7 +3,7 @@
 # Startet, sobald ein Versions-Tag wie v1.2.0 gepusht wird, und stellt danach bereit:
 #   ghcr.io/<name>/<repository>:1.2.0    genau diese Version
 #   ghcr.io/<name>/<repository>:latest   immer die neueste (nicht bei Vorabversionen wie v1.3.0-beta.1)
-name: Docker-Image
+name: Docker
 
 on:
   push:
@@ -82,5 +82,5 @@ jobs:
           npm version "$neu" --no-git-tag-version
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Version $neu in README und package.json" -- README.md package.json package-lock.json
+          git commit -m "Version $neu in README und package.json" -- README.md README.en.md package.json package-lock.json
           git push

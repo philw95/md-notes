@@ -2,6 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { startServer } = require('../helpers');
@@ -11,8 +12,8 @@ test.before(async () => { browser = await chromium.launch(); });
 test.after(() => browser?.close());
 
 // Öffnet die App, auf Wunsch schon angemeldet, mit einem virtuellen Passkey-Gerät
-async function open(server, cookie) {
-  const context = await browser.newContext({ viewport: { width: 1200, height: 1000 }, locale: 'de-DE' });
+async function open(server, cookie, locale = 'de-DE') {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 1000 }, locale });
   if (cookie) await context.addCookies([{ name: 'mdn_session', value: decodeURIComponent(cookie.slice('mdn_session='.length)), url: server.url }]);
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -94,6 +95,11 @@ ui('Bestätigung nach 10 Minuten: das offene Formular bleibt erhalten', async op
   await page.keyboard.press('Escape');
   assert.equal(await page.inputValue('#sv-sessionDays'), '21');
   await page.click('[data-save]');
+  // Sofort lostippen: Das Fenster darf den Cursor nicht nachträglich zurück ins Passwortfeld holen
+  await page.waitForSelector('#suCode');
+  await page.evaluate(() => { const i = document.querySelector('#suCode'); i.focus(); });
+  await page.waitForTimeout(60);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'suCode');
   await page.fill('#suPw', admin.password); await page.fill('#suCode', admin.recovery[0]);
   await page.click('.sudo [type=submit]');
   await page.waitForSelector('text=Gespeichert');
@@ -130,4 +136,52 @@ ui('Schreiben im Editor landet in der Datei', async open => {
   await page.keyboard.press('Control+End'); await page.keyboard.type(' und mehr');
   await page.waitForTimeout(1800);
   assert.equal((await s.get('/api/file?path=neu.md', admin.cookie)).body.content, 'Anfang und mehr');
+});
+
+// Alles, was man auf der Seite lesen kann, auch Tooltips und Platzhalter
+const visibleText = page => page.evaluate(() => {
+  const out = [document.title];
+  for (const el of document.querySelectorAll('body *')) {
+    if (['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName) && el.closest('#pLang, #sv-serverLang') || ['SCRIPT', 'STYLE'].includes(el.tagName)) continue;
+    for (const a of ['title', 'placeholder', 'aria-label']) if (el.getAttribute(a)) out.push(el.getAttribute(a));
+    for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) out.push(n.data.trim());
+  }
+  return out;
+});
+// Deutsch ist, was Umlaute enthält oder im Wörterbuch nur auf der deutschen Seite vorkommt
+const { en: EN } = require('../../i18n').DICT;
+const words = list => list.flatMap(t => t.replace(/<[^>]*>/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []);
+const english = new Set(words([...Object.values(EN), fs.readFileSync(path.join(__dirname, '../../welcome.en.md'), 'utf8')])), german = new Set(words(Object.keys(EN)).filter(w => !english.has(w)));
+const isGerman = text => /[äöüÄÖÜß„]/.test(text) || words([text.replace(/\b[A-Z_]{2,}\b/g, ' ')]).some(w => german.has(w));   // ohne Namen wie NOTES_DIR und „AM“
+
+ui('Englischer Browser: nirgends bleibt deutscher Text stehen', async open => {
+  const s = await startServer({ env: { GIT: 'auto', TRUST_PROXY: 'false' } }), admin = await s.setupAdmin(), page = await open(s, admin.cookie, 'en-US');
+  await s.addUser(admin, 'bob', 'viewer');
+  const check = async where => assert.deepEqual((await visibleText(page)).filter(isGerman), [], where);
+  await page.waitForSelector('#dashboard h1');
+  assert.equal(await page.getAttribute('html', 'lang'), 'en');
+  await page.click('.tree >> text=Welcome'); await page.waitForSelector('#preview h1'); await check('Notiz');
+  await page.click('#btnEdit');
+  for (const view of ['live', 'edit', 'split']) { await page.click(`#viewSeg [data-view=${view}]`); await page.waitForTimeout(150); await check(view); }
+  await page.click('.CodeMirror-lines'); await page.keyboard.type('x'); await page.click('.CodeMirror-lines', { button: 'right' }); await page.waitForTimeout(100); await check('Kontextmenü');
+  await page.keyboard.press('Escape'); await page.mouse.click(5, 990);
+  for (const rail of ['search', 'tags', 'comments', 'files', 'home']) { await page.click(`[data-rail=${rail}]`); await page.waitForTimeout(150); await check(rail); }
+  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(120); if (await page.isVisible('#modal')) await page.locator('#modal [data-cancel], #modal [data-close], #modal .m-close').first().click(); };
+  for (const item of ['My account', 'Choose design', 'User management', 'Sign-in and SSO', 'Versioning (Git)', 'Server settings']) { await menu(page, item); await page.waitForSelector('#modal:not([hidden]) h3'); await page.waitForTimeout(150); await check(item); await close(); }
+  if (!(await page.isVisible('#btnTrash'))) await page.click('[data-rail=files]');
+  await page.click('#btnTrash'); await page.waitForTimeout(200); await check('Papierkorb'); await close();
+  await page.click('#btnNewNote'); await page.waitForTimeout(100); await check('Neue Notiz'); await page.click('#dialogCancel');
+  await page.click('.tree >> text=Welcome', { button: 'right' }); await page.waitForTimeout(100); await check('Menü im Dateibaum');
+});
+
+ui('Sprache unter „Mein Konto“ umstellen – gilt danach auch auf der Login-Seite', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), page = await open(s, bob.cookie);
+  await menu(page, 'Mein Konto');
+  await page.selectOption('#pLang', 'en');
+  await Promise.all([page.waitForEvent('load'), page.click('[data-save]')]);
+  await page.waitForSelector('text=Daily note');
+  await menu(page, 'Sign out');
+  await page.waitForSelector('text=Welcome back.');
+  await page.goto(s.url + '/login');
+  assert.equal(await page.textContent('#submit'), 'Sign in');
 });

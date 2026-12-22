@@ -9,6 +9,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
+const { tx, txLog } = require('./i18n');
 const Y = require('yjs');
 const { WebSocketServer } = require('ws');
 const syncProtocol = require('y-protocols/sync');
@@ -95,7 +96,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
 
   function scheduleSave(d, delay = SAVE_DELAY) {
     clearTimeout(d.saveTimer);
-    d.saveTimer = setTimeout(() => save(d).catch(e => console.error('Live-Speichern fehlgeschlagen:', e.message)), delay);
+    d.saveTimer = setTimeout(() => save(d).catch(e => console.error(txLog('Live-Speichern fehlgeschlagen:'), e.message)), delay);
   }
 
   async function save(d) {
@@ -209,8 +210,8 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     try { rel = relPath(safePath(url.searchParams.get('path') || '', user)); } catch { fail(404, 'Not Found'); return true; }
     if (!/\.md$/i.test(rel)) { fail(400, 'Bad Request'); return true; }
     wss.handleUpgrade(req, socket, head, ws => onConnection(ws, user, rel, req).catch(err => {
-      control(ws, { type: 'error', message: err.code === 'ENOENT' ? 'Notiz nicht gefunden' : 'Die Notiz kann nicht live geöffnet werden.' });
-      if (err.code !== 'ENOENT') console.error('Live-Verbindung:', err.message);
+      control(ws, { type: 'error', message: err.code === 'ENOENT' ? tx('Notiz nicht gefunden') : tx('Die Notiz kann nicht live geöffnet werden.') });
+      if (err.code !== 'ENOENT') console.error(txLog('Live-Verbindung:'), err.message);
       ws.close(4004, 'error');
     }));
     return true;
@@ -222,7 +223,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
   const COLOR_RE = /^#[0-9a-f]{3,8}$/i;
   const MAX_AWARENESS = 16 * 1024, MAX_IDS = 20;
   function trustedAwareness(update, conn, d) {
-    if (update.length > MAX_AWARENESS) throw new Error('Anwesenheit zu groß');
+    if (update.length > MAX_AWARENESS) throw new Error(txLog('Anwesenheit zu groß'));
     const dec = decoding.createDecoder(update);
     const enc = encoding.createEncoder();
     const n = decoding.readVarUint(dec);
@@ -258,12 +259,13 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     const readonly = !canWrite(user);
     const conn = { user, ids: new Set(), readonly };
     // Sitzung und Rechte laufend prüfen: abgemeldet, deaktiviert, gelöscht oder zum Leser gemacht → sofort wirksam
+    const relogin = tx('Bitte neu anmelden.');   // hier ist die Sprache des Benutzers noch bekannt
     let checkedAt = Date.now();
     const recheck = (force) => {
       if (!force && Date.now() - checkedAt < 5000) return true;
       checkedAt = Date.now();
       const now = auth.getUser(req);
-      if (!now || now.id !== user.id) { control(ws, { type: 'error', message: 'Bitte neu anmelden.' }); ws.close(4401, 'auth'); return false; }
+      if (!now || now.id !== user.id) { control(ws, { type: 'error', message: relogin }); ws.close(4401, 'auth'); return false; }
       conn.user = now;
       // Schreibrecht entzogen → Verbindung neu aufbauen lassen, dabei gelten die neuen Rechte
       if (!canWrite(now) && !conn.readonly) { conn.readonly = true; ws.close(4000, 'rights'); return false; }
@@ -313,7 +315,7 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
           if (obj.type === 'flush' && !conn.readonly) save(d).catch(() => {});
         }
       } catch (e) {
-        console.error('Live-Nachricht fehlerhaft:', e.message);
+        console.error(txLog('Live-Nachricht fehlerhaft:'), e.message);
       }
     });
 

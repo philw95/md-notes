@@ -5,6 +5,7 @@
 const fsp = require('fs/promises');
 const path = require('path');
 const zlib = require('zlib');
+const { tx } = require('./i18n');
 
 const SKIP = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
 // Bereits komprimierte Formate werden nur gespeichert (schneller, kaum größer)
@@ -44,8 +45,8 @@ async function collect(dir, base, out = []) {
 }
 
 const write = (res, buf) => new Promise((resolve, reject) => {
-  if (res.destroyed) return reject(new Error('Verbindung abgebrochen'));
-  if (res.write(buf)) resolve(); else { res.once('drain', resolve); res.once('close', () => reject(new Error('Verbindung abgebrochen'))); }
+  if (res.destroyed) return reject(new Error(tx('Verbindung abgebrochen')));
+  if (res.write(buf)) resolve(); else { res.once('drain', resolve); res.once('close', () => reject(new Error(tx('Verbindung abgebrochen')))); }
 });
 
 // Schreibt das Archiv von rootAbs nach res. prefix = Ordnername im Archiv (z. B. "Projekte/")
@@ -68,7 +69,7 @@ async function streamZip(rootAbs, res, prefix = '') {
         if (d.length < data.length) { comp = d; method = 8; } else comp = data;
       } else comp = data;
     }
-    if (offset + comp.length + 30 + name.length > LIMIT) throw new Error('Der Ordner ist zu groß für ein ZIP-Archiv (über 4 GB).');
+    if (offset + comp.length + 30 + name.length > LIMIT) throw new Error(tx('Der Ordner ist zu groß für ein ZIP-Archiv (über 4 GB).'));
     const { t, dt } = dosTime(mtime);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -98,7 +99,7 @@ async function streamZip(rootAbs, res, prefix = '') {
     offset += 30 + name.length + comp.length;
     count++;
   }
-  if (count > 0xFFFF) throw new Error('Zu viele Dateien für ein ZIP-Archiv (über 65.535).');
+  if (count > 0xFFFF) throw new Error(tx('Zu viele Dateien für ein ZIP-Archiv (über 65.535).'));
   const cd = Buffer.concat(central);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);

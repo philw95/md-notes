@@ -605,6 +605,7 @@ kbd {
 .cmt-head .cmt-date { color: var(--text-3); font-weight: 500; }
 .cmt-body { padding: 4px 12px 0 35px; white-space: pre-wrap; color: var(--text); }
 .cmt-body:empty::before { content: "(leer)"; color: var(--text-3); }
+:lang(en) .cmt-body:empty::before { content: "(empty)"; }
 .cmt-foot { display: flex; justify-content: flex-end; padding: 4px 8px 8px; }
 .cmt-resolve {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px; cursor: pointer;
@@ -946,6 +947,7 @@ button.db-row:hover + .db-row { border-top-color: transparent; }
   font: 600 11px var(--font); color: #fff; background: var(--ok); padding: 2px 7px; border-radius: 5px; white-space: nowrap; pointer-events: none;
   animation: pop .12s;
 }
+:lang(en) .md :not(pre) > code.copied::after { content: "Copied"; }
 
 /* ===== Tags mit eigener Farbe ===== */
 .md a.hashtag, .tag-pill, .tag-chip {

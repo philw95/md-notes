@@ -1,6 +1,7 @@
 // MD Notes – Zwei-Faktor-Codes (TOTP nach RFC 6238) und Wiederherstellungscodes. Nur Node-Bordmittel.
 'use strict';
 const crypto = require('crypto');
+const { tx } = require('./i18n');
 
 const STEP = 30;       // Sekunden je Code
 const WINDOW = 1;      // ein Code davor/danach gilt auch (Uhren laufen nie ganz gleich)
@@ -20,7 +21,7 @@ function unbase32(str) {
   let bits = 0, value = 0; const out = [];
   for (const ch of String(str).toUpperCase().replace(/[\s=-]/g, '')) {
     const i = B32.indexOf(ch);
-    if (i < 0) throw new Error('Ungültiger Schlüssel');
+    if (i < 0) throw new Error(tx('Ungültiger Schlüssel'));
     value = (value << 5) | i; bits += 5;
     if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
     value &= (1 << bits) - 1;

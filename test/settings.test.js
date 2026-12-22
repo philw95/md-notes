@@ -43,7 +43,7 @@ test('PORT, HOST, NOTES_DIR und DATA_DIR sind in der App nicht änderbar', async
 test('settings.json: Ordner von Hand eintragen, Fehler verhindern den Start', async () => {
   const notes = path.join(tempDir(), 'meine-notizen');
   const s = await startServer({ env: { NOTES_DIR: '' }, files: { 'settings.json': { notesDir: notes } } });
-  assert.ok(fs.existsSync(path.join(notes, 'Willkommen.md')) && s.exitCode() === null);
+  assert.ok(fs.existsSync(notes) && s.exitCode() === null);
   for (const [content, message] of [['{kaputt', /kann nicht gelesen werden/], [{ notesDir: 'relativ' }, /vollständiger Pfad/], [{ port: 99999 }, /gültiger Port/]]) {
     const bad = await startServer({ mayFail: true, env: content.port ? { PORT: '' } : { NOTES_DIR: '' }, files: { 'settings.json': content } });
     assert.equal(bad.exitCode(), 1);

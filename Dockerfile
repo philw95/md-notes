@@ -3,8 +3,9 @@ RUN apk add --no-cache git su-exec
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.js settings.js auth.js totp.js passkey.js vault.js collab.js zip.js welcome.md docker-entrypoint.sh ./
+COPY server.js settings.js auth.js totp.js passkey.js vault.js collab.js zip.js i18n.js welcome.md welcome.en.md docker-entrypoint.sh ./
 COPY public ./public
+COPY lang ./lang
 RUN chmod +x /app/docker-entrypoint.sh
 ENV NODE_ENV=production NOTES_DIR=/notes DATA_DIR=/data PUID=1000 PGID=1000
 VOLUME /notes /data

@@ -1,5 +1,6 @@
 // Passkeys im Browser (WebAuthn) – genutzt von der Login-Seite und von „Mein Konto“.
 window.Passkey = (() => {
+  const { tx } = window.MDN_I18N;
   const dec = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   const enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const ids = list => (list || []).map(c => ({ ...c, id: dec(c.id) }));
@@ -7,16 +8,16 @@ window.Passkey = (() => {
   const supported = () => window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
 
   async function run(fn) {
-    if (!supported()) throw new Error('Passkeys funktionieren nur über HTTPS und in einem aktuellen Browser.');
+    if (!supported()) throw new Error(tx('Passkeys funktionieren nur über HTTPS und in einem aktuellen Browser.'));
     try { return await fn(); }
     catch (e) {
       throw new Error({
-        NotAllowedError: 'Abgebrochen oder Zeit abgelaufen. Bitte versuch es noch einmal.',
-        InvalidStateError: 'Auf diesem Gerät gibt es schon einen Passkey für dein Konto.',
-        SecurityError: 'Passkeys funktionieren unter dieser Adresse nicht.',
-        NotSupportedError: 'Dieses Gerät unterstützt keine passenden Passkeys.',
-        ConstraintError: 'Dieses Gerät kann keinen Passkey mit Fingerabdruck, Gesicht oder PIN speichern.',
-      }[e.name] || 'Der Passkey konnte nicht benutzt werden: ' + e.message);
+        NotAllowedError: tx('Abgebrochen oder Zeit abgelaufen. Bitte versuch es noch einmal.'),
+        InvalidStateError: tx('Auf diesem Gerät gibt es schon einen Passkey für dein Konto.'),
+        SecurityError: tx('Passkeys funktionieren unter dieser Adresse nicht.'),
+        NotSupportedError: tx('Dieses Gerät unterstützt keine passenden Passkeys.'),
+        ConstraintError: tx('Dieses Gerät kann keinen Passkey mit Fingerabdruck, Gesicht oder PIN speichern.'),
+      }[e.name] || `${tx('Der Passkey konnte nicht benutzt werden:')} ` + e.message);
     }
   }
   const create = o => run(async () => {

@@ -7,6 +7,8 @@
   Jede Notiz ist eine normale <code>.md</code>-Datei auf deinem Server, ohne Datenbank und ohne eigenes Format.
 </p>
 
+<p align="center"><b>Deutsch</b> · <a href="README.en.md">English</a></p>
+
 <div align="center">
 
 [![Version](https://img.shields.io/badge/Version-1.0.0-5b5bd6)](../../tags)
@@ -30,7 +32,7 @@
 - **Gemeinsam live bearbeiten** (wie Google Docs): Mehrere Personen schreiben gleichzeitig in derselben Notiz –
   auch im selben Absatz. Man sieht die Cursor der anderen mit Namen, in der Live-Ansicht den Absatz, an dem jemand
   arbeitet, und oben, wer die Notiz gerade offen hat. Rückgängig nimmt nur die *eigenen* Änderungen zurück.
-
+- **Deutsch und Englisch:** Die Oberfläche richtet sich nach der Sprache deines Browsers und lässt sich im Konto umstellen (siehe [Sprache](#sprache))
 - **Aufbau:** schmale Icon-Leiste links (Start, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
   ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
 - **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
@@ -286,6 +288,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `REQUIRE_2FA` | `require2fa` | `admin` | Für wen die Zwei-Faktor-Anmeldung Pflicht ist: `admin` nur für Administratoren, `all` für alle, `false` für niemanden – ⚠️ **nicht empfohlen**, siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung) | Server-Einstellungen |
 | `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Server-Einstellungen |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Server-Einstellungen |
+| `SERVER_LANG` | `serverLang` | `de` | Sprache für das Log und die automatischen Git-Versionen: `de` oder `en`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server-Einstellungen |
 | `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: nur noch Anmeldung per SSO (auch keine Passkeys) | Anmeldung und SSO |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | Anmeldung und SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
@@ -329,6 +332,16 @@ notes.example.com {
     reverse_proxy localhost:3000
 }
 ```
+
+## Sprache
+
+MD Notes gibt es auf Deutsch und Englisch.
+
+- **Automatisch:** Die Oberfläche nimmt die Sprache deines Browsers. Ist es weder Deutsch noch Englisch, gilt Englisch. Das betrifft auch die Login-Seite und alle Meldungen.
+- **Selbst wählen:** *Mein Konto → Sprache*. Die Auswahl steht in deinem Konto und gilt auf allen Geräten.
+- **Server:** Log, Meldungen beim Start und die automatischen Git-Versionen sind für alle gleich. Ihre Sprache stellst du mit `SERVER_LANG` oder unter *Server-Einstellungen* ein.
+
+Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Person, die die App als Erste öffnet.
 
 ## Sicherheit
 
@@ -407,7 +420,7 @@ grundsätzlich nicht abrufbar.
 
 Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzerverwaltung**. Dort kannst du
 Benutzer anlegen, Rollen ändern, Passwörter zurücksetzen, Konten deaktivieren oder löschen.
-Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Zwei-Faktor-Anmeldung und Passkeys ändern.
+Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Sprache, Zwei-Faktor-Anmeldung und Passkeys ändern.
 
 ### Zwei-Faktor-Anmeldung
 
@@ -715,10 +728,10 @@ npm version patch -m "Version %s"
 git push --follow-tags
 ```
 
-`patch` macht aus 1.0.0 die 1.0.1, `minor` die 1.1.0 und `major` die 2.0.0. Das Versions-Badge oben in der README wird dabei gleich mit angepasst.
+`patch` macht aus 1.0.0 die 1.0.1, `minor` die 1.1.0 und `major` die 2.0.0. Das Versions-Badge oben in den README-Dateien wird dabei gleich mit angepasst.
 
 **Oder im Browser:** auf GitHub *Releases → Draft a new release*, bei *Choose a tag* einen neuen Tag wie `v1.0.1` eintragen und veröffentlichen.
-GitHub trägt die Version danach selbst in `package.json` und README ein. Hol dir diesen Commit vor der nächsten Änderung mit `git pull`.
+GitHub trägt die Version danach selbst in `package.json` und die README-Dateien ein. Hol dir diesen Commit vor der nächsten Änderung mit `git pull`.
 
 Den Fortschritt siehst du unter *Actions*. Zuerst laufen alle [Prüfungen](#prüfungen-und-tests). Nur wenn sie grün sind, erscheint das Image unter *Packages*:
 
@@ -736,7 +749,7 @@ am Commit, Einzelheiten unter *Actions*.
 
 | Prüfung | Was sie abdeckt | Selbst ausführen |
 | ------- | --------------- | ---------------- |
-| Server-Tests | Anmeldung, 2FA, Passkeys, SSO, Rechte, private Notizen, Live-Bearbeiten, Einstellungen, Git – mit Node 18, 22 und 24 | `npm test` |
+| Server-Tests | Anmeldung, 2FA, Passkeys, SSO, Rechte, private Notizen, Live-Bearbeiten, Einstellungen, Git, beide Sprachen – mit Node 18, 22 und 24 | `npm test` |
 | Browser-Tests | die wichtigsten Abläufe in Chromium, und dass Schadcode in Notizen nicht läuft | `npm run test:browser` |
 | Docker-Image | lässt sich bauen, startet und läuft nicht als root | `npm run test:docker` |
 | Pakete | bekannte Sicherheitslücken (`npm audit`), gebündelte Datei passt zum Quelltext | `npm audit --omit=dev` |
@@ -761,12 +774,16 @@ passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
 vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
 collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
 zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
+i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
+lang/            Übersetzungen (en.json: deutscher Text → englischer Text)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
-public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js = Inhalte der Markdown-Hilfe)
+public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.en.js = Inhalte der Markdown-Hilfe)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
-welcome.md       Start-Notiz, wird beim ersten Start angelegt, wenn der Ordner leer ist
+welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.en.md = Englisch)
 docs/            Bilder für diese README und das Skript für das Versions-Badge
 test/            Tests (npm test), test/browser/ = Tests im Browser
 .github/         Prüfungen bei jedem Push, Docker-Image bei neuen Versionen
 ```
+
+**Texte ändern:** Im Code stehen sie auf Deutsch in `tx('…')`, die englische Fassung kommt in `lang/en.json`. `npm test` meldet fehlende und überflüssige Übersetzungen.

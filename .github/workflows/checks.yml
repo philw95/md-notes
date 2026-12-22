@@ -1,6 +1,6 @@
 # Prüft den Code bei jedem Push und jedem Pull Request. Ein neues Docker-Image erscheint nur, wenn alles grün ist
 # (docker-image.yml ruft diese Prüfungen vorher auf).
-name: Prüfungen
+name: Tests
 
 on:
   push:

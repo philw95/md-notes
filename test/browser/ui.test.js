@@ -307,3 +307,41 @@ ui('Code blocks: line numbers that are not copied, long lines can be wrapped', a
   await viewer.reload(); await viewer.waitForSelector('#preview .cl'); await wraps(true);
   await entry('Don’t wrap long lines'); await wraps(false);
 });
+
+ui('Passkeys only: set up the first one with the password, then choose the ways to sign in', async open => {
+  let s = await startServer();
+  const admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
+  await s.stop();
+  s = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key, LOGIN_METHODS: 'passkey' } });
+  const page = await open(s);
+  await page.waitForSelector('#pkBtn');
+  assert.equal(await page.isVisible('#form'), false, 'no password field at first');
+  await page.click('#startBtn');
+  await page.fill('#username', 'admin'); await page.fill('#password', admin.password); await page.click('#submit');
+  await page.click('text=Use a recovery code'); await page.fill('#code', admin.recovery[0]); await page.click('#step2Btn');
+  await page.waitForFunction(() => document.querySelector('#title').textContent === 'Set up a passkey');
+  assert.equal(await page.locator('#step2Alt button').count(), 0, 'no other way offered');
+  await page.click('#step2Btn');
+  await page.waitForSelector('#dashboard h1');
+  await menu(page, 'My account'); await page.waitForSelector('[data-pk-add]');
+  assert.equal(await page.locator('#pCur, [data-pw-set], [data-pw-del], [data-2fa-new]').count(), 0, 'nothing about passwords');
+  await page.keyboard.press('Escape');
+  await menu(page, 'Sign-in and SSO'); await page.waitForSelector('[data-way]');
+  assert.equal(await page.locator('[data-way]:not([disabled])').count(), 0, 'locked by the variable');
+  // Without the variable: choose it in the app
+  await s.stop();
+  s = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key } });
+  await page.goto(s.url); await page.waitForSelector('#dashboard h1');
+  await menu(page, 'Sign-in and SSO'); await page.waitForSelector('[data-way]');
+  assert.equal(await page.isDisabled('[data-way=passkey]'), true, 'the way you are signed in with stays');
+  assert.equal(await page.isDisabled('[data-ways]'), true);
+  await page.uncheck('[data-way=password]');
+  await page.waitForSelector('#so-nopw:not([hidden])');
+  await page.click('[data-ways]'); await page.click('#dialogOk');
+  await until(async () => (await s.get('/auth/config')).body.password === false, 'passwords are turned off');
+  assert.equal(s.read('settings.json').loginMethods, 'passkey,sso');
+  assert.equal((await s.login('bob', bob.password)).body.step, 'passkey');
+  // Sign out and in again with the passkey
+  await page.keyboard.press('Escape'); await menu(page, 'Sign out');
+  await page.click('#pkBtn'); await page.waitForSelector('#dashboard h1');
+});

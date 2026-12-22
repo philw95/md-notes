@@ -47,6 +47,12 @@ services:
       # - ADMIN_USER=admin
       # - ADMIN_PASS=${ADMIN_PASS}      # enter your own password in .env
 
+      # Allowed ways to sign in, separated by commas: password, passkey, sso. Default: all. Can also be set in the app
+      # (user menu → “Sign-in and SSO”); if it is set here, only this value counts. Examples:
+      # - LOGIN_METHODS=sso              # SSO only
+      # - LOGIN_METHODS=passkey          # passkeys only, no passwords (needs HTTPS and a domain name)
+      # - LOGIN_METHODS=passkey,sso      # both, but no passwords
+
       # --- OIDC / SSO (optional) ---
       # Can also be done in the app: user menu → “Sign-in and SSO”. If an OIDC_… variable is set here, only this file counts,
       # and the app only shows the values.
@@ -57,7 +63,6 @@ services:
       # - OIDC_ADMIN_GROUP=notes-admins  # members become administrators
       # - OIDC_ALLOWED_GROUPS=notes      # only these groups may sign in
       # - OIDC_DEFAULT_ROLE=editor       # role of new SSO users: editor | viewer
-      # - PASSWORD_LOGIN=false           # allow SSO only (can also be set in the app; if set here, only this value counts)
       # - OIDC_AUTO_REDIRECT=true        # skip the login page, go straight to SSO
 
       # --- File permissions ---

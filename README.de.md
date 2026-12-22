@@ -270,7 +270,7 @@ Woher ein Wert kommt, entscheidet sich in dieser Reihenfolge:
 
 | Variable | Bedeutung | Einstellbar über |
 | -------- | --------- | ---------------- |
-| `SECRET_KEY` | Schlüssel, der die 2FA-Schlüssel und das in der App gespeicherte SSO-Secret verschlüsselt. Erzeugen mit `openssl rand -base64 60 \| tr -d '\n'`. Entbehrlich nur, wenn die Anmeldung mit Passwort abgeschaltet ist | nur Variable (oder `SECRET_KEY_FILE`) |
+| `SECRET_KEY` | Schlüssel, der die 2FA-Schlüssel und das in der App gespeicherte SSO-Secret verschlüsselt. Erzeugen mit `openssl rand -base64 60 \| tr -d '\n'`. Entbehrlich nur, wenn ausschließlich SSO erlaubt ist (`LOGIN_METHODS=sso`) | nur Variable (oder `SECRET_KEY_FILE`) |
 
 ### Nur als Umgebungsvariable
 
@@ -319,7 +319,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Server-Einstellungen |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Server-Einstellungen |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server-Einstellungen |
-| `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: nur noch Anmeldung per SSO (auch keine Passkeys) | Anmeldung und SSO |
+| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung und SSO |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | Anmeldung und SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
 | `GIT_DELAY` | `git.delay` | `60` | Sekunden ohne Änderung bis zum automatischen Commit | Versionierung (Git) |
@@ -337,7 +337,7 @@ Sie liegt im Daten-Ordner (`./data/settings.json`, im Container `/data/settings.
   "notesDir": "/srv/notes",
   "baseUrl": "https://notes.example.com",
   "sessionDays": 14,
-  "passwordLogin": true,
+  "loginMethods": "passkey,sso",
   "git": { "delay": 120, "push": false }
 }
 ```
@@ -519,8 +519,51 @@ Anmeldung direkt einen Passkey statt der App einrichten.
   ungültig. Mit dem Passkey lässt sich jederzeit wieder ein Passwort setzen.
 - **Alle Passkeys verloren, kein Passwort:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen* vergibt ein neues Passwort. Beim einzigen
   Administrator hilft die Datei `reset-2fa` (siehe oben).
-- **Reine SSO-Konten** können keine Passkeys anlegen, sonst käme man nach einer Sperre beim Anbieter weiter hinein. Bei
-  abgeschalteter Passwort-Anmeldung (`PASSWORD_LOGIN=false`) gelten auch keine Passkeys.
+- **Reine SSO-Konten** können keine Passkeys anlegen, sonst käme man nach einer Sperre beim Anbieter weiter hinein.
+
+### Erlaubte Anmeldewege (LOGIN_METHODS)
+
+Standardmäßig kann man sich mit Passwort, mit Passkey oder – falls eingerichtet – über SSO anmelden. Einschränken lässt sich das in der App unter
+*Anmeldung und SSO → Erlaubte Anmeldewege* oder mit der Variable `LOGIN_METHODS`. Die Variable hat Vorrang, die Auswahl in der App ist dann gesperrt.
+
+| `LOGIN_METHODS` | Bedeutung |
+| --------------- | --------- |
+| *(nicht gesetzt)* | alles: `password,passkey,sso` |
+| `sso` | nur SSO |
+| `passkey` | nur Passkeys, keine Passwörter |
+| `passkey,sso` | Passkey oder SSO, keine Passwörter |
+| `password,sso` | keine direkte Anmeldung mit Passkey. Als zweiter Schritt nach dem Passwort geht er weiter |
+
+Wer auf einem Weg angemeldet ist, der nicht mehr erlaubt ist, wird abgemeldet. In der App lassen sich nur Wege abschalten, die du selbst gerade nicht
+benutzt. So kommt danach sicher noch jemand hinein. Steht in der Variable ein Tippfehler, startet MD Notes nicht und nennt ihn im Log.
+
+**Ohne Passwörter** (`passkey` oder `passkey,sso`):
+
+- **Voraussetzung:** HTTPS und ein Domainname, siehe [Passkeys](#passkeys). Setze `BASE_URL`. Unter anderen Adressen kann sich niemand mit Passkey anmelden.
+- **Wer noch keinen Passkey hat,** wählt auf der Login-Seite *Noch kein Passkey? Mit deinem Passwort einrichten*. Das Passwort (und der Code aus der App,
+  falls eingerichtet) führt dann nur noch zum Einrichten des ersten Passkeys. Danach werden Passwort, Codes aus der App und Wiederherstellungscodes gelöscht.
+- **Neue Benutzer** bekommen vom Administrator nur dafür ein Passwort.
+- **Passkey verloren:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen*. Beim einzigen Administrator hilft die Datei `reset-2fa` mit einem neuen Passwort
+  (siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung)).
+
+**Niemand kommt mehr hinein** (SSO-Anbieter ausgefallen, falsche Adresse): Erlaube auf dem Server wieder alles und starte neu. Dafür gibt es zwei Wege:
+
+  1. In `data/settings.json` den Wert `"loginMethods"` ändern. Danach ist die Auswahl in der App weiter bedienbar:
+
+     ```bash
+     docker exec mdnotes sed -i 's/"loginMethods": "[^"]*"/"loginMethods": "password,passkey,sso"/' /data/settings.json
+     ```
+
+     ```bash
+     docker restart mdnotes
+     ```
+
+  2. Die Umgebungsvariable `LOGIN_METHODS=password,passkey,sso` setzen. War `LOGIN_METHODS` schon als Variable gesetzt, hilft nur dieser Weg.
+
+  Wer kein Passwort mehr hat, bekommt mit der Datei `reset-2fa` ein neues.
+
+**`PASSWORD_LOGIN` ist veraltet.** Es funktioniert weiter, das Log weist aber bei jedem Start darauf hin. Aus `PASSWORD_LOGIN=false` wird `LOGIN_METHODS=sso`.
+Sind beide gesetzt, gilt nur `LOGIN_METHODS`. Was in der App eingestellt war, wird automatisch übernommen.
 
 ### Geheimer Schlüssel (SECRET_KEY)
 
@@ -571,29 +614,15 @@ In einer eigenen `docker-compose.yml` ergänzt du unter `environment`:
 
 Teste die Anmeldung danach in einem privaten Fenster, solange du noch angemeldet bist.
 
-**Nur noch SSO erlauben:** Unter *Anmeldung und SSO* lässt sich die Anmeldung mit Passwort und Passkey abschalten. Das geht erst, wenn du selbst
-mit den aktuellen SSO-Einstellungen als Administrator angemeldet bist, damit danach sicher noch jemand hineinkommt. Wer mit Passwort oder
-Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebungsvariable gesetzt, gilt nur sie.
+**Nur noch SSO erlauben:** siehe [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods). In der App geht das erst, wenn du selbst mit den aktuellen SSO-Einstellungen als
+Administrator angemeldet bist.
 
 - **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator trägt in der Benutzerverwaltung (nicht unter *Mein Konto*) die E-Mail-Adresse ein, die auch der Anbieter
   kennt und bestätigt. Beim ersten SSO-Login werden beide verbunden, Rolle und private Notizen bleiben. Ohne diese Adresse entsteht ein neues Konto.
   Hat ein anderes Konto die Adresse schon (z. B. weil dessen Benutzer sie eingetragen hat), bekommt das neue Konto keine E-Mail-Adresse. Ein Administrator kann das in der
   Benutzerverwaltung ändern.
-- **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube die Anmeldung mit Passwort auf dem Server wieder und starte neu.
-  Dafür gibt es zwei Wege:
-
-  1. In `data/settings.json` den Wert `"passwordLogin"` auf `true` setzen. Danach ist der Schalter in der App weiter bedienbar:
-
-     ```bash
-     docker exec mdnotes sed -i 's/"passwordLogin": false/"passwordLogin": true/' /data/settings.json
-     ```
-
-     ```bash
-     docker restart mdnotes
-     ```
-
-  2. Die Umgebungsvariable `PASSWORD_LOGIN=true` setzen. Sie hat Vorrang vor der App, der Schalter dort ist dann gesperrt. War
-     `PASSWORD_LOGIN=false` als Variable gesetzt, hilft nur dieser Weg.
+- **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube auf dem Server wieder die anderen Wege, siehe
+  [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods).
 
 | Variable              | Bedeutung                                                         |
 | --------------------- | ----------------------------------------------------------------- |
@@ -609,7 +638,6 @@ Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebung
 | `OIDC_DEFAULT_ROLE`   | Rolle für neue SSO-Benutzer: `editor` (Standard) oder `viewer`     |
 | `OIDC_AUTO_CREATE`    | `false`: nur vom Admin angelegte Benutzer dürfen sich per SSO anmelden |
 | `OIDC_AUTO_REDIRECT`  | `true`: Login-Seite überspringen und direkt zum SSO weiterleiten (`/login?local` zeigt sie trotzdem) |
-| `PASSWORD_LOGIN`      | `false`: Anmeldung per Passwort und Passkey abschalten (auch in der App möglich, siehe oben) |
 
 Wie Konten zugeordnet werden: Beim ersten SSO-Login wird ein Benutzer angelegt (oder – falls ein Admin
 vorher einen Benutzer mit derselben, vom Provider bestätigten E-Mail angelegt hat – mit diesem verknüpft).

@@ -73,7 +73,7 @@ test('Administration needs a new confirmation after 10 minutes', async () => {
   const s = await startServer({ dir: first.dir, env: { SECRET_KEY: first.key }, files: { 'sessions.json': sessions } });
   const actions = [
     ['POST', '/api/users', { username: 'evil', password: 'evil-password', role: 'admin' }], ['PATCH', '/api/users/' + bob.id, { role: 'admin' }], ['DELETE', '/api/users/' + bob.id],
-    ['PUT', '/api/settings/general', { require2fa: 'off' }], ['PUT', '/api/settings/password', { allowed: false }], ['PUT', '/api/settings/oidc', { on: false }], ['PUT', '/api/settings/git', { push: true }],
+    ['PUT', '/api/settings/general', { require2fa: 'off' }], ['PUT', '/api/settings/login', { methods: ['sso'] }], ['PUT', '/api/settings/oidc', { on: false }], ['PUT', '/api/settings/git', { push: true }],
   ];
   for (const [method, target, body] of actions) {
     const r = await s.request(method, target, { cookie: admin.cookie, body });

@@ -260,7 +260,7 @@ Where a value comes from is decided in this order:
 
 | Variable | Meaning | Can be set via |
 | -------- | ------- | -------------- |
-| `SECRET_KEY` | Key that encrypts the 2FA keys and the SSO secret saved in the app. Create it with `openssl rand -base64 60 \| tr -d '\n'`. Only dispensable if password sign-in is turned off | variable only (or `SECRET_KEY_FILE`) |
+| `SECRET_KEY` | Key that encrypts the 2FA keys and the SSO secret saved in the app. Create it with `openssl rand -base64 60 \| tr -d '\n'`. Only dispensable if nothing but SSO is allowed (`LOGIN_METHODS=sso`) | variable only (or `SECRET_KEY_FILE`) |
 
 ### Environment variable only
 
@@ -309,7 +309,7 @@ As long as the variable is **not set**, you change these values in the app, and 
 | `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Server settings |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Server settings |
 | `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server settings |
-| `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: sign-in via SSO only (no passkeys either) | Sign-in and SSO |
+| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in and SSO |
 | `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | Sign-in and SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
 | `GIT_DELAY` | `git.delay` | `60` | Seconds without changes until the automatic commit | Versioning (Git) |
@@ -327,7 +327,7 @@ It is in the data folder (`./data/settings.json`, in the container `/data/settin
   "notesDir": "/srv/notes",
   "baseUrl": "https://notes.example.com",
   "sessionDays": 14,
-  "passwordLogin": true,
+  "loginMethods": "passkey,sso",
   "git": { "delay": 120, "push": false }
 }
 ```
@@ -487,8 +487,50 @@ Create passkeys under *My account → Add passkey*, ideally on two devices. Admi
 - **Deleting the password:** whoever has a passkey can delete their password under *My account* and then signs in **only with a passkey**. A warning appears first, and the
   passkey has to work once. Codes from the app and recovery codes become invalid. With the passkey you can set a password again at any time.
 - **All passkeys lost, no password:** *User management → ⋯ → Reset access* assigns a new password. For the only administrator, the `reset-2fa` file helps (see above).
-- **SSO-only accounts** can’t create passkeys, otherwise people could still get in after being blocked at the provider. If password sign-in is turned off
-  (`PASSWORD_LOGIN=false`), passkeys are not accepted either.
+- **SSO-only accounts** can’t create passkeys, otherwise people could still get in after being blocked at the provider.
+
+### Allowed ways to sign in (LOGIN_METHODS)
+
+By default, everyone can sign in with a password, a passkey or – if it is set up – via SSO. You can limit this in the app under *Sign-in and SSO → Allowed ways to sign in* or with the
+variable `LOGIN_METHODS`. The variable takes precedence, the choice in the app is then locked.
+
+| `LOGIN_METHODS` | Meaning |
+| --------------- | ------- |
+| *(not set)* | everything: `password,passkey,sso` |
+| `sso` | SSO only |
+| `passkey` | passkeys only, no passwords |
+| `passkey,sso` | passkey or SSO, no passwords |
+| `password,sso` | no direct sign-in with a passkey. It still works as the second step after the password |
+
+Whoever is signed in a way that is no longer allowed is signed out. In the app you can only turn off ways you are not using yourself right now, so that someone can certainly still get in
+afterwards. If the variable contains a typo, MD Notes does not start and names the mistake in the log.
+
+**Without passwords** (`passkey` or `passkey,sso`):
+
+- **Requirement:** HTTPS and a domain name, see [Passkeys](#passkeys). Set `BASE_URL`. At any other address nobody can sign in with a passkey.
+- **Whoever has no passkey yet** chooses *No passkey yet? Set one up with your password* on the login page. The password (and the code from the app, if it is set up) then only leads to
+  setting up the first passkey. After that, the password, codes from the app and recovery codes are deleted.
+- **New users** get a password from the administrator just for that.
+- **Passkey lost:** *User management → ⋯ → Reset access*. For the only administrator, the `reset-2fa` file with a new password helps (see [Two-factor authentication](#two-factor-authentication)).
+
+**Nobody can get in any more** (SSO provider down, wrong address): allow everything on the server again and restart. There are two ways:
+
+  1. Change the value `"loginMethods"` in `data/settings.json`. The choice in the app can still be used afterwards:
+
+     ```bash
+     docker exec mdnotes sed -i 's/"loginMethods": "[^"]*"/"loginMethods": "password,passkey,sso"/' /data/settings.json
+     ```
+
+     ```bash
+     docker restart mdnotes
+     ```
+
+  2. Set the environment variable `LOGIN_METHODS=password,passkey,sso`. If `LOGIN_METHODS` was already set as a variable, only this way helps.
+
+  Whoever no longer has a password gets a new one with the `reset-2fa` file.
+
+**`PASSWORD_LOGIN` is deprecated.** It still works, but the log points it out at every start. `PASSWORD_LOGIN=false` is now `LOGIN_METHODS=sso`. If both are set, only `LOGIN_METHODS` counts.
+What was set in the app is taken over automatically.
 
 ### Secret key (SECRET_KEY)
 
@@ -539,27 +581,13 @@ In a `docker-compose.yml` of your own, add this under `environment`:
 
 Test the sign-in in a private window afterwards while you are still signed in.
 
-**Allow SSO only:** under *Sign-in and SSO* you can turn off signing in with a password and passkey. This is only possible once you are signed in as an administrator with the current SSO
-settings yourself, so that someone can certainly still get in afterwards. Whoever is signed in with a password or passkey is signed out. If `PASSWORD_LOGIN` is set as an environment
-variable, only that counts.
+**Allow SSO only:** see [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods). In the app this is only possible once you are signed in as an administrator with the current SSO
+settings yourself.
 
 - **Link an existing account with SSO:** an administrator enters the email address that the provider also knows and confirms in the user management (not under *My account*).
   At the first SSO sign-in both are linked, and the role and private notes are kept. Without this address, a new account is created.
   If another account already has the address (e.g. because its user entered it), the new account has no email address. An administrator can change that in the user management.
-- **Nobody can get in any more** (provider down, wrong SSO data): allow signing in with a password on the server again and restart. There are two ways:
-
-  1. Set the value `"passwordLogin"` to `true` in `data/settings.json`. The switch in the app can still be used afterwards:
-
-     ```bash
-     docker exec mdnotes sed -i 's/"passwordLogin": false/"passwordLogin": true/' /data/settings.json
-     ```
-
-     ```bash
-     docker restart mdnotes
-     ```
-
-  2. Set the environment variable `PASSWORD_LOGIN=true`. It takes precedence over the app, where the switch is then locked. If `PASSWORD_LOGIN=false` was set as a variable, only this
-     way helps.
+- **Nobody can get in any more** (provider down, wrong SSO data): allow the other ways on the server again, see [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods).
 
 | Variable              | Meaning                                                            |
 | --------------------- | ------------------------------------------------------------------ |
@@ -575,7 +603,6 @@ variable, only that counts.
 | `OIDC_DEFAULT_ROLE`   | Role for new SSO users: `editor` (default) or `viewer`             |
 | `OIDC_AUTO_CREATE`    | `false`: only users created by the admin may sign in via SSO       |
 | `OIDC_AUTO_REDIRECT`  | `true`: skip the login page and go straight to SSO (`/login?local` still shows it) |
-| `PASSWORD_LOGIN`      | `false`: turn off signing in with a password and passkey (also possible in the app, see above) |
 
 How accounts are matched: at the first SSO sign-in a user is created (or – if an admin has already created a user with the same email address, confirmed by the provider – linked to it).
 After that, MD Notes permanently recognises the person by their provider ID, even if the name or email changes.

@@ -4751,8 +4751,9 @@
 
   // ---------- Ways to sign in for your own account: authenticator app, passkeys, password ----------
   const passkeysHere = () => state.auth.passkeys && Passkey.supported();
+  const loginAllows = way => state.auth.loginMethods.includes(way);   // password, passkey, sso
   function signInHtml(u) {
-    if (!state.auth.passwordLogin || !(u.hasPassword || u.passkeys)) return '';   // SSO-only accounts manage this at the provider
+    if (!(loginAllows('password') || loginAllows('passkey')) || !(u.hasPassword || u.passkeys)) return '';   // SSO-only accounts manage this at the provider
     const second = u.totp || u.passkeys > 0;
     const left = u.recoveryLeft ? tx`${u.recoveryLeft} of 10 recovery codes left` : tx('no recovery codes left – please create new ones');
     const info = second ? `${[u.totp && tx('Code from the app'), u.passkeys && 'Passkey'].filter(Boolean).join(tx(' or '))} · ${left}`
@@ -4765,9 +4766,9 @@
         <div class="tf-status${second ? '' : ' open'}"><svg><use href="#i-shield"/></svg><div><b>${second ? tx('Active') : tx('Not set up')}</b><span>${info}</span></div></div>
         <div class="tf-row"><button class="btn" type="button" data-2fa-new>${u.totp ? tx('Set up a new device') : tx('Set up the app')}</button>${second ? `<button class="btn" type="button" data-2fa-codes>${tx('Create new codes')}</button>` : ''}${u.totp && (!u.need2fa || u.passkeys) ? `<button class="btn" type="button" data-2fa-off>${tx('Remove the app')}</button>` : ''}</div>` : '')
       + `<div class="section-label">Passkeys</div>
-        ${rows || `<p class="tf-text">${tx('Sign in with your fingerprint, face, PIN or security key, without a password. After the password, a passkey also replaces the code from the app.')}</p>`}
+        ${rows || `<p class="tf-text">${loginAllows('passkey') ? tx('Sign in with your fingerprint, face, PIN or security key, without a password. After the password, a passkey also replaces the code from the app.') : tx('After the password, a passkey replaces the code from the app.')}</p>`}
         ${passkeysHere() ? '' : `<p class="tf-text">${tx('Passkeys can only be created and used over HTTPS with a domain name, not via an IP address.')}</p>`}
-        <div class="tf-row">${passkeysHere() ? `<button class="btn" type="button" data-pk-add>${tx('Add passkey')}</button>` : ''}${!u.hasPassword ? `<button class="btn" type="button" data-pw-set>${tx('Set password')}</button>` : u.passkeys && passkeysHere() ? `<button class="btn danger" type="button" data-pw-del>${tx('Delete password …')}</button>` : ''}</div>
+        <div class="tf-row">${passkeysHere() ? `<button class="btn" type="button" data-pk-add>${tx('Add passkey')}</button>` : ''}${!u.hasPassword ? (loginAllows('password') ? `<button class="btn" type="button" data-pw-set>${tx('Set password')}</button>` : '') : u.passkeys && passkeysHere() && loginAllows('passkey') ? `<button class="btn danger" type="button" data-pw-del>${tx('Delete password …')}</button>` : ''}</div>
         ${u.hasPassword ? '' : `<p class="tf-text pk-only">${tx('Your account has no password. You only sign in with a passkey.')}</p>`}`;
   }
   const secondField = id => `<div class="field"><label>${state.user.totp ? tx('Code from the app <small>(or a recovery code)</small>') : tx('Recovery code')}</label><input id="${id}" autocomplete="one-time-code" spellcheck="false"></div>`;
@@ -4802,7 +4803,7 @@
   const askSudo = () => (sudoOpen ||= sudoDialog().finally(() => { sudoOpen = null; }));
   async function sudoDialog() {
     const a = await api('GET', '/api/me'), u = a.user;
-    const pw = a.passwordLogin && u.hasPassword, key = a.passkeys && Passkey.supported() && u.passkeyList.some(k => k.here), sso = u.sso && a.oidc;
+    const pw = u.hasPassword, key = a.passkeys && Passkey.supported() && u.passkeyList.some(k => k.here), sso = u.sso && a.oidc;
     return new Promise(resolve => {
       const ov = document.createElement('div');
       ov.className = 'overlay priv-warn sudo';
@@ -4938,13 +4939,14 @@
     const m = modal({
       title: tx('Sign-in and SSO'), wide: true,
       body: `<div class="m-err" hidden></div>
-        <div class="section-label so-first">${tx('Password and passkey')}</div>
-        <div id="so-pw"></div>
+        <div class="section-label so-first">${tx('Allowed ways to sign in')}</div>
+        <div id="so-ways"></div>
         <div class="section-label">SSO</div>
         ${locked ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div>${tx`<b>Set by environment variables, shown here for information only.</b> Set: ${d.env.map(x => `<code>${esc(x)}</code>`).join(', ')}.
           You can change them e.g. in <code>docker-compose.yml</code>. If you remove all <code>OIDC_…</code> variables there, SSO can be configured here.`}</div></div>` : ''}
         ${d.secretUnreadable ? `<div class="u-warn"><svg><use href="#i-key"/></svg><div>${tx('<b>SSO is off:</b> The saved client secret does not match the secret key on the server. Enter the previous key there or enter the secret again here.')}</div></div>` : ''}
-        ${locked ? '' : `<div class="u-warn" id="so-only"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is the only way into the app.</b> If something is wrong here, nobody can get in any more. Then the only fix is to set <code>PASSWORD_LOGIN=true</code> or the correct <code>OIDC_…</code> variables on the server.')}</div></div>`}
+        ${locked ? '' : `<div class="u-warn" id="so-only"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is the only way into the app.</b> If something is wrong here, nobody can get in any more. Then the only fix is to set <code>LOGIN_METHODS=password,passkey,sso</code> or the correct <code>OIDC_…</code> variables on the server.')}</div></div>`}
+        <div class="u-warn" id="so-notallowed"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is set up, but not allowed.</b> It can only be used once SSO is ticked above.')}</div></div>
         ${check('on', tx('<b>Sign-in via SSO active</b>'), v.on)}
         <div class="section-label">${tx('Provider')}</div>
         ${text('issuer', tx('Issuer URL'), { ph: 'https://auth.example.com/application/o/mdnotes', help: d.linked && !locked ? tx`${d.linked} ${d.linked === 1 ? tx('account is') : tx('accounts are')} already linked to a provider. After a change, MD Notes only recognises linked accounts again once you remove their SSO link in the user management and an email address is entered there that the new provider confirms.` : '' })}
@@ -4975,33 +4977,47 @@
     const q = s => m.box.querySelector(s), val = k => q('#so-' + k).value, on = k => q('#so-' + k).checked, say = t => { q('.so-state').textContent = t; };
     const fail = e => { say(''); m.err(e.message); q('.m-body').scrollTop = 0; };
     let noSecret = false, force = false;
-    // Password sign-in: a separate switch that takes effect immediately – independent of the form below
-    const drawPw = () => {
-      const can = d.passwordLogin ? d.enabled && d.ssoProven : true;
-      const hint = d.passwordEnv ? tx('Set by the environment variable <code>PASSWORD_LOGIN</code>, shown here for information only.')
-        : !d.passwordLogin ? tx('Everyone signs in via SSO. Passwords and passkeys are not accepted.')
-        : can ? tx('Users sign in with a password or passkey. You can turn this off, then only SSO works.')
-        : d.enabled ? tx('You can turn this off once you are signed in via SSO as an administrator yourself. This makes sure that someone can still get in afterwards.')
-        : tx('You can only turn this off once SSO is active.');
-      q('#so-pw').innerHTML = `<div class="tf-status${d.passwordLogin ? '' : ' open'}"><svg><use href="#i-key"/></svg><div><b>${d.passwordLogin ? tx('Allowed') : tx('Turned off – SSO only')}</b><span>${hint}</span></div>
-        ${d.passwordEnv ? '' : `<button class="btn" type="button" data-pwlogin${can ? '' : ' disabled'}>${d.passwordLogin ? tx('Turn off …') : tx('Allow again')}</button>`}</div>`;
-      const only = q('#so-only'); if (only) only.hidden = d.passwordLogin;
-      const b = q('[data-pwlogin]');
-      if (b) b.onclick = async () => {
-        const allowed = !d.passwordLogin;
-        if (!allowed && !(await dialog({ title: tx('Turn off password sign-in?'), ok: tx('Turn off'), danger: true,
-          text: tx`After this, signing in only works via “${v.name}”. Passwords and passkeys are no longer accepted, and anyone signed in that way is signed out immediately.`
-            + (d.unlinked ? ` ${tx`${d.unlinked === 1 ? tx('One active account is') : d.unlinked + ` ${tx('active accounts are')}`} not linked to SSO yet. Accounts are linked at the first SSO sign-in via the email address entered by an administrator – without it, a new, empty account is created.`}` : '')
-            + ` ${tx('If the provider fails, only PASSWORD_LOGIN=true on the server helps.')}` }))) return;
+    // Allowed ways: take effect on their own, independent of the form below
+    const WAYS = ['password', 'passkey', 'sso'], onlySso = () => d.login.methods.join() === 'sso';
+    const drawWays = () => {
+      const L = d.login, label = { password: tx('Password'), passkey: 'Passkey', sso: 'SSO' };
+      const help = { password: tx('With a second step, if it is set up or required.'), passkey: tx('Directly with fingerprint, face, PIN or security key, without a password.'),
+        sso: d.configured ? tx`Via “${esc(v.name)}”.` : tx('Not set up yet, see below.') };
+      const usable = w => w !== 'sso' || d.configured;
+      q('#so-ways').innerHTML = (L.env ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div>${tx`<b>Set by the environment variable <code>${esc(L.env)}</code></b>, shown here for information only.`}${L.env === 'PASSWORD_LOGIN' ? ` ${tx('It is deprecated, please use <code>LOGIN_METHODS</code> instead.')}` : ''}</div></div>` : '')
+        + WAYS.map(w => `<label class="pw-check so-check"><input type="checkbox" data-way="${w}"${L.methods.includes(w) && usable(w) ? ' checked' : ''}${L.env || !usable(w) || L.mine === w ? ' disabled' : ''}>
+          <span><b>${label[w]}</b><small class="gi-help">${help[w]}${!L.env && L.mine === w && L.methods.length > 1 ? ` ${tx('You are signed in this way right now. To turn it off, first sign in another way.')}` : ''}</small></span></label>`).join('')
+        + (L.env ? '' : `<div class="u-warn" id="so-nopw" hidden><svg><use href="#i-passkey"/></svg><div>${tx('<b>Without passwords:</b> whoever has no passkey yet signs in with their password one last time and sets one up. After that, the password is deleted. New users get a password from you just for that.')}</div></div>
+          <div class="tf-row"><button class="btn" type="button" data-ways disabled>${tx('Apply')}</button></div>`);
+      const only = q('#so-only'); if (only) only.hidden = !onlySso();
+      q('#so-notallowed').hidden = !d.configured || L.methods.includes('sso');
+      const b = q('[data-ways]');
+      if (!b) return;
+      // A way that can't be chosen right now keeps its setting
+      const chosen = () => WAYS.filter(w => (usable(w) ? q(`[data-way="${w}"]`).checked : L.methods.includes(w)));
+      const paint = () => {
+        const c = chosen();
+        b.disabled = c.join() === L.methods.join() || !c.some(usable);
+        q('#so-nopw').hidden = !(c.includes('passkey') && !c.includes('password'));
+      };
+      q('#so-ways').onchange = e => { e.stopPropagation(); paint(); }; paint();
+      b.onclick = async () => {
+        const next = chosen(), has = w => next.includes(w) && usable(w), gone = L.methods.filter(w => usable(w) && !next.includes(w));
+        // Accounts that would have no way in after this (a password still counts as long as it can set up a passkey)
+        const stuck = L.accounts.filter(x => !(x.includes('p') && (has('password') || has('passkey')) || x.includes('k') && has('passkey') || x.includes('s') && has('sso'))).length;
+        if (gone.length && !(await dialog({ title: tx`Turn off signing in with ${gone.map(w => label[w]).join(', ')}?`, ok: tx('Turn off'), danger: true,
+          text: tx`After this, signing in is only possible with: ${next.filter(usable).map(w => label[w]).join(', ')}. Anyone who is signed in another way is signed out immediately.`
+            + (!stuck ? '' : has('sso') ? ` ${tx`${stuck === 1 ? tx('One active account is') : stuck + ` ${tx('active accounts are')}`} not linked to SSO yet. Accounts are linked at the first SSO sign-in via the email address entered by an administrator – without it, a new, empty account is created.`}`
+              : ` ${tx`${stuck === 1 ? tx('One active account') : stuck + ` ${tx('active accounts')}`} could then no longer get in until you assign a password in the user management.`}`)
+            + ` ${tx('If nobody can get in any more, only the variable LOGIN_METHODS on the server helps.')}` }))) return;
         b.disabled = true; m.err('');
         try {
-          const r = await api('PUT', '/api/settings/password', { allowed });
-          d.passwordLogin = r.passwordLogin; d.ssoProven = r.ssoProven; d.enabled = r.enabled; d.unlinked = r.unlinked;
-          drawPw(); toast(allowed ? tx('Password sign-in is allowed again') : tx('Password sign-in is turned off')); loadMe().catch(() => {});
+          d = { ...d, ...await api('PUT', '/api/settings/login', { methods: next }) };
+          drawWays(); toast(tx('Saved')); loadMe().catch(() => {});
         } catch (e) { fail(e); b.disabled = false; }
       };
     };
-    drawPw();
+    drawWays();
     q('[data-cancel]').onclick = m.close;
     q('[data-copyuri]').onclick = async () => toast(await copyText(d.redirectUri) ? tx('Copied') : tx('Copying is not possible'));
     q('[data-test]').onclick = async e => {
@@ -5025,7 +5041,7 @@
         toast(r.enabled ? tx('SSO is active. Best test the sign-in right away in a private window.') : tx('Saved – SSO is off'));
       } catch (e) {
         fail(e);
-        if (e.status === 422 && d.passwordLogin) { force = true; save.textContent = tx('Save anyway'); }
+        if (e.status === 422 && !onlySso()) { force = true; save.textContent = tx('Save anyway'); }
       } finally { save.disabled = false; }
     };
   }
@@ -5174,7 +5190,7 @@
         <td><div class="u-name">${avatarHtml(u)}<div><b>${esc(u.name)}${u.id === state.user.id ? ` <span class="badge">${tx('You')}</span>` : ''}</b><span>${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div></div></td>
         <td><select class="u-role" data-role ${u.id === state.user.id ? tx('disabled title="You can’t change your own role"') : ''}>
           ${data.roles.map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
-        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? `<span class="badge"><svg><use href="#i-key"/></svg>${tx('Password')}</span>` + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : u.need2fa && !u.passkeys ? `<span class="badge" title="${tx('Will be set up the next time they sign in with a password')}">${tx('2FA pending')}</span>` : '') : ''}${u.passkeys ? `<span class="badge ok"><svg><use href="#i-passkey"/></svg>${u.passkeys > 1 ? u.passkeys + ' Passkeys' : 'Passkey'}</span>` : ''}${u.disabled ? `<span class="badge off">${tx('deactivated')}</span>` : ''}</div></td>
+        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? `<span class="badge"><svg><use href="#i-key"/></svg>${tx('Password')}</span>` + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : u.need2fa && !u.passkeys ? `<span class="badge" title="${tx('Will be set up the next time they sign in with a password')}">${tx('2FA pending')}</span>` : '') : ''}${u.startPassword ? `<span class="badge" title="${tx('The password only serves to set up the first passkey')}"><svg><use href="#i-key"/></svg>${tx('Passkey pending')}</span>` : ''}${u.passkeys ? `<span class="badge ok"><svg><use href="#i-passkey"/></svg>${u.passkeys > 1 ? u.passkeys + ' Passkeys' : 'Passkey'}</span>` : ''}${u.disabled ? `<span class="badge off">${tx('deactivated')}</span>` : ''}</div></td>
         <td class="u-last">${u.lastLogin ? esc(relTime(u.lastLogin)) : tx('never')}</td>
         <td style="text-align:right"><button class="icon-btn" data-more title="${tx('Actions')}"><svg><use href="#i-dots"/></svg></button></td>
       </tr>`).join('');
@@ -5234,7 +5250,7 @@
   }
 
   function userForm(u, done) {
-    const sso = state.auth.oidc;
+    const sso = state.auth.oidc, noPw = loginAllows('passkey') && !loginAllows('password');
     const m = modal({
       title: u ? tx('Edit user') : tx('Create user'),
       body: `<div class="m-err" hidden></div>
@@ -5247,7 +5263,7 @@
             ${sso && !u ? `<div class="help">${tx`If the person signs in via ${esc(sso.name)} with this (confirmed) email, the account is linked automatically.`}</div>` : ''}</div>
           <div class="field"><label>${tx('Role')}</label><select id="uRole">${['editor', 'viewer', 'admin'].map(r => `<option value="${r}" ${(u?.role || 'editor') === r ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
         </div>
-        ${u ? '' : `<div class="field"><label>${tx`Password${sso ? ` ${tx('(optional if only')} ` + esc(sso.name) + ` ${tx('is used)')}` : ''}`}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="${tx('at least 8 characters')}"><div class="help">${state.auth.require2fa === 'all' ? tx('The person sets up two-factor authentication at their first sign-in.') : state.auth.require2fa === 'off' ? tx('Two-factor authentication is optional for everyone, including administrators.') : tx('Administrators set up two-factor authentication at their first sign-in; for others it is optional.')}</div></div>`}`,
+        ${u ? '' : `<div class="field"><label>${noPw ? tx('Password for the first sign-in') : tx('Password')}${sso ? ` ${tx`(optional if only ${esc(sso.name)} is used)`}` : ''}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="${tx('at least 8 characters')}"><div class="help">${noPw ? tx('The person sets up their first passkey with it. After that, it is deleted.') : state.auth.require2fa === 'all' ? tx('The person sets up two-factor authentication at their first sign-in.') : state.auth.require2fa === 'off' ? tx('Two-factor authentication is optional for everyone, including administrators.') : tx('Administrators set up two-factor authentication at their first sign-in; for others it is optional.')}</div></div>`}`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${u ? tx('Save') : tx('Create')}</button>`,
     });
     if (u && u.id === state.user.id) $('#uRole').disabled = true;

@@ -30,10 +30,14 @@
     $('#ssoBtn').href = '/auth/oidc/start?next=' + encodeURIComponent(next);
   }
 
-  // Sign in directly with a passkey – without username and password
+  // passkeys: as the second step or to set one up · passkeyLogin: sign in directly, without username and password
+  // start: passwords are turned off, yours only serves to set up the first passkey
   const K = window.Passkey, passkeys = cfg.passkeys && K.supported();
-  if (passkeys && !cfg.setup) {
+  const passkeyError = cfg.passkeyProblem || (cfg.start && !K.supported() ? tx('Passkeys only work over HTTPS and in an up-to-date browser.') : '');
+  if (passkeyError) showErr(passkeyError);
+  if (cfg.passkeyLogin && K.supported() && !cfg.setup) {
     $('#pkBox').hidden = false; $('#orLine').hidden = true;
+    if (!cfg.password) $('#pkBox .or').hidden = true;
     $('#pkBtn').onclick = async () => {
       showErr(''); $('#pkBtn').disabled = true;
       try { await post('/auth/passkey/login', { passkey: await K.get(await post('/auth/passkey/options', {})) }); await finish(); }
@@ -41,13 +45,21 @@
     };
   }
 
-  if (cfg.setup) {
+  if (cfg.setup && !(cfg.password || cfg.start && !passkeyError)) {
+    if (cfg.oidc) $('#sub').textContent = tx`Whoever signs in with ${cfg.oidc.name} first becomes the administrator.`;
+    else if (!passkeyError) showErr(tx('Only SSO is allowed here, but it is not set up. Please check the settings on the server.'));
+    $('#orLine').hidden = true;
+  } else if (cfg.setup) {
     $('#title').textContent = tx('Setup');
     $('#sub').textContent = tx('Create the first administrator.');
     $('#setupFields').hidden = $('#setupFields2').hidden = false;
     $('#password').autocomplete = 'new-password';
     $('#submit').textContent = tx('Create administrator');
     $('#form').hidden = false;
+    if (cfg.start) {
+      $('#hint').hidden = false;
+      $('#hint').textContent = tx('You only need the password until your passkey is set up in the next step.');
+    }
     if (cfg.oidc) {
       $('#orLine').textContent = tx('or directly via SSO');
       $('#hint').hidden = false;
@@ -55,8 +67,17 @@
     }
   } else if (cfg.password) {
     $('#form').hidden = false;
-  } else {
-    $('#sub').textContent = tx`Sign in with your ${cfg.oidc ? cfg.oidc.name : ''} account.`;
+  } else if (cfg.start && !passkeyError) {
+    if (!cfg.oidc) $('#sub').textContent = tx('Sign in with your passkey.');
+    $('#startBtn').hidden = false;
+    $('#startBtn').onclick = () => {
+      $('#startBtn').hidden = true; $('#form').hidden = $('#pkBox .or').hidden = false; showErr('');
+      $('#sub').textContent = tx('With your password you set up your first passkey. After that, the password is deleted.');
+      $('#submit').textContent = tx('Continue'); $('#username').focus();
+    };
+  } else if (cfg.oidc) {
+    $('#sub').textContent = tx`Sign in with your ${cfg.oidc.name} account.`;
+    $('#orLine').hidden = true;
   }
   if (!$('#form').hidden) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) $(cfg.setup ? '#name' : '#username').focus(); }, 50);   // never take the cursor away from a field
 
@@ -96,9 +117,9 @@
   $('#step2Back').onclick = () => location.reload();
 
   function showStep2(d) {
-    $('#form').hidden = $('#pkBox').hidden = $('#ssoBox').hidden = $('#hint').hidden = true;
+    $('#form').hidden = $('#pkBox').hidden = $('#ssoBox').hidden = $('#hint').hidden = $('#startBtn').hidden = true;
     $('#step2').hidden = $('#step2Back').hidden = false;
-    if (d.step === 'setup') showSetup(d); else showCode(d);
+    if (d.step === 'setup') showSetup(d); else if (d.step === 'passkey') showFirstPasskey(d); else showCode(d);
   }
   // data: returns what goes to the server (code or passkey) · input: field that is cleared after an error
   async function send(token, data, after, input) {
@@ -126,6 +147,7 @@
   function showCode(d) {
     const body = $('#step2Body'), btn = $('#step2Btn');
     const done = async r => {
+      if (r.step === 'passkey') return showFirstPasskey(r);
       if (r.usedRecovery) try { sessionStorage.setItem('mdn-recovery-left', String(r.recoveryLeft)); } catch {}
       await finish();
     };
@@ -150,6 +172,14 @@
       setTimeout(() => ($('#code') || btn).focus(), 30);
     };
     draw(names[0]);
+  }
+  // Passwords are turned off: the first passkey replaces the password
+  function showFirstPasskey(d) {
+    showErr(''); links([]);
+    head(tx('Set up a passkey'), tx('From now on you sign in with your fingerprint, face, PIN or security key. After this, your password is deleted.'));
+    $('#step2Body').innerHTML = '';
+    $('#step2Btn').textContent = tx('Set up a passkey');
+    onStep2 = () => send(d.token, async () => ({ passkey: await K.create(await options(d.token)), name: K.deviceName() }), finish);
   }
   // The second factor is required but not set up yet: authenticator app or passkey
   function showSetup(d) {

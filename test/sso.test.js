@@ -85,19 +85,19 @@ test('Accounts from earlier versions with the same address: shown to the adminis
   assert.equal((await s.get('/api/me', (await s.sso()).cookie)).body.user.id, bob.id);
 });
 
-test('SSO only: password sign-in can only be turned off after a proven SSO sign-in', async () => {
+test('SSO only: possible only after a proven SSO sign-in', async () => {
   const [s, idp] = await Promise.all([startServer(), startIdp()]), admin = await s.setupAdmin();
-  const set = (allowed, cookie) => s.put('/api/settings/password', { allowed }, cookie);
-  assert.equal((await set(false, admin.cookie)).status, 400, 'never without SSO');
+  const set = cookie => s.put('/api/settings/login', { methods: ['sso'] }, cookie);
+  assert.equal((await set(admin.cookie)).status, 400, 'never without SSO');
   await save(s, admin, settingsFor(idp));
-  assert.equal((await set(false, admin.cookie)).status, 400, 'being signed in with a password is not enough');
+  assert.equal((await set(admin.cookie)).status, 400, 'being signed in with a password is not enough');
   const { cookie } = await s.sso(), id = (await s.get('/api/me', cookie)).body.user.id;
   await s.patch('/api/users/' + id, { role: 'admin' }, admin.cookie);
-  assert.equal((await set(false, cookie)).status, 200);
+  assert.equal((await set(cookie)).status, 200);
   assert.equal((await s.login(admin.username, admin.password)).status, 403);
   assert.equal((await s.get('/api/me', admin.cookie)).status, 401, 'password sessions end');
   assert.equal((await s.put('/api/settings/oidc', { on: false }, cookie)).status, 400, 'never turn off both');
   await s.stop();
-  const rescue = await startServer({ dir: s.dir, env: { SECRET_KEY: s.key, PASSWORD_LOGIN: 'true' } });
+  const rescue = await startServer({ dir: s.dir, env: { SECRET_KEY: s.key, LOGIN_METHODS: 'password,passkey,sso' } });
   assert.equal((await rescue.login(admin.username, admin.password)).body.step, 'code', 'emergency exit via the variable');
 });

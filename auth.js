@@ -41,11 +41,45 @@ const OIDC = {
   defaultRole: ROLES.includes(env.OIDC_DEFAULT_ROLE) ? env.OIDC_DEFAULT_ROLE : 'editor',
   autoCreate: bool(env.OIDC_AUTO_CREATE, true),
   autoRedirect: bool(env.OIDC_AUTO_REDIRECT, false),
-  get enabled() { return !!(this.on && this.issuer && this.clientId); },
+  get configured() { return !!(this.on && this.issuer && this.clientId); },
+  get enabled() { return this.configured && allow('sso'); },
 };
-// Is signing in with a password (and passkey) allowed? From the environment – if PASSWORD_LOGIN is not set, from the app.
-const passwordFromEnv = !!(env.PASSWORD_LOGIN || '').trim();
-let PASSWORD_LOGIN = passwordFromEnv ? bool(env.PASSWORD_LOGIN.trim(), true) : true;
+
+// Ways to sign in that are allowed. Order: LOGIN_METHODS → PASSWORD_LOGIN (deprecated) → settings.json → all.
+//   password: with a second step if it is set up or required (a passkey can be that step, even without “passkey” here)
+//   passkey:  directly with a passkey. Without “password”, a password only serves to set up the first passkey (see startPassword)
+const WAYS = ['password', 'passkey', 'sso'];
+const ALL_WAYS = WAYS.join(',');
+const methodsEnv = settings.fromEnv('LOGIN_METHODS'), oldEnv = settings.fromEnv('PASSWORD_LOGIN');
+const waysFromEnv = methodsEnv ? 'LOGIN_METHODS' : oldEnv ? 'PASSWORD_LOGIN' : '';
+let ways = new Set(WAYS);
+const allow = w => ways.has(w);
+// A typo must neither lock everyone out nor silently allow something → better not start
+function readWays(value, where) {
+  const list = String(value).toLowerCase().split(/[\s,]+/).filter(Boolean).map(w => ({ passwords: 'password', passkeys: 'passkey', oidc: 'sso' }[w] || w));
+  const wrong = list.find(w => !WAYS.includes(w));
+  if (!list.length || wrong !== undefined) {
+    console.error(`\n${txLog`ERROR: ${where} contains “${wrong ?? ''}”. Possible are password, passkey and sso, separated by commas, e.g. passkey,sso.`}\n`);
+    process.exit(1);
+  }
+  return new Set(WAYS.filter(w => list.includes(w)));
+}
+async function loadWays() {
+  if (oldEnv) {
+    const same = bool(oldEnv, true) ? ALL_WAYS : 'sso';
+    if (!methodsEnv) ways = readWays(same, 'PASSWORD_LOGIN');
+    console.warn(methodsEnv ? txLog('PASSWORD_LOGIN is deprecated and is ignored because LOGIN_METHODS is set. Please remove it.')
+      : txLog`PASSWORD_LOGIN is deprecated and will be removed in a later version. Please use this instead: LOGIN_METHODS=${same}`);
+  }
+  if (methodsEnv) ways = readWays(methodsEnv, 'LOGIN_METHODS');
+  // The app used to save “passwordLogin” – take it over once
+  const saved = settings.get('loginMethods'), old = settings.get('passwordLogin');
+  if (saved === undefined && old !== undefined)
+    await settings.change(() => ({ passwordLogin: undefined, loginMethods: String(old) === 'false' ? 'sso' : undefined })).catch(e => console.error('settings.json:', e.message));
+  const now = str(settings.get('loginMethods')) || (Array.isArray(saved) ? saved.join() : '') || (String(old) === 'false' ? 'sso' : '');   // empty = not set
+  if (!waysFromEnv && now.trim()) ways = readWays(now, txLog`“${'loginMethods'}” in settings.json`);
+}
+const wayNames = () => WAYS.filter(allow).map(w => ({ password: txLog('Password'), passkey: 'Passkey', sso: 'SSO' })[w]).join(', ');
 
 // Input from requests: only real text/numbers, everything else (objects, lists …) counts as empty
 const str = v => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
@@ -90,7 +124,7 @@ async function init() {
   }
   // Recovery codes belong to the account, not just to the authenticator app
   for (const u of db.users) if (u.totp && u.totp.recovery) { u.recovery = u.totp.recovery; delete u.totp.recovery; }
-  if (!passwordFromEnv) PASSWORD_LOGIN = String(settings.get('passwordLogin')) !== 'false';
+  await loadWays();
   await openVault();
   await loadOidc();
   try { sessions = JSON.parse(await fsp.readFile(SESSIONS_FILE, 'utf8')); } catch { sessions = {}; }
@@ -108,8 +142,14 @@ async function init() {
     await createUser({ username: u, name: u, role: 'admin', password: p });
     console.log(txLog`Administrator “${u}” was created.`);
   }
-  if (!PASSWORD_LOGIN && !OIDC.enabled && db.users.length) console.error(txLog('ATTENTION: Password sign-in is turned off, but SSO is not active – nobody can sign in. Set PASSWORD_LOGIN=true and restart.'));
-  if (PASSWORD_LOGIN && general.require2fa === 'off') console.warn(txLog('WARNING: Two-factor authentication is not required for anyone, not even for administrators (REQUIRE_2FA). This is not recommended: a guessed or stolen password is then enough for full access.'));
+  if (ways.size < WAYS.length) console.log(txLog`Allowed ways to sign in: ${wayNames()} (${waysFromEnv || 'settings.json'}).`);
+  if (onlySso() && !OIDC.enabled) console.error(txLog`ATTENTION: Only SSO is allowed, but SSO is not set up – nobody can sign in. Set LOGIN_METHODS=${ALL_WAYS} and restart.`);
+  if (passkeyOnly()) {
+    let u; try { u = general.baseUrl && new URL(general.baseUrl); } catch {}
+    if (!u) console.warn(txLog('Passkeys are required and only work over HTTPS with a domain name. Set BASE_URL so that the address is fixed.'));
+    else if (!goodForPasskeys(u)) console.error(txLog`ATTENTION: Passkeys need HTTPS and a domain name, but BASE_URL is ${general.baseUrl} – nobody can sign in with a passkey. Correct it, or set LOGIN_METHODS=${ALL_WAYS} and restart.`);
+  }
+  if (allow('password') && general.require2fa === 'off') console.warn(txLog('WARNING: Two-factor authentication is not required for anyone, not even for administrators (REQUIRE_2FA). This is not recommended: a guessed or stolen password is then enough for full access.'));
   if (OIDC.enabled) console.log(txLog`OIDC login active (${OIDC.issuer}).`);
   for (const names of sharedMails()) console.warn(txLog`WARNING: These accounts share an email address: ${names.join(', ')}. Please change it in the user management.`);
   if (!db.users.length) console.log(txLog('No users yet – an administrator is created on the first visit.'));
@@ -121,7 +161,7 @@ let vault = null, unreadable = 0;   // unreadable: accounts whose entry does not
 async function openVault() {
   const has = db.users.some(u => u.totp && String(u.totp.secret).startsWith('enc1:')) || (!oidcFromEnv.length && !!settings.get('oidc')?.secret);
   // With SSO only there is no 2FA in MD Notes – then it also works without a key
-  try { vault = vaultLib.open({ env, required: PASSWORD_LOGIN, hasEncrypted: has }); }
+  try { vault = vaultLib.open({ env, required: !onlySso(), hasEncrypted: has }); }
   catch (e) {
     if (!(e instanceof vaultLib.VaultError)) throw e;
     console.error(`\n${txLog`ERROR: ${e.message}`}\n`);
@@ -144,7 +184,7 @@ async function openVault() {
     + `  ${txLog('Enter the previous key. Until then, only recovery codes are valid for these accounts. If it is lost: README, “Secret key”.')}`);
 }
 const secretOf = u => (vault.isSealed(u.totp.secret) ? vault.unseal(u.totp.secret, u.id) : u.totp.secret);
-// Without a key (only possible with PASSWORD_LOGIN=false) don't set anything up – nothing is ever stored in plain text
+// Without a key (only possible with LOGIN_METHODS=sso) don't set anything up – nothing is ever stored in plain text
 function needVault() {
   if (!vault.ready) throw new HttpError(503, tx('Two-factor authentication can’t be set up because the secret key is missing on the server (see README).'));
 }
@@ -215,15 +255,21 @@ function checkPasswordRules(pw) {
 
 const publicUser = u => u && ({
   id: u.id, username: u.username, name: u.name || u.username, email: u.email || '', role: u.role,
-  sso: !!u.oidc, hasPassword: !!u.passwordHash, disabled: !!u.disabled, created: u.created, lastLogin: u.lastLogin || null,
+  sso: !!u.oidc, hasPassword: pwOf(u), startPassword: startPassword(u), disabled: !!u.disabled, created: u.created, lastLogin: u.lastLogin || null,
   prefs: u.prefs || {},
   // only the status – keys and recovery codes never leave the server through this interface
   totp: !!u.totp, passkeys: keysOf(u).length, recoveryLeft: (u.recovery || []).length, need2fa: needs2fa(u),
 });
 const keysOf = u => u.passkeys || [];
 const hasSecond = u => !!u.totp || keysOf(u).length > 0;
+// Can the account sign in with its password? If passwords are not allowed, a saved one doesn't count
+const pwOf = u => allow('password') && !!u.passwordHash;
+// Passkeys but no passwords: whoever has no passkey yet uses the password one last time to set up the first one
+const passkeyOnly = () => allow('passkey') && !allow('password');
+const onlySso = () => !allow('password') && !allow('passkey');
+const startPassword = u => passkeyOnly() && !!u.passwordHash && !keysOf(u).length;
 // Without a password (passkey or SSO only) the question doesn't arise: a passkey is already both, with SSO the provider decides
-const needs2fa = u => !!u.passwordHash && (general.require2fa === 'all' || (general.require2fa === 'admin' && u.role === 'admin'));
+const needs2fa = u => pwOf(u) && (general.require2fa === 'all' || (general.require2fa === 'admin' && u.role === 'admin'));
 // Names end up in Git, in “last edited” and in the live display: no control characters
 const cleanName = s => str(s).replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 const cleanEmail = s => str(s).replace(/[\x00-\x20\x7f<>]/g, '').slice(0, 200);
@@ -319,6 +365,8 @@ function capSessions() {
   for (const s of Object.values(sessions)) if (s.exp > max) s.exp = max;
 }
 
+// Which of the allowed ways does a session belong to?
+const wayOf = s => (s.via === 'passkey' ? 'passkey' : !s.via || s.via === 'sso' ? 'sso' : 'password');
 // via: how the sign-in came about – 'password' (password only), '2fa' (password + second factor), 'passkey' or 'sso'
 function startSession(req, res, user, via) {
   if (!['password', '2fa', 'passkey', 'sso'].includes(via)) throw new Error('startSession without a sign-in method');
@@ -340,6 +388,8 @@ function getUser(req) {
   if (!u || u.disabled) return null;
   // Sessions from before the 2FA requirement are no longer valid (except for SSO-only accounts): sign in again once
   if (!s.via && !(u.oidc && !u.passwordHash)) { delete sessions[key]; saveSessions(); return null; }
+  // This way to sign in is no longer allowed
+  if (!allow(wayOf(s))) { delete sessions[key]; saveSessions(); return null; }
   // The second factor is required (made administrator or REQUIRE_2FA=all), but this session was created without it
   if (s.via !== 'sso' && needs2fa(u) && (s.via === 'password' || !hasSecond(u))) { delete sessions[key]; saveSessions(); return null; }
   // sliding expiry: extend once a day. SSO sessions, however, end at a fixed time so that the provider regularly decides
@@ -439,8 +489,10 @@ function useTicket(token, kinds) {
 }
 function dropTicketsOf(uid) { for (const [k, t] of tickets) if (t.uid === uid) tickets.delete(k); }
 
-// Answer after the password if the second factor is required but not set up yet: app or passkey
+// Answer after the password if the second factor is required but not set up yet: app or passkey.
+// Without password sign-in, only a passkey is possible.
 function setupStep(req, user) {
+  if (passkeyOnly()) { relyingParty(req); return { step: 'passkey', token: newTicket(user, 'setup'), passkey: true, account: user.username }; }
   const secret = totp.newSecret();
   return { step: 'setup', token: newTicket(user, 'setup', { secret }), passkey: !!passkeysHere(req), ...setupInfo(user, secret) };
 }
@@ -525,10 +577,12 @@ async function applyResetFile() {
 
 // ---------- Passkeys ----------
 // A passkey signs in on its own (device + fingerprint/PIN) and counts as the second step after a password.
-// It is tied to one address. It is only offered if signing in with a password is allowed – PASSWORD_LOGIN=false means “SSO only”.
+// It is tied to one address. With SSO only, passkeys are not possible either.
 
 const passwordOff = () => new HttpError(403, tx('Password sign-in is turned off.'));
-function needPasskeys() { if (!PASSWORD_LOGIN || !vault.ready) throw new HttpError(403, tx('Passkeys are turned off on this server.')); }
+const passkeyOff = () => new HttpError(403, tx('Signing in directly with a passkey is turned off.'));
+const goodForPasskeys = u => !net.isIP(u.hostname.replace(/^\[|\]$/g, '')) && (u.protocol === 'https:' || u.hostname === 'localhost');
+function needPasskeys() { if (onlySso() || !vault.ready) throw new HttpError(403, tx('Passkeys are turned off on this server.')); }
 
 // Address that passkeys are valid for: BASE_URL, otherwise the one in use. Throws if it is not possible here.
 function relyingParty(req) {
@@ -536,8 +590,7 @@ function relyingParty(req) {
   let here, base;
   try { here = new URL(requestOrigin(req)); base = general.baseUrl ? new URL(general.baseUrl) : here; } catch { throw new HttpError(400, tx('Invalid address')); }
   if (here.hostname !== base.hostname) throw new HttpError(400, tx`Passkeys only work at ${base.origin}.`);
-  const local = base.hostname === 'localhost';
-  if (net.isIP(base.hostname.replace(/^\[|\]$/g, '')) || (base.protocol !== 'https:' && !local))
+  if (!goodForPasskeys(base))
     throw new HttpError(400, tx('Passkeys need HTTPS and a domain name. If MD Notes already runs that way, set the public address (BASE_URL).'));
   return { id: base.hostname, origin: base.origin };
 }
@@ -628,7 +681,7 @@ function needSudo(req) {
 const confirmCtx = (req, user) => `confirm:${user.id}:${req.sessionKey}`;
 async function confirmIdentity(req, user, b) {
   if (b.passkey) { checkPasskey(b.passkey, confirmCtx(req, user), user); return; }
-  if (!user.passwordHash) throw new HttpError(400, tx('Please confirm this with your passkey.'));
+  if (!pwOf(user)) throw new HttpError(400, tx('Please confirm this with your passkey.'));
   await confirmPassword(user, str(b.password), tx('The password is wrong.'));
   if (hasSecond(user)) { try { checkSecond(user, b.code); } finally { saveUsersLater(); } }
 }
@@ -678,25 +731,32 @@ async function getJwks(force) {
 const oidcId = () => (vault.ready ? vault.mac('oidc:' + JSON.stringify([OIDC.issuer, OIDC.clientId, OIDC.clientSecret, OIDC.scopes, OIDC.groupsClaim, OIDC.adminGroup, OIDC.allowedGroups])).slice(0, 16) : '');
 const ssoProven = (req, user) => { const s = sessions[req.sessionKey]; return OIDC.enabled && user.role === 'admin' && !!s && s.via === 'sso' && !!s.sso && s.sso === oidcId(); };
 
-// Allow or turn off signing in with a password and passkey
-async function setPasswordLogin(req, user, allowed) {
-  if (passwordFromEnv) throw new HttpError(409, tx('This is set by the environment variable PASSWORD_LOGIN and can’t be changed here.'));
-  if (typeof allowed !== 'boolean') throw new HttpError(400, tx('Invalid setting.'));
-  if (allowed === PASSWORD_LOGIN) return;
+// Way that this administrator is signed in with right now, i.e. that certainly works
+function provenWay(req, user) {
+  const s = sessions[req.sessionKey], w = s && wayOf(s);
+  return w === 'sso' && !ssoProven(req, user) ? null : w;
+}
+// Choose the allowed ways to sign in
+async function setWays(req, user, list) {
+  if (waysFromEnv) throw new HttpError(409, tx`This is set by the environment variable ${waysFromEnv} and can’t be changed here.`);
+  if (!Array.isArray(list) || list.some(w => !WAYS.includes(w))) throw new HttpError(400, tx('Invalid setting.'));
+  if (!list.length) throw new HttpError(400, tx('At least one way to sign in has to stay allowed.'));
+  const next = new Set(WAYS.filter(w => list.includes(w)));
+  if (WAYS.every(w => next.has(w) === allow(w))) return;
   await settings.change(() => {
-    if (allowed && !vault.ready) throw new HttpError(503, tx('The secret key is missing on the server (see README). Without it, signing in with a password is not possible.'));
-    if (!allowed && !OIDC.enabled) throw new HttpError(400, tx('Set up SSO first. Otherwise nobody could get in any more.'));
-    if (!allowed && !ssoProven(req, user)) throw new HttpError(400, tx('First sign in via SSO with an administrator account. This makes sure that someone can still get in afterwards.'));
-    return { passwordLogin: allowed };
+    if ((next.has('password') || next.has('passkey')) && !vault.ready) throw new HttpError(503, tx('The secret key is missing on the server (see README). Only SSO is possible without it.'));
+    // Whoever takes something away must be signed in with something that stays
+    if (WAYS.some(w => allow(w) && !next.has(w)) && !next.has(provenWay(req, user)))
+      throw new HttpError(400, tx('First sign in yourself with one of the ways that stay allowed. This makes sure that someone can still get in afterwards.'));
+    return { loginMethods: [...next].join(','), passwordLogin: undefined };
   }, () => {
-    PASSWORD_LOGIN = allowed;
-    if (allowed) return;
-    // From now on SSO only: whoever is signed in with a password or passkey has to sign in again
-    tickets.clear();
-    for (const [k, s] of Object.entries(sessions)) if (s.via !== 'sso') delete sessions[k];
+    ways = next;
+    // Whoever is signed in another way has to sign in again
+    tickets.clear(); pending.clear();
+    for (const [k, s] of Object.entries(sessions)) if (!allow(wayOf(s))) delete sessions[k];
     saveSessions();
   });
-  settings.logChange(txLog('password sign-in'), user);
+  settings.logChange(txLog('ways to sign in'), user);
 }
 
 // ---------- General settings from the app ----------
@@ -706,7 +766,7 @@ function generalView(req) {
   return {
     env: settings.generalLocked, vars: Object.fromEntries(Object.entries(settings.GENERAL).map(([k, g]) => [k, g.env])), values: { ...general },
     server: Object.values(settings.server), docker, file: path.join(settings.BASE_DIR, 'settings.json'),
-    viaProxy: !!req.headers['x-forwarded-for'], passwordLogin: PASSWORD_LOGIN,
+    viaProxy: !!req.headers['x-forwarded-for'], loginMethods: [...ways],
   };
 }
 const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
@@ -738,10 +798,10 @@ async function saveGeneral(req, b, by) {
   if (next.baseUrl) {
     const host = new URL(next.baseUrl).hostname, why = [];
     if (next.baseUrl !== origin) {
-      if (!PASSWORD_LOGIN) throw new HttpError(400, tx`You have opened MD Notes at ${origin || tx('another address')}. Because only SSO is allowed, the new address can only be changed if you enter it there. This makes sure that it works.`);
+      if (!allow('password')) throw new HttpError(400, tx`You have opened MD Notes at ${origin || tx('another address')}. Because passwords are turned off, the new address can only be changed if you enter it there. This makes sure that it works.`);
       why.push(tx`You have opened MD Notes at ${origin || tx('another address')}. SSO and passkeys will then only work at ${next.baseUrl}.`);
     }
-    const stuck = db.users.filter(u => !u.disabled && !u.passwordHash && !u.oidc && keysOf(u).length && !keysOf(u).some(k => k.rpId === host));
+    const stuck = db.users.filter(u => !u.disabled && !pwOf(u) && !u.oidc && keysOf(u).length && !keysOf(u).some(k => k.rpId === host));
     if (stuck.length) why.push(tx`${stuck.length === 1 ? tx('One account has') : stuck.length + ` ${tx('accounts have')}`} no password and only passkeys for another address (${stuck.slice(0, 5).map(u => u.username).join(', ')}${stuck.length > 5 ? ' …' : ''}). They could no longer get in until you reset their access.`);
     if (why.length && b.force !== true) throw new HttpError(422, why.join(' '));
   }
@@ -779,12 +839,13 @@ async function loadOidc() {
 
 // What the app shows. The secret itself never leaves the server.
 function oidcView(req, user) {
-  const { clientSecret, enabled, on, ...values } = OIDC;
+  const { clientSecret, enabled, configured, on, ...values } = OIDC;
   return {
-    env: oidcFromEnv, vars: OIDC_VARS, values: { ...values, on: oidcFromEnv.length ? enabled : !!settings.get('oidc')?.on }, enabled,
+    env: oidcFromEnv, vars: OIDC_VARS, values: { ...values, on: oidcFromEnv.length ? configured : !!settings.get('oidc')?.on }, enabled, configured,
     hasSecret: !!clientSecret || (!oidcFromEnv.length && !!settings.get('oidc')?.secret), secretUnreadable: oidcSecretBad,
     redirectUri: redirectUri(req), baseUrl: !!general.baseUrl, linked: db.users.filter(u => u.oidc).length,
-    passwordLogin: PASSWORD_LOGIN, passwordEnv: passwordFromEnv, ssoProven: ssoProven(req, user), unlinked: db.users.filter(u => !u.oidc && !u.disabled).length,
+    // accounts: what each active account could sign in with – p password, k passkey, s SSO
+    login: { methods: [...ways], env: waysFromEnv, mine: provenWay(req, user) || null, accounts: db.users.filter(u => !u.disabled).map(u => (u.passwordHash ? 'p' : '') + (keysOf(u).length ? 'k' : '') + (u.oidc ? 's' : '')) },
   };
 }
 const oneLine = (v, max = 300) => str(v).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max);
@@ -822,7 +883,7 @@ async function saveOidc(b, by) {
   if (next.on && !(issuer && next.clientId)) throw new HttpError(400, tx('Issuer URL and client ID are required.'));
   if (!scopes.split(' ').includes('openid')) throw new HttpError(400, tx('The scopes must include “openid”.'));
   const force = b.force === true;
-  const keepWayIn = () => { if (!next.on && !PASSWORD_LOGIN) throw new HttpError(400, tx('Password sign-in is turned off. Without SSO, nobody could get in any more.')); };
+  const keepWayIn = () => { if (!next.on && onlySso()) throw new HttpError(400, tx('Only SSO is allowed. Without it, nobody could get in any more.')); };
   keepWayIn();
   // Secret: new value, null = remove, empty = keep
   const secret = oneLine(b.clientSecret, 1000);
@@ -836,14 +897,14 @@ async function saveOidc(b, by) {
     next.secret = old.secret;
   }
   if (settings.get('oidc') && JSON.stringify(Object.entries(next).sort()) === JSON.stringify(Object.entries(old).sort())) return;   // nothing changed
-  // Without password sign-in, a wrong address would lock everyone out – then there is no “save anyway”
+  // If only SSO is allowed, a wrong address would lock everyone out – then there is no “save anyway”
   // “Anyway” only applies if the provider can't be reached right now (422) – not if it calls itself something else
   let checked = true;
-  if (next.on) try { await probeOidc(issuer); } catch (e) { if (e.status !== 422 || !force || !PASSWORD_LOGIN) throw e; checked = false; }
+  if (next.on) try { await probeOidc(issuer); } catch (e) { if (e.status !== 422 || !force || onlySso()) throw e; checked = false; }
   await settings.change(() => {
     if (gen !== oidcGen) throw new HttpError(409, tx('Someone else just changed the SSO settings. Please open them again.'));
-    keepWayIn();   // password sign-in may have been turned off in the meantime
-    if (!checked && !PASSWORD_LOGIN) throw new HttpError(409, tx('Password sign-in was just turned off. Please open the settings again.'));
+    keepWayIn();   // the allowed ways may have changed in the meantime
+    if (!checked && onlySso()) throw new HttpError(409, tx('The allowed ways to sign in were just changed. Please open the settings again.'));
     return { oidc: next };
   }, loadOidc);
   settings.logChange('SSO', by);
@@ -997,7 +1058,11 @@ async function handlePublic(req, res, url, serveStatic) {
   }
 
   if (p === '/auth/config' && m === 'GET') {
-    json(res, 200, { setup: db.users.length === 0, password: PASSWORD_LOGIN || db.users.length === 0, passkeys: !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name } : null,
+    let passkeyProblem = null;   // passkeys are required but don't work at this address: say why
+    if (passkeyOnly()) try { relyingParty(req); } catch (e) { passkeyProblem = e.message; }
+    // start: a password is only accepted for setting up the first passkey
+    json(res, 200, { setup: db.users.length === 0, password: allow('password'), start: passkeyOnly() && !passkeyProblem, passkeyProblem,
+      passkeys: !!passkeysHere(req), passkeyLogin: allow('passkey') && !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name } : null,
       baseUrl: general.baseUrl || null, origin: requestOrigin(req) });
     return true;
   }
@@ -1005,16 +1070,18 @@ async function handlePublic(req, res, url, serveStatic) {
   // Initial setup: first administrator
   if (p === '/auth/setup' && m === 'POST') {
     if (db.users.length) throw new HttpError(403, tx('The setup is already completed.'));
+    if (onlySso()) throw new HttpError(403, tx('Only SSO is allowed. The first administrator signs in that way.'));
     needVault();
+    if (passkeyOnly()) relyingParty(req);   // before creating an account that could not be used
     const b = await readJson(req);
     const user = await createUser({ username: b.username, name: b.name, password: b.password, role: 'admin', onlyFirst: true });
-    if (needs2fa(user)) json(res, 200, setupStep(req, user));
+    if (needs2fa(user) || passkeyOnly()) json(res, 200, setupStep(req, user));
     else await passwordOnly(req, res, user);
     return true;
   }
 
   if (p === '/auth/login' && m === 'POST') {
-    if (!PASSWORD_LOGIN && db.users.length) throw passwordOff();
+    if (onlySso()) throw passwordOff();
     const b = await readJson(req);
     await applyResetFile();
     const name = str(b.username).trim().slice(0, 100), dev = knownDevice(req, byName(name));
@@ -1028,9 +1095,16 @@ async function handlePublic(req, res, url, serveStatic) {
       keys.forEach(noteFail);
       throw new HttpError(401, tx('The username or password is wrong.'));
     });
-    if (!PASSWORD_LOGIN) throw passwordOff();   // turned off during the check
+    if (onlySso()) throw passwordOff();   // turned off during the check
     if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
     keys.forEach(k => fails.delete(k));
+    if (passkeyOnly()) {
+      // The password alone gets nobody in, it only allows setting up the first passkey – with 2FA only after the code
+      if (keysOf(user).length) throw new HttpError(403, tx('Passwords are turned off here. Please sign in with your passkey. If you no longer have it, an administrator can reset your access.'));
+      needVault(); relyingParty(req);
+      json(res, 200, user.totp ? { step: 'code', token: newTicket(user, 'code'), totp: true, passkey: false, recoveryLeft: (user.recovery || []).length } : setupStep(req, user));
+      return true;
+    }
     // The password is correct. With a second factor (set up or required) you are only signed in after the next step, though.
     if (hasSecond(user)) {
       const here = passkeysHere(req);
@@ -1045,12 +1119,13 @@ async function handlePublic(req, res, url, serveStatic) {
   // Passkey: challenge for the browser – without a ticket for signing in directly, with a ticket as the second step or for setting it up
   if (p === '/auth/passkey/options' && m === 'POST') {
     const b = await readJson(req);
-    if (!b.token) { json(res, 200, askOptions(req, 'login')); return true; }
+    if (!b.token) { if (!allow('passkey')) throw passkeyOff(); json(res, 200, askOptions(req, 'login')); return true; }
     const { t, user } = useTicket(b.token, ['code', 'setup']), ctx = `${t.kind}:${sha(str(b.token))}`;
     json(res, 200, t.kind === 'setup' ? createOptions(req, ctx, user) : askOptions(req, ctx, user));
     return true;
   }
   if (p === '/auth/passkey/login' && m === 'POST') {
+    if (!allow('passkey')) throw passkeyOff();
     const b = await readJson(req);
     await applyResetFile();
     const user = checkPasskey(b.passkey, 'login');
@@ -1065,10 +1140,29 @@ async function handlePublic(req, res, url, serveStatic) {
   // Step 2: code from the app, passkey or recovery code – or setting up the app or a passkey
   if (p === '/auth/2fa' && m === 'POST') {
     const b = await readJson(req);   // Tickets only exist after a permitted first step
+    if (onlySso()) throw passwordOff();
     const { t, user, drop } = useTicket(b.token, ['code', 'setup']);
-    if (t.kind === 'setup' ? hasSecond(user) : !hasSecond(user)) { drop(); throw new HttpError(410, tx('The 2FA of this account was changed in the meantime. Please sign in again.')); }
+    const first = passkeyOnly();   // sets up the first passkey
+    if (first ? keysOf(user).length || (t.kind === 'code' && !user.totp) : t.kind === 'setup' ? hasSecond(user) : !hasSecond(user)) { drop(); throw new HttpError(410, tx('The 2FA of this account was changed in the meantime. Please sign in again.')); }
     if (++t.tries > TICKET_TRIES) { drop(); throw new HttpError(410, tx('Too many wrong codes. Please sign in again.')); }
     const ctx = `${t.kind}:${sha(str(b.token))}`;
+    if (first) {
+      if (t.kind === 'code') {
+        checkSecond(user, b.code);
+        drop(); saveUsersLater();
+        json(res, 200, setupStep(req, user));
+        return true;
+      }
+      if (!b.passkey) throw new HttpError(400, tx('Please set up a passkey.'));
+      addPasskey(req, user, b.passkey, b.name, ctx);
+      user.passwordHash = null; user.totp = null; user.recovery = [];   // no longer valid from now on
+      dropTicketsOf(user.id);
+      rememberDevice(req, res, user);
+      startSession(req, res, user, 'passkey');
+      await saveUsersP;
+      json(res, 200, { ok: true });
+      return true;
+    }
     let recovery, used;
     if (t.kind === 'setup') recovery = b.passkey ? addPasskey(req, user, b.passkey, b.name, ctx) : confirmSecret(user, t.secret, b.code);
     else if (b.passkey) checkPasskey(b.passkey, ctx, user);
@@ -1157,7 +1251,7 @@ async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
   if (p === '/api/me' && m === 'GET') {
-    json(res, 200, { user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, passwordLogin: PASSWORD_LOGIN, passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name } : null });
+    json(res, 200, { user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name } : null });
     return true;
   }
   if (p === '/api/me' && m === 'POST') {
@@ -1174,7 +1268,7 @@ async function handleApi(req, res, url, user) {
     if (b.newPassword !== undefined) {
       // SSO accounts: no password set by the user. Otherwise people could still get in after being blocked at the provider,
       // and a stolen session could be turned into permanent access.
-      if (!user.passwordHash) throw new HttpError(403, keysOf(user).length ? tx('Your account has no password.') : tx('You sign in via SSO. Only an administrator can assign a password.'));
+      if (!pwOf(user)) throw new HttpError(403, keysOf(user).length ? tx('Your account has no password.') : tx('You sign in via SSO. Only an administrator can assign a password.'));
       await confirmPassword(user, str(b.currentPassword), tx('The current password is wrong.'));
       checkPasswordRules(b.newPassword);
       newHash = await hashPassword(b.newPassword);
@@ -1206,7 +1300,7 @@ async function handleApi(req, res, url, user) {
   if (p === '/api/me/confirm' && m === 'POST') {
     const b = await readJson(req);
     // A new SSO sign-in counts as confirmation too (startSession)
-    if (!PASSWORD_LOGIN || !(user.passwordHash || keysOf(user).length)) throw new HttpError(400, tx('Sign in via SSO once more to confirm.'));
+    if (onlySso() || !(pwOf(user) || keysOf(user).length)) throw new HttpError(400, tx('Sign in via SSO once more to confirm.'));
     await confirmIdentity(req, user, b);
     const s = sessions[req.sessionKey];
     if (s) { s.sudo = Date.now(); saveSessions(); }
@@ -1218,7 +1312,7 @@ async function handleApi(req, res, url, user) {
   // Ways to sign in for your own account. Every change needs a fresh confirmation (confirmIdentity).
   if (p.startsWith('/api/me/2fa/') && m === 'POST') {
     const b = await readJson(req);
-    if (!user.passwordHash) throw new HttpError(400, tx('2FA is only available when signing in with a password.'));
+    if (!pwOf(user)) throw new HttpError(400, tx('2FA is only available when signing in with a password.'));
     if (p === '/api/me/2fa/start') {
       needVault();
       await confirmIdentity(req, user, b);
@@ -1263,7 +1357,7 @@ async function handleApi(req, res, url, user) {
   if (/^\/api\/me\/(passkeys|password)\//.test(p) && m === 'POST') {
     const b = await readJson(req), here = keysOf(user);
     // Not for SSO-only accounts: otherwise people could still get in with the passkey after being blocked at the provider
-    if (!user.passwordHash && !here.length) throw new HttpError(403, tx('You sign in via SSO. You manage passkeys there.'));
+    if (!pwOf(user) && !here.length) throw new HttpError(403, tx('You sign in via SSO. You manage passkeys there.'));
     const regCtx = `new:${user.id}:${req.sessionKey}`;
     if (p === '/api/me/passkeys/ask') { json(res, 200, askOptions(req, confirmCtx(req, user), user)); return true; }
     if (p === '/api/me/passkeys/start') {
@@ -1287,7 +1381,7 @@ async function handleApi(req, res, url, user) {
       const check = () => {
         if (!keysOf(user).some(k => k.id === id)) throw new HttpError(404, tx('This passkey no longer exists.'));
         if (keysOf(user).length > 1) return;
-        if (!user.passwordHash) throw new HttpError(400, tx('This is your only way in. Set up another passkey or set a password first.'));
+        if (!pwOf(user)) throw new HttpError(400, tx('This is your only way in. Set up another passkey or set a password first.'));
         if (needs2fa(user) && !user.totp) throw new HttpError(400, tx('A second factor is required for your account. Set up the authenticator app or another passkey first.'));
       };
       check();
@@ -1304,6 +1398,7 @@ async function handleApi(req, res, url, user) {
     if (p === '/api/me/password/remove') {
       if (!user.passwordHash) throw new HttpError(400, tx('Your account has no password.'));
       if (!here.length) throw new HttpError(400, tx('Set up a passkey first.'));
+      if (!allow('passkey')) throw passkeyOff();   // otherwise you could no longer get in
       checkPasskey(b.passkey, confirmCtx(req, user), user);
       user.passwordHash = null; user.totp = null; user.recovery = [];   // both are only valid together with a password
       dropTicketsOf(user.id); dropSessionsOf(user.id, req.sessionKey);
@@ -1312,6 +1407,7 @@ async function handleApi(req, res, url, user) {
       return true;
     }
     if (p === '/api/me/password/set') {
+      if (!allow('password')) throw passwordOff();
       if (user.passwordHash) throw new HttpError(400, tx('Your account already has a password.'));
       checkPasswordRules(b.newPassword);
       checkPasskey(b.passkey, confirmCtx(req, user), user);
@@ -1331,10 +1427,10 @@ async function handleApi(req, res, url, user) {
     json(res, 200, generalView(req));
     return true;
   }
-  if (p === '/api/settings/password' && m === 'PUT') {
+  if (p === '/api/settings/login' && m === 'PUT') {
     if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     needSudo(req);
-    await setPasswordLogin(req, user, (await readJson(req)).allowed);
+    await setWays(req, user, (await readJson(req)).methods);
     json(res, 200, oidcView(req, user));
     return true;
   }
@@ -1378,7 +1474,7 @@ async function handleApi(req, res, url, user) {
         const newUsername = b.username !== undefined && b.username !== target.username ? cleanUsername(b.username) : target.username;
         if (!findUser(target.id)) throw new HttpError(404, tx('User not found.'));   // deleted in the meantime
         if (b.reset2fa && self) throw new HttpError(400, tx('You change your own 2FA under “My account”.'));
-        if (b.reset2fa && !b.password && !target.passwordHash && !target.oidc)
+        if (b.reset2fa && !b.password && !target.passwordHash && !(target.oidc && allow('sso')))
           throw new HttpError(400, tx('This account has no password. Assign a new one at the same time, otherwise nobody can get in any more.'));
         if (b.role !== undefined && !ROLES.includes(b.role)) throw new HttpError(400, tx('Invalid role.'));
         if (b.disabled !== undefined && self) throw new HttpError(400, tx('You can’t deactivate yourself.'));

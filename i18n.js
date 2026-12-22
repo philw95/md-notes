@@ -4,7 +4,7 @@
 'use strict';
 const { AsyncLocalStorage } = require('async_hooks');
 
-const LANGS = ['de', 'en'];
+const LANGS = ['en', 'de'];
 const DICT = { de: {}, en: require('./lang/en.json') };
 
 // Läuft unverändert auch im Browser (siehe script), darf darum nichts von außen benutzen
@@ -27,7 +27,7 @@ function pick(req, user) {
 }
 
 // Die Sprache gilt für alles, was während einer Anfrage passiert. Außerhalb (Start, Log, automatische Commits) gilt die des Servers.
-let serverLang = /^en/i.test((process.env.SERVER_LANG || '').trim()) ? 'en' : 'de';
+let serverLang = /^de/i.test((process.env.SERVER_LANG || '').trim()) ? 'de' : 'en';
 const setServerLang = l => { serverLang = l; };
 const current = new AsyncLocalStorage();
 const lang = () => current.getStore() || serverLang;

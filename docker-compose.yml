@@ -1,74 +1,74 @@
-# Anleitung: README.md · English guide: README.en.md
+# Guide: README.md · Anleitung auf Deutsch: README.de.md
 services:
   mdnotes:
     build: .
-    # Statt selbst zu bauen das fertige Image von GitHub nehmen: „build: .“ löschen und diese Zeile aktivieren (siehe README)
+    # Use the ready-made image from GitHub instead of building it yourself: delete “build: .” and enable this line (see README)
     # image: ghcr.io/philw95/md-notes:latest
     container_name: mdnotes
     restart: unless-stopped
     ports:
-      # Mit Reverse-Proxy auf demselben Server: "127.0.0.1:3000:3000" (nur der Proxy kommt an den Port), siehe TRUST_PROXY
+      # With a reverse proxy on the same server: "127.0.0.1:3000:3000" (only the proxy can reach the port), see TRUST_PROXY
       - "3000:3000"
     environment:
-      # Notwendig ist nur SECRET_KEY. Fast alles andere lässt sich auch in der App einstellen (Benutzermenü unten links).
-      # Eine hier gesetzte Variable hat immer Vorrang, der Wert ist dann in der App gesperrt.
+      # Only SECRET_KEY is required. Almost everything else can also be set in the app (user menu in the bottom left).
+      # A variable set here always takes precedence, the value is then locked in the app.
 
-      # --- Schlüssel (Pflicht) ---
-      # Verschlüsselt die 2FA-Schlüssel der Benutzer. Er steht in der Datei .env neben dieser Datei:
-      #   SECRET_KEY=...     erzeugen mit:  openssl rand -base64 60 | tr -d '\n'
-      # Gut aufbewahren (Passwortmanager) und nicht zusammen mit ./data sichern!
-      - "SECRET_KEY=${SECRET_KEY:?fehlt - Schluessel erzeugen und in .env eintragen, siehe README}"
-      # Nur beim Wechsel des Schlüssels: bisheriger Schlüssel
+      # --- Key (required) ---
+      # Encrypts the users' 2FA keys. It is stored in the file .env next to this file:
+      #   SECRET_KEY=...     create it with:  openssl rand -base64 60 | tr -d '\n'
+      # Keep it safe (password manager) and don't back it up together with ./data!
+      - "SECRET_KEY=${SECRET_KEY:?missing - create a key and enter it in .env, see README}"
+      # Only while changing the key: previous key
       # - "SECRET_KEY_OLD=${SECRET_KEY_OLD}"
 
-      # Öffentliche Adresse – nötig für OIDC/SSO (Redirect-URI), empfohlen für Passkeys (brauchen HTTPS und einen Domainnamen).
+      # Public address – required for OIDC/SSO (redirect URI), recommended for passkeys (they need HTTPS and a domain name).
       # - BASE_URL=https://notes.example.com
-      # Cookies nur über HTTPS senden: wird automatisch erkannt (auch hinter Reverse-Proxy).
-      # Nur erzwingen, wenn die Seite ausschließlich per https:// erreichbar ist:
+      # Send cookies over HTTPS only: detected automatically (also behind a reverse proxy).
+      # Only force this if the page can be reached exclusively over https://:
       # - COOKIE_SECURE=true
 
-      # Sprache für Log und automatische Git-Versionen / language of the log and automatic Git versions: de, en
-      # - SERVER_LANG=en
+      # Language of the log and the automatic Git versions: en (default) or de. The interface follows each user's browser.
+      # - SERVER_LANG=de
 
-      # Zwei-Faktor-Anmeldung (Authenticator-App oder Passkey): Pflicht nur für Administratoren (admin) oder für alle (all)
-      # false = für niemanden, auch nicht für Administratoren. NICHT EMPFOHLEN: Dann reicht ein gestohlenes Passwort für den vollen Zugriff!
+      # Two-factor authentication (authenticator app or passkey): required for administrators only (admin) or for everyone (all)
+      # false = for nobody, not even administrators. NOT RECOMMENDED: a stolen password is then enough for full access!
       # - REQUIRE_2FA=admin
 
-      # Login-Bremse: Darf X-Forwarded-For die Adresse des Besuchers angeben? Standard ist false – sonst könnte jeder im eigenen
-      # Netz die Sperre je Adresse umgehen. Hinter einem Reverse-Proxy auf true setzen (sonst zählen alle Besucher als eine
-      # Adresse) und den Port oben nur für den Proxy öffnen.
+      # Login throttle: may X-Forwarded-For state the visitor's address? The default is false – otherwise anyone in your own
+      # network could get around the lock per address. Set it to true behind a reverse proxy (otherwise all visitors count as
+      # one address) and open the port above only for the proxy.
       # - TRUST_PROXY=true
 
-      # Erster Administrator (nur beim allerersten Start, wenn noch keine Benutzer existieren).
-      # Weglassen = Einrichtung im Browser.
+      # First administrator (only at the very first start, when there are no users yet).
+      # Leave it out = setup in the browser.
       # - ADMIN_USER=admin
-      # - ADMIN_PASS=${ADMIN_PASS}      # eigenes Passwort in .env eintragen
+      # - ADMIN_PASS=${ADMIN_PASS}      # enter your own password in .env
 
       # --- OIDC / SSO (optional) ---
-      # Geht auch in der App: Benutzermenü → „Anmeldung und SSO“. Ist hier eine OIDC_…-Variable gesetzt, gilt nur diese Datei,
-      # und die App zeigt die Werte nur noch an.
+      # Can also be done in the app: user menu → “Sign-in and SSO”. If an OIDC_… variable is set here, only this file counts,
+      # and the app only shows the values.
       # - OIDC_ISSUER=https://auth.example.com/application/o/mdnotes
       # - OIDC_CLIENT_ID=mdnotes
-      # - OIDC_CLIENT_SECRET=geheim
-      # - OIDC_NAME=Authentik            # Beschriftung des Login-Buttons
-      # - OIDC_ADMIN_GROUP=notes-admins  # Mitglieder werden Administrator
-      # - OIDC_ALLOWED_GROUPS=notes      # nur diese Gruppen dürfen sich anmelden
-      # - OIDC_DEFAULT_ROLE=editor       # Rolle neuer SSO-Benutzer: editor | viewer
-      # - PASSWORD_LOGIN=false           # nur noch SSO erlauben (auch in der App einstellbar; hier gesetzt, gilt nur dieser Wert)
-      # - OIDC_AUTO_REDIRECT=true        # Login-Seite überspringen, direkt zum SSO
+      # - OIDC_CLIENT_SECRET=secret
+      # - OIDC_NAME=Authentik            # text on the login button
+      # - OIDC_ADMIN_GROUP=notes-admins  # members become administrators
+      # - OIDC_ALLOWED_GROUPS=notes      # only these groups may sign in
+      # - OIDC_DEFAULT_ROLE=editor       # role of new SSO users: editor | viewer
+      # - PASSWORD_LOGIN=false           # allow SSO only (can also be set in the app; if set here, only this value counts)
+      # - OIDC_AUTO_REDIRECT=true        # skip the login page, go straight to SSO
 
-      # --- Dateirechte ---
-      # Benutzer/Gruppe, dem die Dateien auf dem Host gehören sollen (Ausgabe von: id -u / id -g)
+      # --- File permissions ---
+      # User/group that should own the files on the host (output of: id -u / id -g)
       - PUID=1000
       - PGID=1000
 
-      # --- Versionierung ---
-      # Geht auch in der App: Benutzermenü → „Versionierung (Git)“. Jeder hier gesetzte Wert ist dort gesperrt.
+      # --- Versioning ---
+      # Can also be done in the app: user menu → “Versioning (Git)”. Every value set here is locked there.
       # - GIT=auto                       # auto | on | off
-      # - GIT_DELAY=60                   # Sekunden ohne Änderung bis zur nächsten Version
-      # - GIT_PUSH=true                  # nach jeder Version an das entfernte Repository übertragen
-      # Private Notizen nicht in Git speichern (empfohlen, wenn GIT_PUSH an ist):
+      # - GIT_DELAY=60                   # seconds without changes until the next version
+      # - GIT_PUSH=true                  # push to the remote repository after every version
+      # Don't store private notes in Git (recommended if GIT_PUSH is on):
       # - GIT_PRIVATE=off
     volumes:
-      - ./notes:/notes   # Markdown-Dateien
-      - ./data:/data     # Benutzer und Sitzungen
+      - ./notes:/notes   # Markdown files
+      - ./data:/data     # users and sessions

@@ -1,8 +1,8 @@
-# Neue Version → fertiges Docker-Image als GitHub-Package
+# New version → ready-made Docker image as a GitHub package
 #
-# Startet, sobald ein Versions-Tag wie v1.2.0 gepusht wird, und stellt danach bereit:
-#   ghcr.io/<name>/<repository>:1.2.0    genau diese Version
-#   ghcr.io/<name>/<repository>:latest   immer die neueste (nicht bei Vorabversionen wie v1.3.0-beta.1)
+# Starts as soon as a version tag such as v1.2.0 is pushed, and then provides:
+#   ghcr.io/<name>/<repository>:1.2.0    exactly this version
+#   ghcr.io/<name>/<repository>:latest   always the newest one (not for pre-releases such as v1.3.0-beta.1)
 name: Docker
 
 on:
@@ -11,14 +11,14 @@ on:
 
 permissions:
   contents: read
-  packages: write   # Package veröffentlichen – der nötige Zugang (GITHUB_TOKEN) kommt automatisch von GitHub
+  packages: write   # publish the package – GitHub provides the required access (GITHUB_TOKEN) automatically
 
 concurrency:
-  group: docker-image   # zwei Versionen kurz nacheinander: der Reihe nach, damit „latest“ stimmt
+  group: docker-image   # two versions in quick succession: one after the other, so that “latest” is right
   cancel-in-progress: false
 
 jobs:
-  # Veröffentlicht wird nur, was alle Prüfungen besteht
+  # Only what passes all checks is published
   checks:
     uses: ./.github/workflows/checks.yml
     permissions:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@v4     # für ARM (Raspberry Pi, Apple Silicon)
+      - uses: docker/setup-qemu-action@v4     # for ARM (Raspberry Pi, Apple Silicon)
       - uses: docker/setup-buildx-action@v4
 
       - uses: docker/login-action@v4
@@ -41,14 +41,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tags festlegen
+      - name: Determine tags
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: type=semver,pattern={{version}}
 
-      - name: Image veröffentlichen
+      - name: Publish image
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -57,8 +57,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-  # Badge in der README und package.json auf die neue Version bringen. Bei „npm version …“ ist das schon passiert,
-  # nötig ist es nur, wenn der Tag direkt auf GitHub angelegt wurde.
+  # Bring the README badges and package.json up to the new version. With “npm version …” this has already happened,
+  # it is only needed if the tag was created directly on GitHub.
   version:
     needs: image
     if: ${{ !contains(github.ref_name, '-') }}
@@ -70,17 +70,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - name: Version eintragen
+      - name: Enter version
         run: |
-          neu="${GITHUB_REF_NAME#v}"
-          alt="$(node -p 'require("./package.json").version')"
-          # nie zurückstellen, z. B. bei einem nachgereichten Update für eine ältere Version
-          # (eine Vorabversion wie 1.2.0-beta.1 gilt als älter als 1.2.0)
-          if [ "$alt" = "${alt%%-*}" ] || [ "${alt%%-*}" != "$neu" ] && [ "$(printf '%s\n' "${alt%%-*}" "$neu" | sort -V | tail -n 1)" = "${alt%%-*}" ]; then
-            echo "Schon aktuell ($alt)"; exit 0
+          new="${GITHUB_REF_NAME#v}"
+          old="$(node -p 'require("./package.json").version')"
+          # never go back, e.g. for a later update of an older version
+          # (a pre-release such as 1.2.0-beta.1 counts as older than 1.2.0)
+          if [ "$old" = "${old%%-*}" ] || [ "${old%%-*}" != "$new" ] && [ "$(printf '%s\n' "${old%%-*}" "$new" | sort -V | tail -n 1)" = "${old%%-*}" ]; then
+            echo "Already up to date ($old)"; exit 0
           fi
-          npm version "$neu" --no-git-tag-version
+          npm version "$new" --no-git-tag-version
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Version $neu in README und package.json" -- README.md README.en.md package.json package-lock.json
+          git commit -m "Version $new in README and package.json" -- README.md README.de.md package.json package-lock.json
           git push

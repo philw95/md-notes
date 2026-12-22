@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baut das Docker-Image und prüft, ob es startet. Aufruf: npm run test:docker
+# Builds the Docker image and checks that it starts. Run with: npm run test:docker
 set -eu
 cd "$(dirname "$0")/.."
 image=md-notes:test name=mdnotes-test port="${PORT:-3999}"
@@ -13,9 +13,9 @@ for _ in $(seq 1 30); do
 done
 docker logs "$name"
 
-check() { if eval "$2" > /dev/null; then echo "ok      $1"; else echo "FEHLER  $1"; exit 1; fi; }
-check 'antwortet und bietet die Einrichtung an'  "curl -fsS http://127.0.0.1:$port/auth/config | grep '\"setup\":true'"
-check 'liefert die Login-Seite auf Deutsch aus'  "curl -fsS -H 'Accept-Language: de' http://127.0.0.1:$port/login | grep '<title>Anmelden'"
-check 'liefert die Login-Seite auf Englisch aus' "curl -fsS -H 'Accept-Language: en' http://127.0.0.1:$port/login | grep '<title>Sign in'"
-check 'Git-Versionierung läuft'                  "docker logs $name 2>&1 | grep 'Git-Versionierung aktiv'"
-check 'läuft nicht als root'                     "[ \"\$(docker exec $name stat -c %u /notes/.git)\" = 1000 ]"
+check() { if eval "$2" > /dev/null; then echo "ok      $1"; else echo "FAILED  $1"; exit 1; fi; }
+check 'responds and offers the setup'     "curl -fsS http://127.0.0.1:$port/auth/config | grep '\"setup\":true'"
+check 'serves the login page in German'   "curl -fsS -H 'Accept-Language: de' http://127.0.0.1:$port/login | grep '<title>Anmelden'"
+check 'serves the login page in English'  "curl -fsS http://127.0.0.1:$port/login | grep '<title>Sign in'"
+check 'Git versioning is active'          "docker logs $name 2>&1 | grep 'Git versioning active'"
+check 'does not run as root'              "[ \"\$(docker exec $name stat -c %u /notes/.git)\" = 1000 ]"

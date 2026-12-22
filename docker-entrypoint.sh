@@ -14,8 +14,8 @@ if [ "$(id -u)" = "0" ]; then
       # nur anpassen, wenn Ordner oder Dateien nicht dem App-Benutzer gehören
       if [ -n "$(find "$d" \( ! -user "$PUID" -o ! -group "$PGID" \) -print -quit 2>/dev/null)" ]; then
         case "$SERVER_LANG" in
-          [eE][nN]*) echo "Adjusting ownership of $d ($PUID:$PGID) ..." ;;
-          *) echo "Passe Besitzrechte von $d an ($PUID:$PGID) ..." ;;
+          [dD][eE]*) echo "Passe Besitzrechte von $d an ($PUID:$PGID) ..." ;;
+          *) echo "Adjusting ownership of $d ($PUID:$PGID) ..." ;;
         esac
         chown -hR "$PUID:$PGID" "$d"   # -h: Verknüpfungen selbst, nie ihr Ziel
       fi

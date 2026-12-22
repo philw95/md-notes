@@ -32,6 +32,15 @@ test('Private Notizen ausschließen – der letzte Stand landet nicht mehr im Ve
   assert.equal(fs.readFileSync(path.join(s.notes, own), 'utf8'), 'ZWEITER', 'die Datei selbst bleibt');
 });
 
+test('Private Notizen wieder einschließen – auch mit der früheren deutschen Zeile in der .gitignore', async () => {
+  const s = await start(), admin = await s.setupAdmin(), file = path.join(s.notes, '.gitignore');
+  await settings(s, admin, { private: false });
+  assert.match(fs.readFileSync(file, 'utf8'), /# added by MD Notes: do not version private notes\n\.private\/\n/);
+  fs.writeFileSync(file, '.trash/\n# von MD Notes: private Notizen nicht versionieren\n.private/\n');
+  assert.equal((await settings(s, admin, { private: true })).body.privateVersioned, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), '.trash/\n');
+});
+
 test('Übertragung: erst nach dem Einschalten, Zugangsdaten bleiben geheim', async () => {
   const s = await start(), admin = await s.setupAdmin(), remote = tempDir(), files = () => git(remote, 'ls-tree', '-r', '--name-only', 'main');
   git(remote, 'init', '-q', '--bare');

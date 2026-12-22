@@ -335,12 +335,13 @@ let gitCfg = { mode: 'off', delay: 60, push: false, private: true, ...GIT_DEFAUL
 // Autor eines Commits. Ein Name, den Git ablehnt, würde das Versionieren verhindern – und die Änderungen landeten
 // später unter dem Namen des Nächsten. Darum hier immer etwas Gültiges liefern.
 const gitText = s => { s = String(s || '').replace(/[\x00-\x1f\x7f-\x9f<>]/g, ' ').replace(/\s+/g, ' ').trim(); return /[\p{L}\p{N}]/u.test(s) ? s : ''; };
-const gitIdent = u => ({ name: gitText(u.name) || gitText(u.username) || txLog('Benutzer'), email: gitText(u.email).replace(/ /g, '') || `${gitText(u.username) || 'benutzer'}@mdnotes.local` });
+const gitIdent = u => ({ name: gitText(u.name) || gitText(u.username) || txLog('Benutzer'), email: gitText(u.email).replace(/ /g, '') || `${gitText(u.username) || 'user'}@mdnotes.local` });
 // Git braucht die Zugangsdaten der App nicht. Nach einem Passwort fragen kann es hier auch nicht – lieber gleich scheitern als hängen
 const GIT_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(SECRET_KEY|OIDC_|ADMIN_|AUTH_)/.test(k))), GIT_TERMINAL_PROMPT: '0' };
 // Fehlermeldung von Git für Log und Oberfläche: ohne Zugangsdaten, die in der Adresse des Repositorys stehen können
 const gitError = e => String(e.stderr || e.message).replace(/\/\/[^/\s]*@/g, '//***@').trim();
-const PRIVATE_MARK = '# von MD Notes: private Notizen nicht versionieren';
+const PRIVATE_MARK = '# added by MD Notes: do not version private notes';
+const PRIVATE_MARKS = [PRIVATE_MARK, '# von MD Notes: private Notizen nicht versionieren'];   // so hieß die Zeile früher
 
 const git = {
   enabled: false, error: '', pushError: '', privateVersioned: true, prefix: '', queue: Promise.resolve(), timer: null, firstChange: 0, lastCommit: null, author: null, coauthors: new Map(),
@@ -410,8 +411,8 @@ const git = {
     if (!gitCfg.private) {
       if (!/^\.private\/?\s*$/m.test(cur)) await fsp.writeFile(gi, cur.replace(/\n?$/, '\n') + `${PRIVATE_MARK}\n.private/\n`);
       await this.run(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.private']);
-    } else if (cur.includes(PRIVATE_MARK)) {
-      await fsp.writeFile(gi, cur.replace(PRIVATE_MARK + '\n.private/\n', ''));
+    } else if (PRIVATE_MARKS.some(m => cur.includes(m))) {
+      await fsp.writeFile(gi, PRIVATE_MARKS.reduce((text, m) => text.replace(m + '\n.private/\n', ''), cur));
     }
     // Was wirklich gilt, entscheidet Git (Rückgabewert 1 = nicht ausgeschlossen)
     const ignored = await this.run(['check-ignore', '-q', '--no-index', '.private/x'], { patterns: true }).then(() => true, e => (e.code === 1 ? false : !gitCfg.private));
@@ -830,7 +831,7 @@ async function api(req, res, url, user) {
   // Bild/Datei-Upload (z. B. per Einfügen aus der Zwischenablage)
   if (p === '/api/upload' && m === 'POST') {
     const dir = q.has('dir') ? q.get('dir') : 'attachments';   // leer = Hauptordner
-    let name = (q.get('name') || 'datei').replace(/[^\w.\-äöüÄÖÜß ()]/g, '_').replace(/^\.+/, '_');
+    let name = (q.get('name') || 'file').replace(/[^\w.\-äöüÄÖÜß ()]/g, '_').replace(/^\.+/, '_');
     name = name.replace(/\.(markdown|mdown|mkd|mkdn|txt)$/i, '.md');   // andere Markdown-Endungen und Text → .md (bearbeitbar)
     const kind = UPLOAD_TYPES[(path.extname(name).slice(1) || '').toLowerCase()];
     if (!kind) throw new HttpError(415, tx`„${name}“ kann nicht hochgeladen werden. ${uploadHint()}`);
@@ -981,7 +982,7 @@ const langScript = {};
 const serveLang = (req, res) => { const l = i18n.lang(); deliver(req, res, langScript[l] ||= asset(Buffer.from(i18n.script(l)), 'lang.js', '', { vary: LANG_VARY }), '.js'); };
 async function serveStatic(req, res, abs) {
   const l = i18n.lang(), help = path.basename(abs) === 'mdhelp.js', page = /\.html$/i.test(abs);
-  if (help && l !== 'de') abs = abs.replace(/js$/, l + '.js');
+  if (help && l !== 'en') abs = abs.replace(/js$/, l + '.js');
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Verboten'));
   let st;
   try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Nicht gefunden')); }
@@ -1098,7 +1099,7 @@ async function handle(req, res) {
 // Start-Notiz: entsteht erst, wenn jemand die App öffnet, dann steht sie in dessen Sprache da
 let emptyAtStart = false, welcomeNote = null;
 async function createWelcome() {
-  const [from, to] = i18n.lang() === 'en' ? ['welcome.en.md', 'Welcome.md'] : ['welcome.md', 'Willkommen.md'];
+  const [from, to] = i18n.lang() === 'de' ? ['welcome.de.md', 'Willkommen.md'] : ['welcome.md', 'Welcome.md'];
   try {
     if ((await walkMd(NOTES_DIR)).length) return;
     await fsp.writeFile(path.join(NOTES_DIR, to), await fsp.readFile(path.join(__dirname, from)), { flag: 'wx' });

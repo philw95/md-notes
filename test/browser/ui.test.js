@@ -1,4 +1,4 @@
-// Oberfläche im echten Browser (Chromium). Schlägt ein Test fehl, liegt ein Bild davon in test/browser/bilder/.
+// Oberfläche im echten Browser (Chromium). Schlägt ein Test fehl, liegt ein Bild davon in test/browser/screenshots/.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,7 +34,7 @@ const ui = (name, run) => test(name, async () => {
     await run(async (...args) => { const p = await open(...args); pages.push(p); return p; });
     assert.deepEqual(pages.flatMap(p => p.errors), [], 'Skriptfehler auf der Seite');
   } catch (e) {
-    for (const [i, p] of pages.entries()) await p.screenshot({ path: path.join(__dirname, 'bilder', `${name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${i + 1}.png`) }).catch(() => {});
+    for (const [i, p] of pages.entries()) await p.screenshot({ path: path.join(__dirname, 'screenshots', `${name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${i + 1}.png`) }).catch(() => {});
     throw e;
   } finally { for (const p of pages) await p.context().close(); }
 });
@@ -151,7 +151,7 @@ const visibleText = page => page.evaluate(() => {
 // Deutsch ist, was Umlaute enthält oder im Wörterbuch nur auf der deutschen Seite vorkommt
 const { en: EN } = require('../../i18n').DICT;
 const words = list => list.flatMap(t => t.replace(/<[^>]*>/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []);
-const english = new Set(words([...Object.values(EN), fs.readFileSync(path.join(__dirname, '../../welcome.en.md'), 'utf8')])), german = new Set(words(Object.keys(EN)).filter(w => !english.has(w)));
+const english = new Set(words([...Object.values(EN), fs.readFileSync(path.join(__dirname, '../../welcome.md'), 'utf8')])), german = new Set(words(Object.keys(EN)).filter(w => !english.has(w)));
 const isGerman = text => /[äöüÄÖÜß„]/.test(text) || words([text.replace(/\b[A-Z_]{2,}\b/g, ' ')]).some(w => german.has(w));   // ohne Namen wie NOTES_DIR und „AM“
 
 ui('Englischer Browser: nirgends bleibt deutscher Text stehen', async open => {

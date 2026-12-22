@@ -1,207 +1,197 @@
-<p align="center"><img src="public/favicon.svg" width="96" height="96" alt="Logo von MD Notes"></p>
+<p align="center"><img src="public/favicon.svg" width="96" height="96" alt="MD Notes logo"></p>
 
 <h1 align="center">MD Notes</h1>
 
 <p align="center">
-  Ein schlanker, selbst gehosteter Markdown-Editor mit aufgeräumter Oberfläche.<br>
-  Jede Notiz ist eine normale <code>.md</code>-Datei auf deinem Server, ohne Datenbank und ohne eigenes Format.
+  A lean, self-hosted Markdown editor with a tidy interface.<br>
+  Every note is a normal <code>.md</code> file on your server, without a database and without a format of its own.
 </p>
 
-<p align="center"><b>Deutsch</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a></p>
 
 <div align="center">
 
 [![Version](https://img.shields.io/badge/Version-1.0.0-5b5bd6)](../../tags)
-[![Prüfungen](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
-[![Docker-Image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
-[![Plattformen](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-mit-docker-empfohlen)
-[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-5fa04e?logo=nodedotjs&logoColor=white)](#installation-ohne-docker)
-[![Lizenz](https://img.shields.io/badge/Lizenz-MIT-6b7280)](LICENSE)
+[![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
+[![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
+[![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2018-5fa04e?logo=nodedotjs&logoColor=white)](#installation-without-docker)
+[![License](https://img.shields.io/badge/License-MIT-6b7280)](LICENSE)
 
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/live-editor-dunkel.png">
-  <img src="docs/live-editor-hell.png" alt="Live-Ansicht: Anna bearbeitet einen Absatz, während Jonas an der Hinweis-Box darunter arbeitet. Links der Dateibaum, rechts das Inhaltsverzeichnis.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/live-editor-dark.png">
+  <img src="docs/live-editor-light.png" alt="Live view: Anna edits a paragraph while Jonas works on the callout below it. The file tree is on the left, the table of contents on the right.">
 </picture>
 
-<p align="center"><em>Live-Ansicht: Der angeklickte Absatz wird zu Markdown, der Rest bleibt formatiert. Jonas schreibt gerade mit.</em></p>
+<p align="center"><em>Live view: the paragraph you click turns into Markdown, the rest stays formatted. Jonas is writing along.</em></p>
 
-## Funktionen
+## Features
 
-- **Gemeinsam live bearbeiten** (wie Google Docs): Mehrere Personen schreiben gleichzeitig in derselben Notiz –
-  auch im selben Absatz. Man sieht die Cursor der anderen mit Namen, in der Live-Ansicht den Absatz, an dem jemand
-  arbeitet, und oben, wer die Notiz gerade offen hat. Rückgängig nimmt nur die *eigenen* Änderungen zurück.
-- **Deutsch und Englisch:** Die Oberfläche richtet sich nach der Sprache deines Browsers und lässt sich im Konto umstellen (siehe [Sprache](#sprache))
-- **Aufbau:** schmale Icon-Leiste links (Start, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
-  ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
-- **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
-  (direkt abhakbar), offene Kommentare und Tags
-- **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
-- **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
-- **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
-- **Neue Notiz:** im Dialog wählst du **Für alle** oder **Nur für mich** (privater Bereich); die letzte Wahl wird vorausgewählt
-- **Tagesnotiz:** ein Klick legt `Privat/Journal/JJJJ-MM-TT.md` im eigenen privaten Bereich an oder öffnet sie – nur du siehst sie
-- **Inhaltsverzeichnis** rechts als Karte, wenn genug Platz ist – sonst als **Minimap** (ein Strich pro Überschrift,
-  Klick springt hin, beim Überfahren erscheint das Inhaltsverzeichnis) – in Lesen, Live, Geteilt und im Text-Editor
+- **Edit together live** (like Google Docs): several people write in the same note at the same time – even in the same paragraph.
+  You see the others’ cursors with their names, in the live view the paragraph someone is working on, and at the top who has the
+  note open. Undo only takes back your *own* changes.
+- **English and German:** the interface follows the language of your browser and can be changed in your account (see [Language](#language))
+- **Layout:** a narrow icon bar on the left (home, files, search, tags, comments, light/dark, account) with a fold-out panel;
+  clicking the active icon again closes it. On a phone, the bar becomes the navigation at the bottom of the screen.
+- **Home page:** greeting, search, recently edited notes (with author), all open tasks from all notes (tick them right there),
+  open comments and tags
+- **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
+- **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
+- **Inline code** (`like this`) is copied to the clipboard with a click
+- **New note:** in the dialog you choose **Shared** or **Only for me** (private area); your last choice is preselected
+- **Daily note:** one click creates or opens `Private/Journal/YYYY-MM-DD.md` in your own private area – only you can see it
+- **Table of contents** on the right as a card if there is enough room – otherwise as a **minimap** (one line per heading, a click
+  jumps there, hovering shows the table of contents) – in Read, Live, Split and in the text editor
+- **Live view:** the note is shown formatted. A click on a paragraph, heading, list or table turns exactly that part into Markdown text.
+  `Esc` or a click next to it formats it again, ↑/↓ takes you to the next block. Pressing Enter twice at the end of a paragraph
+  finishes it and starts a new one below.
+  **Insert a paragraph in between:** move the mouse into the gap between two paragraphs – a line with (+) appears, a click creates a
+  new paragraph there. If it stays empty, it disappears again (without a trace in the undo history).
+  **Move paragraphs:** hovering shows a handle (⋮⋮) to the left of every block – use it to drag the paragraph, heading, list or box
+  to a new place with the mouse or your finger. Undo also takes back a move.
+- **Tags:** `#tag` in the text (nested too, like `#project/website`) or in the front matter (`tags: [a, b]`).
+  All tags are in the side panel, a click shows the matching notes. In the search, enter `#tag`.
+- **Automatic versioning with Git:** a commit is created automatically after every change (by default 60 seconds after the last change,
+  every 5 minutes at the latest). The clock symbol shows all versions of a note with a coloured comparison, and you can restore any
+  version. Renames are followed.
+- **Syntax highlighting** in code blocks (highlight.js, ~40 languages, bundled locally)
+- **Callouts** in the GitHub/Obsidian format (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]` …, collapsible too)
+- **Footnotes** (`[^1]`)
+- **Formulas** in LaTeX notation: `$a^2+b^2=c^2$` inline, `$$ … $$` as a block (KaTeX, bundled locally, only loaded when needed)
+- **Emoji codes** such as `:rocket:` 🚀 (the GitHub list with ~1,900 emoji); typing `:` + name shows suggestions, and the one you choose
+  is inserted as a real emoji so that every other app can read it
+- **Diagrams with Mermaid** (flowcharts, sequence, Gantt, state and ER diagrams, mind maps, timelines, pie charts …)
+- **Spoiler boxes** (expandable) and **comment boxes** with a “Done” button
+- **Copy button** on every code block, line numbers in the text and split views
+- Undo/redo via button and shortcut, save button
+- File tree with folders: create, rename, duplicate, delete, move by drag & drop
+- **Import files, folders and archives** (⬆ button in the files panel, right-click a folder or simply drag from your computer onto the
+  file tree – whole folders too):
+  - **`.md`** (also `.markdown`) and **`.txt`** become notes; text is saved as UTF-8 (old Windows encoding, BOM and Windows line endings
+    are converted)
+  - **Images** (PNG, JPG, GIF, WebP, SVG, AVIF, BMP) go into the folder
+  - **iPhone photos (HEIC/HEIF)** are converted to JPG automatically
+  - **HTML pages** are converted to Markdown notes (headings, lists, tables, links, code); embedded images are stored as separate files,
+    links to other imported pages then point to the notes
+  - **Whole folders and ZIP archives** are imported with all subfolders; system folders such as `.obsidian`, `.git` or `__MACOSX` are skipped
+  - At the end, a summary shows what was imported, converted or skipped. Files with the same name are not overwritten but numbered.
+    Limits: 25 MB per file, 5000 files or 500 MB per import.
+  - Conversion happens in the browser; the server only accepts `.md`, `.txt` and images and also checks their content.
+    Uploaded files are served with a strict security policy – scripts, e.g. in SVG images, never run.
+- **Download a folder as ZIP** (right-click a folder) – or all notes at once (right-click empty space in the file tree).
+  The archive is created while downloading; `.git` and the trash are not included. Viewers can do this too.
+- Editor with a toolbar and automatic saving. The **appearance while editing** (the **Aa** button in the bottom right of the status bar in Live, Text and
+  Split, or under *Choose design …*) can be set to **Plain text** (everything the same size in monospace, without colours), **Colours only**
+  (Markdown characters subtly coloured) or **Formatted** (with colours, large headings and visible bold/italic). The text editor and Live
+  each have their own setting (default: text editor *Plain text*, Live *Formatted*). Your choice is saved in your account.
+- **Folding as in VS Code** (Text and Split): the arrow next to the line number folds headings with their section, code blocks, front matter and
+  quotes/callouts; ⋯ unfolds them again. Shortcuts Ctrl+Shift+[ / ], and in the right-click menu “Fold all headings” and “Unfold all”.
+  Folding only changes the view, not the file.
+- Notes open for **reading**. **Edit** takes you to the mode you used last: **Live**, **Text** (plain Markdown) or **Split** (with synchronised scrolling)
+- The top right shows **who edited the note last and when**
+- Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
+- **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
+  the words and characters of the selection
+- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
+- Backlinks: below every note you can see which other notes link to it
+- Task lists `- [ ]`: tick boxes directly in the preview
+- **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
+  and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
+- Quick search **Ctrl+K** across file names and full text, including “create new note”
+- **Choose your own look** (account menu → “Choose design …”):
+  - **Layout:** *Seamless* (all areas flush, classic and space-saving) or *Cards* (every area floats as its own card with spacing and shadow –
+    the note itself is a card too in Read, Live and Text)
+  - **Writing surface:** *Soft surface* (default – a slightly lighter background behind the text) or *Sheet of paper* (the note lies on a darker
+    background like a sheet with a border and shadow); applies to Read, Live and Text, not to Split
+  - **Page width:** *Narrow* (640 px), *Normal* (760 px, default), *Wide* (1000 px – room for tables and code) or *Full width*; applies to Read,
+    Live and the text editor together. With *Full width* the table of contents stays collapsed (bar on the right, opens on hover)
+  - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – in the design dialog or in the status bar while editing
+  - **Colours & style:** 13 designs, each in light and dark – Warm, Clear, Nord, Glass, Paper, Mono, Brutal, Terminal, Solarized, Neon, Pastel, Forest, Ocean
 
-- **Live-Ansicht:** Die Notiz wird formatiert angezeigt. Ein Klick auf einen Absatz, eine Überschrift, Liste oder Tabelle
-  macht genau diesen Teil zum Markdown-Text. `Esc` oder ein Klick daneben formatiert ihn wieder, mit ↑/↓ springst du zum nächsten Block.
-  Zweimal Enter am Ende eines Absatzes schließt ihn ab und beginnt darunter einen neuen.
-  **Absatz dazwischen einfügen:** Mit der Maus in den Spalt zwischen zwei Absätzen fahren – es erscheint eine Linie mit (+),
-  ein Klick legt dort einen neuen Absatz an. Bleibt er leer, verschwindet er wieder (ohne Spur im Rückgängig-Verlauf).
-  **Absätze verschieben:** Links neben jedem Block erscheint beim Überfahren ein Griff (⋮⋮) – daran den Absatz, die
-  Überschrift, Liste oder Box mit Maus oder Finger an eine neue Stelle ziehen. Rückgängig macht das Verschieben wieder rückgängig.
-- **Tags:** `#tag` im Text (auch verschachtelt wie `#projekt/website`) oder im Frontmatter (`tags: [a, b]`).
-  Alle Tags stehen in der Seitenleiste, ein Klick zeigt die passenden Notizen. In der Suche: `#tag` eingeben.
-- **Automatische Versionierung per Git:** Nach jeder Änderung wird automatisch ein Commit angelegt (standardmäßig
-  60 Sekunden nach der letzten Änderung, spätestens alle 5 Minuten). Über das Uhr-Symbol siehst du alle Versionen
-  einer Notiz mit farbigem Vergleich und kannst jede Version wiederherstellen. Umbenennungen werden mitverfolgt.
-- **Syntax-Hervorhebung** in Code-Blöcken (highlight.js, ~40 Sprachen, lokal eingebunden)
-- **Hinweis-Boxen** im GitHub/Obsidian-Format (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]` …, auch einklappbar)
-- **Fußnoten** (`[^1]`)
-- **Formeln** in LaTeX-Schreibweise: `$a^2+b^2=c^2$` im Text, `$$ … $$` als Block (KaTeX, lokal eingebunden, wird nur bei Bedarf geladen)
-- **Emoji-Kürzel** wie `:rocket:` 🚀 (die GitHub-Liste mit ~1.900 Emoji); beim Tippen von `:` + Name erscheinen Vorschläge,
-  die gewählte Auswahl wird als echtes Emoji eingefügt, damit es auch in jedem anderen Programm lesbar ist
-- **Diagramme mit Mermaid** (Fluss-, Sequenz-, Gantt-, Zustands-, ER-Diagramme, Mindmaps, Zeitstrahl, Torte …)
-- **Spoiler-Boxen** (aufklappbar) und **Kommentar-Boxen** mit „Erledigt“-Button
-- **Kopieren-Button** an jedem Code-Block, Zeilennummern in Text- und geteilter Ansicht
-- Rückgängig/Wiederholen per Button und Tastenkürzel, Speichern-Button
-- Dateibaum mit Ordnern: anlegen, umbenennen, duplizieren, löschen, per Drag & Drop verschieben
-- **Dateien, Ordner und Archive importieren** (Knopf ⬆ im Dateien-Bereich, Rechtsklick auf einen Ordner oder einfach vom
-  Rechner auf den Dateibaum ziehen – auch ganze Ordner):
-  - **`.md`** (auch `.markdown`) und **`.txt`** werden zu Notizen; Text wird als UTF-8 gespeichert (alte Windows-Kodierung,
-    BOM und Windows-Zeilenenden werden umgewandelt)
-  - **Bilder** (PNG, JPG, GIF, WebP, SVG, AVIF, BMP) landen im Ordner
-  - **iPhone-Fotos (HEIC/HEIF)** werden automatisch in JPG umgewandelt
-  - **HTML-Seiten** werden in Markdown-Notizen umgewandelt (Überschriften, Listen, Tabellen, Links, Code); eingebettete Bilder
-    werden als eigene Dateien abgelegt, Links auf andere importierte Seiten zeigen danach auf die Notizen
-  - **Ganze Ordner und ZIP-Archive** werden mit allen Unterordnern übernommen;
-    Systemordner wie `.obsidian`, `.git` oder `__MACOSX` werden übersprungen
-  - Am Ende zeigt eine Zusammenfassung, was übernommen, umgewandelt oder übersprungen wurde. Gleichnamige Dateien werden nicht
-    überschrieben, sondern durchnummeriert. Grenzen: 25 MB pro Datei, 5000 Dateien bzw. 500 MB pro Import.
-  - Umgewandelt wird im Browser; der Server nimmt nur `.md`, `.txt` und Bilder an und prüft dabei auch den Inhalt.
-    Hochgeladene Dateien werden mit einer strengen Sicherheitsrichtlinie ausgeliefert – Skripte z. B. in SVG-Bildern laufen nie.
-- **Ordner als ZIP herunterladen** (Rechtsklick auf einen Ordner) – oder alle Notizen auf einmal (Rechtsklick auf freie Fläche
-  im Dateibaum). Das Archiv wird beim Herunterladen erzeugt; `.git` und Papierkorb sind nicht enthalten. Geht auch für Leser.
-- Editor mit Toolbar und automatischem Speichern. Die **Darstellung beim Bearbeiten** (Knopf **Aa** unten rechts in der Statusleiste von Live, Text und Geteilt
-  oder unter *Design wählen …*) ist wählbar: **Reiner Text** (alles gleich groß in Monospace, ohne Farben), **Nur Farben**
-  (Markdown-Zeichen dezent eingefärbt) oder **Formatiert** (mit Farben, dazu Überschriften groß und Fett/Kursiv sichtbar). Text-Editor und Live
-  haben je eine eigene Einstellung (Standard: Text-Editor *Reiner Text*, Live *Formatiert*). Die Wahl wird im Benutzerkonto gespeichert.
-- **Zuklappen wie in VS Code** (Text und Geteilt): Pfeil neben der Zeilennummer klappt Überschriften samt Abschnitt,
-  Codeblöcke, Front-Matter und Zitate/Hinweis-Boxen zu; ⋯ klappt wieder auf. Kürzel Strg+Umschalt+[ / ], im Rechtsklick-Menü
-  „Alle Überschriften zuklappen“ und „Alles aufklappen“. Zuklappen ändert nur die Ansicht, nicht die Datei.
-- Notizen öffnen sich zum **Lesen**. Über **Bearbeiten** geht es in den zuletzt genutzten Modus:
-  **Live**, **Text** (reines Markdown) oder **Geteilt** (mit synchronem Scrollen)
-- Oben rechts steht, **wer die Notiz wann zuletzt bearbeitet** hat
-- Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
-- **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
-  Wörter und Zeichen der Markierung
-- Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
-- Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
-- Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen
-- **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
-  auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
-  außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
-- Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
-- **Aussehen frei wählbar** (Konto-Menü → „Design wählen …“), getrennt in zwei Einstellungen:
-  - **Aufbau:** *Nahtlos* (alle Bereiche bündig, klassisch und platzsparend) oder
-    *Karten* (jeder Bereich schwebt als eigene Karte mit Abstand und Schatten – auch die Notiz selbst liegt in Lesen, Live und Text als eigene Karte)
-  - **Schreibfläche:** *Sanfte Fläche* (Standard – ein Hauch hellerer Hintergrund hinter dem Text) oder *Papierblatt*
-    (die Notiz liegt wie ein Blatt mit Rand und Schatten auf dunklerem Grund); gilt in Lesen, Live und Text, nicht in Geteilt
-  - **Seitenbreite:** *Schmal* (640 px), *Normal* (760 px, Standard), *Breit* (1000 px – Platz für Tabellen und Code) oder
-    *Volle Breite*; gilt gemeinsam für Lesen, Live und den Text-Editor. Bei *Volle Breite* bleibt das Inhaltsverzeichnis eingeklappt (Leiste rechts, klappt beim Darüberfahren auf)
-  - **Inhaltsverzeichnis:** *Andocken, wenn Platz ist* oder *Immer eingeklappt* (für Schmal/Normal/Breit) – im Design-Dialog oder
-    beim Bearbeiten unten in der Statusleiste
-  - **Farben & Stil:** 13 Designs, jeweils hell und dunkel – Warm, Klar, Nord, Glas, Papier, Mono, Brutal,
-    Terminal, Solarized, Neon, Pastell, Wald, Ozean
-  Beides lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
-- **Toolbar nach Herkunft geordnet:**
-  - **Markdown** (CommonMark-Standard, funktioniert überall): Überschriften H1–H6 als Auswahlmenü, Fett, Kursiv,
-    Code, Listen, Zitat, Link, Bild, Code-Block, Trennlinie
-  - **GitHub** (wird auf GitHub richtig angezeigt, ebenso in Obsidian und vielen anderen Programmen):
-    Durchgestrichen, Aufgaben, Tabellen (offizielles GFM) sowie Hinweis-Boxen, Fußnoten, Mermaid-Diagramme,
-    Formeln und Emoji (GitHub-Erweiterungen)
-  - **Extras** (nur in dieser App, Wiki-Links auch in Obsidian): Wiki-Links, Spoiler, Kommentare
-- **Rechtsklick-Menü:** im Editor alle Formatierungen und Elemente (mit Untermenüs, z. B. Hinzufügen → Hinweis-Box → Tipp),
-  Ausschneiden/Kopieren/Einfügen; in der Live-Ansicht auf einem Absatz: bearbeiten, neuer Absatz darüber/darunter,
-  duplizieren, nach oben/unten, löschen. **Umschalt + Rechtsklick** öffnet das normale Browser-Menü (z. B. für Rechtschreibvorschläge).
-- **Rechtsklick auf die Toolbar:** Funktion ausführen oder direkt zum passenden Eintrag der Markdown-Hilfe springen
-- **Dateien aus dem Baum ins Dokument ziehen:** fügt das passende Markdown ein – Notizen als Wiki-Link `[[Notiz]]`,
-  Bilder als `![Name](pfad)`, andere Dateien als Link; in der Live-Ansicht zeigt eine Linie, wo es landet
-- Scrollleisten im Stil des gewählten Designs
-- **Markdown-Hilfe** (Knopf „Hilfe“ rechts in der Toolbar): alle Funktionen mit Beispiel, Vorschau und
-  Zusatzmöglichkeiten (z. B. Tabellen-Ausrichtung, einklappbare Hinweis-Boxen, Diagrammarten), durchsuchbar;
-  jedes Beispiel lässt sich kopieren oder direkt in die Notiz einfügen
-- Tabellen: Spaltenausrichtung per `:---` / `:---:` / `---:` und Zebrastreifen wie auf GitHub
-- `~~Text~~` wird beim Bearbeiten nicht durchgestrichen dargestellt, erst in Lesen/Live
-- Hell- und Dunkelmodus, Fokus-Modus, mobile Ansicht
-- Konflikterkennung: Wurde eine Datei auf dem Server geändert, wirst du gefragt, statt dass sie überschrieben wird
-- Löschen verschiebt Dateien in den versteckten Ordner `.trash` (wiederherstellbar)
-- **Benutzer & Rollen:** Administrator, Bearbeiter, Leser – mit Benutzerverwaltung im Browser
-- **Passkeys:** Anmeldung mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel, auf Wunsch ganz ohne Passwort
-- **Zwei-Faktor-Anmeldung** per Authenticator-App oder Passkey, Pflicht für Administratoren oder für alle (abschaltbar, aber nicht empfohlen)
-- **Login per Passwort und/oder OIDC/SSO** (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, Entra ID, Google …),
-  in der App oder per Umgebungsvariablen einstellbar
-- Git-Versionen tragen den echten Autor (Name + E-Mail des Benutzers)
+  Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
+- **Toolbar ordered by origin:**
+  - **Markdown** (CommonMark standard, works everywhere): headings H1–H6 as a drop-down menu, bold, italic, code, lists, quote, link, image, code block, divider
+  - **GitHub** (displayed correctly on GitHub, in Obsidian and in many other apps): strikethrough, tasks, tables (official GFM) as well as callouts,
+    footnotes, Mermaid diagrams, formulas and emoji (GitHub extensions)
+  - **Extras** (only in this app, wiki links also in Obsidian): wiki links, spoilers, comments
+- **Right-click menu:** in the editor all formatting options and elements (with submenus, e.g. Insert → Callout → Tip), cut/copy/paste; in the live view
+  on a paragraph: edit, new paragraph above/below, duplicate, move up/down, delete. **Shift + right-click** opens the normal browser menu
+  (e.g. for spelling suggestions).
+- **Right-click the toolbar:** run the function or jump straight to the matching entry of the Markdown help
+- **Drag files from the tree into the document:** inserts the right Markdown – notes as a wiki link `[[Note]]`, images as `![Name](path)`, other files
+  as a link; in the live view a line shows where it will go
+- Scroll bars in the style of the chosen design
+- **Markdown help** (“Help” button on the right of the toolbar): all features with an example, preview and further options (e.g. table alignment,
+  collapsible callouts, types of diagrams), searchable; every example can be copied or inserted into the note directly
+- Tables: column alignment with `:---` / `:---:` / `---:` and zebra stripes as on GitHub
+- `~~Text~~` is not shown struck through while editing, only in Read/Live
+- Light and dark mode, focus mode, mobile view
+- Conflict detection: if a file was changed on the server, you are asked instead of it being overwritten
+- Deleting moves files to the hidden folder `.trash` (can be restored)
+- **Users & roles:** administrator, editor, viewer – with user management in the browser
+- **Passkeys:** sign in with your fingerprint, face, PIN or security key, without any password if you like
+- **Two-factor authentication** with an authenticator app or passkey, required for administrators or for everyone (can be turned off, but this is not recommended)
+- **Login with a password and/or OIDC/SSO** (Authentik, Keycloak, Authelia, Zitadel, Pocket ID, Entra ID, Google …), configurable in the app or with
+  environment variables
+- Git versions carry the real author (name + email of the user)
 
-## Installation mit Docker (empfohlen)
+## Installation with Docker (recommended)
 
 ```bash
-# Ordner auf den Server kopieren, dann:
+# copy the folder to your server, then:
 cd md-notes
-nano docker-compose.yml     # optional: Port und Ordner anpassen, das meiste geht später in der App
+nano docker-compose.yml     # optional: adjust port and folders, most of it can be done in the app later
 
-# Schlüssel für die 2FA-Daten erzeugen (einmalig, landet in .env)
+# create the key for the 2FA data (once, goes into .env)
 grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
 chmod 600 .env
 
 docker compose up -d --build
 ```
 
-Leg den Schlüssel aus `.env` zusätzlich in deinen Passwortmanager (mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key)).
+Also store the key from `.env` in your password manager (more about it: [Secret key](#secret-key-secret_key)).
 
-Danach ist der Editor unter `http://<server>:3000` erreichbar. Beim ersten Aufruf legst du den
-**ersten Administrator** an (oder meldest dich direkt per SSO an – wer zuerst kommt, wird Admin).
-Die Notizen liegen in `./notes`, Benutzer und Sitzungen in `./data/users.json` bzw. `./data/sessions.json`,
-die Einstellungen aus der App in `./data/settings.json`.
+The editor is then available at `http://<server>:3000`. On your first visit you create the **first administrator** (or sign in directly via SSO –
+whoever comes first becomes the admin). The notes are in `./notes`, users and sessions in `./data/users.json` and `./data/sessions.json`, the settings
+from the app in `./data/settings.json`.
 
-Hinweis zu Dateirechten: Der Container passt beim Start die Besitzrechte von `/notes` und `/data` an und
-läuft danach als `PUID`/`PGID` (Standard `1000:1000`). Sollen die Dateien einem anderen Benutzer auf dem Host gehören,
-trag dessen IDs ein (`id -u` und `id -g`). Mit `FIX_PERMISSIONS=false` wird nichts automatisch geändert.
+A note on file permissions: at startup, the container adjusts the ownership of `/notes` and `/data` and then runs as `PUID`/`PGID` (default `1000:1000`).
+If the files should belong to another user on the host, enter that user’s IDs (`id -u` and `id -g`). With `FIX_PERMISSIONS=false`, nothing is changed automatically.
 
-### Fertiges Image von GitHub
+### Ready-made image from GitHub
 
-Liegt das Projekt auf GitHub, baut GitHub bei jeder neuen Version automatisch ein Docker-Image (für Intel/AMD und ARM, z. B. Raspberry Pi) und stellt es
-als **Package** bereit. Auf dem Server muss dann nichts mehr gebaut werden. In der `docker-compose.yml` ersetzt du `build: .` durch:
+For every new version, GitHub automatically builds a Docker image (for Intel/AMD and ARM, e.g. Raspberry Pi) and provides it as a **package**.
+Nothing has to be built on your server then. In `docker-compose.yml`, replace `build: .` with:
 
 ```yaml
     image: ghcr.io/philw95/md-notes:latest
 ```
 
-Statt `latest` kannst du eine feste Version angeben, z. B. `:1.0.1`.
-Aktualisieren:
+Instead of `latest` you can use a fixed version, e.g. `:1.0.1`.
+To update:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-Neue Packages sind bei GitHub zuerst **privat**. Entweder stellst du das Package auf öffentlich (*Package → Package settings → Change visibility*), oder du
-meldest den Server einmal an (`docker login ghcr.io`, als Passwort ein GitHub-Token mit dem Recht `read:packages`).
+New packages on GitHub are **private** at first. Either make the package public (*Package → Package settings → Change visibility*), or sign in once on the
+server (`docker login ghcr.io`, with a GitHub token that has the `read:packages` permission as the password).
 
-Wie eine neue Version entsteht, steht unter [Neue Version veröffentlichen](#neue-version-veröffentlichen).
+How to create a new version is described under [Publishing a new version](#publishing-a-new-version).
 
-## Installation ohne Docker
+## Installation without Docker
 
-Benötigt Node.js ab Version 18.
+Requires Node.js 18 or later.
 
 ```bash
 cd md-notes
-npm ci --omit=dev        # einmalig: installiert ws und Yjs (für das Live-Bearbeiten)
-SECRET_KEY=<dein Schlüssel> NOTES_DIR=/pfad/zu/notizen DATA_DIR=/pfad/zu/daten node server.js
+npm ci --omit=dev        # once: installs ws and Yjs (for live editing)
+SECRET_KEY=<your key> NOTES_DIR=/path/to/notes DATA_DIR=/path/to/data node server.js
 ```
 
-Für den Dauerbetrieb z. B. als systemd-Dienst (`/etc/systemd/system/mdnotes.service`):
+To run it permanently, e.g. as a systemd service (`/etc/systemd/system/mdnotes.service`):
 
 ```ini
 [Unit]
@@ -211,7 +201,7 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/md-notes
 ExecStart=/usr/bin/node server.js
-# enthält die Zeile SECRET_KEY=…  (chmod 600 /etc/mdnotes.env)
+# contains the line SECRET_KEY=…  (chmod 600 /etc/mdnotes.env)
 EnvironmentFile=/etc/mdnotes.env
 Environment=PORT=3000 NOTES_DIR=/srv/notes DATA_DIR=/srv/mdnotes-data BASE_URL=https://notes.example.com
 Restart=always
@@ -221,85 +211,85 @@ User=www-data
 WantedBy=multi-user.target
 ```
 
-## Einstellungen
+## Settings
 
-**Notwendig ist nur `SECRET_KEY`.** Alles andere hat einen Standardwert, und das meiste stellst du als Administrator bequem in der App ein
-(Benutzermenü unten links).
+**Only `SECRET_KEY` is required.** Everything else has a default value, and as an administrator you can set most of it conveniently in the app
+(user menu in the bottom left).
 
-Woher ein Wert kommt, entscheidet sich in dieser Reihenfolge:
+Where a value comes from is decided in this order:
 
-1. **Umgebungsvariable** – hat immer Vorrang
-2. **`settings.json`** im Daten-Ordner – dort speichert die App ihre Einstellungen
-3. **Standardwert**
+1. **Environment variable** – always takes precedence
+2. **`settings.json`** in the data folder – this is where the app saves its settings
+3. **Default value**
 
-> **Variablen gewinnen immer, auch wenn du sie erst später anlegst.** Setzt du eine Variable für einen Wert, der schon in der App eingestellt
-> ist, gilt ab dem nächsten Start die Variable, und die App zeigt den Wert nur noch an. Der Wert aus der App bleibt gespeichert und gilt wieder,
-> sobald du die Variable entfernst. Eine leere Variable zählt als nicht gesetzt.
+> **Variables always win, even if you add them later.** If you set a variable for a value that has already been set in the app, the variable applies from the
+> next start on, and the app only displays the value. The value from the app is kept and applies again as soon as you remove the variable.
+> An empty variable counts as not set.
 
-### Notwendig
+### Required
 
-| Variable | Bedeutung | Einstellbar über |
-| -------- | --------- | ---------------- |
-| `SECRET_KEY` | Schlüssel, der die 2FA-Schlüssel und das in der App gespeicherte SSO-Secret verschlüsselt. Erzeugen mit `openssl rand -base64 60 \| tr -d '\n'`. Entbehrlich nur, wenn die Anmeldung mit Passwort abgeschaltet ist | nur Variable (oder `SECRET_KEY_FILE`) |
+| Variable | Meaning | Can be set via |
+| -------- | ------- | -------------- |
+| `SECRET_KEY` | Key that encrypts the 2FA keys and the SSO secret saved in the app. Create it with `openssl rand -base64 60 \| tr -d '\n'`. Only dispensable if password sign-in is turned off | variable only (or `SECRET_KEY_FILE`) |
 
-### Nur als Umgebungsvariable
+### Environment variable only
 
-Diese Werte zeigt die App nie an. Sie gehören auch nicht in die `settings.json`.
+The app never shows these values. They don’t belong in `settings.json` either.
 
-| Variable | Standard | Bedeutung |
-| -------- | -------- | --------- |
-| `SECRET_KEY_OLD` | *(leer)* | Bisheriger Schlüssel, nur während eines Schlüsselwechsels |
-| `SECRET_KEY_FILE` / `SECRET_KEY_OLD_FILE` | *(leer)* | Alternative für Docker Secrets: Datei, in der der Schlüssel steht |
-| `ADMIN_USER` / `ADMIN_PASS` | *(leer)* | Legt beim ersten Start einen Administrator an |
+| Variable | Default | Meaning |
+| -------- | ------- | ------- |
+| `SECRET_KEY_OLD` | *(empty)* | Previous key, only while changing the key |
+| `SECRET_KEY_FILE` / `SECRET_KEY_OLD_FILE` | *(empty)* | Alternative for Docker secrets: file that contains the key |
+| `ADMIN_USER` / `ADMIN_PASS` | *(empty)* | Creates an administrator at the first start |
 
-Nur im Docker-Container, in der App sichtbar, aber nicht änderbar:
+Only in the Docker container, visible in the app but not changeable:
 
-| Variable | Standard | Bedeutung |
-| -------- | -------- | --------- |
-| `PUID` / `PGID` | `1000` / `1000` | Benutzer und Gruppe, denen die Dateien auf dem Host gehören |
-| `FIX_PERMISSIONS` | `true` | `false`: Besitzrechte beim Start nicht anpassen |
+| Variable | Default | Meaning |
+| -------- | ------- | ------- |
+| `PUID` / `PGID` | `1000` / `1000` | User and group that own the files on the host |
+| `FIX_PERMISSIONS` | `true` | `false`: don’t adjust ownership at startup |
 
-### Nur als Umgebungsvariable oder in der settings.json
+### Environment variable or settings.json only
 
-Die App zeigt diese Werte an, ändern lassen sie sich dort nicht. Sie gelten nach einem Neustart.
+The app shows these values, but they can’t be changed there. They apply after a restart.
 
-| Variable | In `settings.json` | Standard | Bedeutung |
-| -------- | ------------------ | -------- | --------- |
-| `PORT` | `port` | `3000` | Port des Webservers |
-| `HOST` | `host` | `0.0.0.0` | Adresse, auf der gelauscht wird |
-| `NOTES_DIR` | `notesDir` | `./notes` | Ordner mit den Markdown-Dateien |
-| `DATA_DIR` | `dataDir` | `./data` | Ordner für Benutzer, Sitzungen und Einstellungen |
+| Variable | In `settings.json` | Default | Meaning |
+| -------- | ------------------ | ------- | ------- |
+| `PORT` | `port` | `3000` | Port of the web server |
+| `HOST` | `host` | `0.0.0.0` | Address to listen on |
+| `NOTES_DIR` | `notesDir` | `./notes` | Folder with the Markdown files |
+| `DATA_DIR` | `dataDir` | `./data` | Folder for users, sessions and settings |
 
-- **Mit Docker** sind `NOTES_DIR` und `DATA_DIR` im Image fest auf `/notes` und `/data` gesetzt, Einträge in der `settings.json` haben dort also keine
-  Wirkung. Andere Ordner bindest du über `volumes` ein, einen anderen Port über `ports`.
-- **`dataDir`** verlegt alle Daten außer der `settings.json` selbst, die bleibt im ursprünglichen Ordner. Verschieb die Dateien vorher von Hand. Fehlt am
-  neuen Ort die `users.json`, startet MD Notes nicht.
-- In der `settings.json` müssen Ordner als vollständiger Pfad stehen, z. B. `/srv/notes`.
+- **With Docker**, `NOTES_DIR` and `DATA_DIR` are fixed to `/notes` and `/data` in the image, so entries in `settings.json` have no effect there.
+  Use `volumes` for other folders and `ports` for another port.
+- **`dataDir`** moves all data except `settings.json` itself, which stays in the original folder. Move the files by hand first. If `users.json` is missing in the
+  new place, MD Notes does not start.
+- In `settings.json`, folders must be given as a full path, e.g. `/srv/notes`.
 
-### Auch in der App änderbar
+### Also changeable in the app
 
-Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, und sie gelten sofort. Ist sie gesetzt, zeigt die App den Wert nur an.
+As long as the variable is **not set**, you change these values in the app, and they apply immediately. If it is set, the app only shows the value.
 
-| Variable | In `settings.json` | Standard | Bedeutung | In der App unter |
-| -------- | ------------------ | -------- | --------- | ---------------- |
-| `BASE_URL` | `baseUrl` | *(automatisch)* | Öffentliche Adresse, z. B. `https://notes.example.com` – nötig für OIDC/SSO, empfohlen für Passkeys | Server-Einstellungen |
-| `COOKIE_SECURE` | `cookieSecure` | `auto` | Anmelde-Cookie nur über HTTPS senden. `auto` erkennt das pro Aufruf (auch hinter Reverse-Proxy über `X-Forwarded-Proto`). `true` nur, wenn die Seite ausschließlich per https:// aufgerufen wird. `false` nie zusammen mit HTTPS benutzen, das Cookie würde sonst auch unverschlüsselt gesendet | Server-Einstellungen |
-| `TRUST_PROXY` | `trustProxy` | `false` | Ob `X-Forwarded-For` für die Login-Bremse gilt. `true` hinter einem Reverse-Proxy, wenn der Port nur über ihn erreichbar ist. `auto` glaubt allen Absendern im eigenen Netz | Server-Einstellungen |
-| `REQUIRE_2FA` | `require2fa` | `admin` | Für wen die Zwei-Faktor-Anmeldung Pflicht ist: `admin` nur für Administratoren, `all` für alle, `false` für niemanden – ⚠️ **nicht empfohlen**, siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung) | Server-Einstellungen |
-| `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Server-Einstellungen |
-| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Server-Einstellungen |
-| `SERVER_LANG` | `serverLang` | `de` | Sprache für das Log und die automatischen Git-Versionen: `de` oder `en`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server-Einstellungen |
-| `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: nur noch Anmeldung per SSO (auch keine Passkeys) | Anmeldung und SSO |
-| `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | Anmeldung und SSO |
-| `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
-| `GIT_DELAY` | `git.delay` | `60` | Sekunden ohne Änderung bis zum automatischen Commit | Versionierung (Git) |
-| `GIT_PUSH` | `git.push` | `false` | `true`: nach jedem Commit `git push` ausführen | Versionierung (Git) |
-| `GIT_PRIVATE` | `git.private` | `true` | `false`: private Notizen nicht in Git versionieren (empfohlen bei `GIT_PUSH`) | Versionierung (Git) |
-| `GIT_NAME` / `GIT_EMAIL` | `git.name` / `git.email` | `MD Notes` / `mdnotes@localhost` | Autor der automatischen Commits | Versionierung (Git) |
+| Variable | In `settings.json` | Default | Meaning | In the app under |
+| -------- | ------------------ | ------- | ------- | ---------------- |
+| `BASE_URL` | `baseUrl` | *(automatic)* | Public address, e.g. `https://notes.example.com` – required for OIDC/SSO, recommended for passkeys | Server settings |
+| `COOKIE_SECURE` | `cookieSecure` | `auto` | Send the sign-in cookie over HTTPS only. `auto` detects this for each request (also behind a reverse proxy via `X-Forwarded-Proto`). `true` only if the page is opened exclusively over https://. Never use `false` together with HTTPS, the cookie would then also be sent unencrypted | Server settings |
+| `TRUST_PROXY` | `trustProxy` | `false` | Whether `X-Forwarded-For` counts for the login throttle. `true` behind a reverse proxy if the port can only be reached through it. `auto` trusts all senders in the local network | Server settings |
+| `REQUIRE_2FA` | `require2fa` | `admin` | Who has to use two-factor authentication: `admin` administrators only, `all` everyone, `false` nobody – ⚠️ **not recommended**, see [Two-factor authentication](#two-factor-authentication) | Server settings |
+| `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Server settings |
+| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Server settings |
+| `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server settings |
+| `PASSWORD_LOGIN` | `passwordLogin` | `true` | `false`: sign-in via SSO only (no passkeys either) | Sign-in and SSO |
+| `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | Sign-in and SSO |
+| `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
+| `GIT_DELAY` | `git.delay` | `60` | Seconds without changes until the automatic commit | Versioning (Git) |
+| `GIT_PUSH` | `git.push` | `false` | `true`: run `git push` after every commit | Versioning (Git) |
+| `GIT_PRIVATE` | `git.private` | `true` | `false`: don’t version private notes in Git (recommended with `GIT_PUSH`) | Versioning (Git) |
+| `GIT_NAME` / `GIT_EMAIL` | `git.name` / `git.email` | `MD Notes` / `mdnotes@localhost` | Author of the automatic commits | Versioning (Git) |
 
-### Die settings.json von Hand bearbeiten
+### Editing settings.json by hand
 
-Sie liegt im Daten-Ordner (`./data/settings.json`, im Container `/data/settings.json`) und enthält nur Werte, die schon einmal geändert wurden, zum Beispiel:
+It is in the data folder (`./data/settings.json`, in the container `/data/settings.json`) and only contains values that have been changed, for example:
 
 ```json
 {
@@ -312,20 +302,19 @@ Sie liegt im Daten-Ordner (`./data/settings.json`, im Container `/data/settings.
 }
 ```
 
-Änderungen von Hand gelten nach einem Neustart. Ist die Datei kein gültiges JSON, startet MD Notes nicht und nennt den Grund im Log. Das SSO-Secret steht darin
-verschlüsselt (`oidc.secret`) und lässt sich nur in der App oder über `OIDC_CLIENT_SECRET` ändern.
+Changes made by hand apply after a restart. If the file is not valid JSON, MD Notes does not start and states the reason in the log. The SSO secret is stored in it
+encrypted (`oidc.secret`) and can only be changed in the app or with `OIDC_CLIENT_SECRET`.
 
-### Hinter einem Reverse-Proxy
+### Behind a reverse proxy
 
-Wenn der Editor aus dem Internet erreichbar ist, setz ihn hinter einen Reverse-Proxy mit HTTPS
-(z. B. Caddy, Traefik, Nginx Proxy Manager). Dann stellst du unter *Server-Einstellungen* (oder per Variable) zwei Dinge ein:
+If the editor can be reached from the internet, put it behind a reverse proxy with HTTPS (e.g. Caddy, Traefik, Nginx Proxy Manager).
+Then set two things under *Server settings* (or with a variable):
 
-- **Öffentliche Adresse** (`BASE_URL`): die Adresse, unter der man MD Notes im Browser öffnet.
-- **Reverse-Proxy meldet die Adresse der Besucher** (`TRUST_PROXY=true`): Sonst zählen für die Login-Sperre alle Besucher als eine Adresse. Öffne den
-  Port dann nur für den Proxy, z. B. mit `"127.0.0.1:3000:3000"`, wenn er auf demselben Server läuft. Sonst könnte jemand am Proxy vorbei eine
-  falsche Adresse angeben und die Sperre umgehen.
+- **Public address** (`BASE_URL`): the address used to open MD Notes in the browser.
+- **Reverse proxy reports the visitors’ address** (`TRUST_PROXY=true`): otherwise all visitors count as one address for the login lock. In that case, only open the
+  port for the proxy, e.g. with `"127.0.0.1:3000:3000"` if it runs on the same server. Otherwise someone could bypass the proxy, state a false address and get around the lock.
 
-Beispiel mit Caddy:
+Example with Caddy:
 
 ```
 notes.example.com {
@@ -333,223 +322,201 @@ notes.example.com {
 }
 ```
 
-## Sprache
+## Language
 
-MD Notes gibt es auf Deutsch und Englisch.
+MD Notes is available in English and German.
 
-- **Automatisch:** Die Oberfläche nimmt die Sprache deines Browsers. Ist es weder Deutsch noch Englisch, gilt Englisch. Das betrifft auch die Login-Seite und alle Meldungen.
-- **Selbst wählen:** *Mein Konto → Sprache*. Die Auswahl steht in deinem Konto und gilt auf allen Geräten.
-- **Server:** Log, Meldungen beim Start und die automatischen Git-Versionen sind für alle gleich. Ihre Sprache stellst du mit `SERVER_LANG` oder unter *Server-Einstellungen* ein.
+- **Automatic:** the interface uses the language of your browser. If it is neither German nor English, English is used. This also applies to the login page and all messages.
+- **Choose yourself:** *My account → Language*. Your choice is saved in your account and applies on all devices.
+- **Server:** the log, messages at startup and the automatic Git versions are the same for everyone. They are in English by default; set another language with `SERVER_LANG` or under *Server settings*.
 
-Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Person, die die App als Erste öffnet.
+Notes are never translated. The welcome note is created in the language of the first person to open the app.
 
-## Sicherheit
+## Security
 
-- **Anmeldung:** Passwörter mit scrypt (16 MB, 5 Durchgänge, wie von OWASP empfohlen), Sitzungen über HttpOnly-Cookies (SameSite=Lax, über HTTPS mit `Secure`).
-  Nach 5 Fehlversuchen wird je Benutzername und Adresse zunehmend länger gesperrt (bis 15 Minuten) – auch wenn
-  viele Versuche gleichzeitig kommen. Ein Browser, mit dem du dich schon einmal vollständig angemeldet hast, zählt für sich:
-  Fremde können dich mit falschen Passwörtern also nicht aus deinem Konto aussperren.
-  Weiterleitungen nach dem Login gehen nur auf Seiten dieser App.
-- **Zweiter Faktor:** Pflicht für Administratoren, mit `REQUIRE_2FA=all` für alle. Mit `REQUIRE_2FA=false` entfällt die Pflicht ganz, davon raten wir ab
-  (siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung)). Jeder Code gilt nur einmal, falsche Codes werden je Konto gebremst –
-  auch über viele Adressen hinweg. Wiederherstellungscodes sind nur als Hash gespeichert, die 2FA-Schlüssel verschlüsselt.
-  Mehr dazu: [Geheimer Schlüssel](#geheimer-schlüssel-secret_key).
-- **Passkeys:** Der Server speichert nur den öffentlichen Schlüssel. Jede Anmeldung verlangt die Bestätigung am Gerät (Fingerabdruck,
-  Gesicht oder PIN), gilt nur für die eigene Adresse und nur einmal. Änderungen an Passkeys, 2FA oder Passwort brauchen immer eine
-  frische Bestätigung – eine gestohlene Sitzung reicht dafür nicht.
-- **Verwaltung:** Benutzer und Einstellungen ändern Administratoren nur kurz nach einer Anmeldung. Sind seitdem 10 Minuten vergangen, fragt die App nach
-  Passwort und zweitem Schritt, Passkey oder einer erneuten SSO-Anmeldung. Die Bestätigung gilt wieder 10 Minuten.
-- **Anfragen:** Schreibende Anfragen brauchen eine eigene Kopfzeile (Schutz gegen CSRF), Live-Verbindungen nur von der
-  eigenen Seite. Die App lässt sich nicht in fremde Seiten einbetten (Clickjacking). Interne Fehler zeigen keine Serverpfade.
-- **Rechte:** Leser können nichts ändern – auch nicht über die Live-Verbindung. Wird jemandem das Schreibrecht entzogen,
-  er deaktiviert oder gelöscht, wirkt das auch auf schon offene Live-Verbindungen innerhalb weniger Sekunden.
-  Den angezeigten Namen beim gemeinsamen Bearbeiten legt der Server fest. Niemand kann sich selbst so nennen wie ein anderes
-  Konto (Administratoren dürfen gleiche Namen vergeben, falls zwei Personen wirklich gleich heißen).
-- **Dateien:** Pfade werden streng geprüft (kein `..`, keine versteckten Ordner wie `.git`, fremde private Bereiche
-  „gibt es nicht“). Über die Notiz-Schnittstelle lassen sich nur `.md`-Dateien schreiben, beim Umbenennen bleibt die
-  Dateiendung. Hochgeladene Dateien werden am Inhalt geprüft und so ausgeliefert, dass darin nichts ausgeführt wird.
-- **Verlauf:** Wird eine private Notiz für alle freigegeben, sehen andere nur den Verlauf ab der Freigabe.
-- **Stabilität:** Auch sehr große oder absichtlich ungewöhnlich aufgebaute Notizen bremsen den Server nicht aus. Ungültige Adressen oder kaputte Live-Nachrichten beenden nur die jeweilige Verbindung, nie den Server.
-- **Inhalte:** HTML in Notizen wird bereinigt (DOMPurify). Skripte, Formulare, `<style>`, eingebettete Seiten,
-  über die ganze Seite gelegte Elemente und IDs der App sind in Notizen nicht möglich. Als zweite Schutzschicht führt der Browser
-  nur Skripte dieser App aus (Content Security Policy). Verändert ein vorgeschalteter Dienst die Seite, z. B. Cloudflare
-  „Rocket Loader“, schalte diese Funktion dort ab.
-- **SSO:** Bestehende Konten werden nur über eine E-Mail-Adresse verknüpft, die ein Administrator eingetragen hat
-  (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). SSO-Konten können sich nicht selbst ein Passwort geben,
-  das kann nur ein Administrator. Sperrst du jemanden beim Anbieter, bleibt seine offene Sitzung in MD Notes noch gültig (höchstens
-  `SESSION_DAYS` nach der Anmeldung). Damit es sofort wirkt, deaktiviere ihn zusätzlich in der Benutzerverwaltung.
-- **Ersteinrichtung:** Solange es keinen Benutzer gibt, kann der erste Besucher den Administrator anlegen. Darum
-  `ADMIN_USER`/`ADMIN_PASS` setzen oder die Einrichtung direkt nach dem Start erledigen, bevor die Seite öffentlich ist.
-  Ist `users.json` beschädigt oder nicht lesbar, startet der Server nicht, statt die Einrichtung erneut zu öffnen.
+- **Sign-in:** passwords with scrypt (16 MB, 5 passes, as recommended by OWASP), sessions with HttpOnly cookies (SameSite=Lax, `Secure` over HTTPS).
+  After 5 failed attempts, sign-in is locked for increasingly longer periods per username and address (up to 15 minutes) – even if many attempts arrive at the same time.
+  A browser you have already fully signed in with counts separately, so strangers can’t lock you out of your account with wrong passwords.
+  Redirects after the login only go to pages of this app.
+- **Second factor:** required for administrators, with `REQUIRE_2FA=all` for everyone. `REQUIRE_2FA=false` removes the requirement completely, which we advise against
+  (see [Two-factor authentication](#two-factor-authentication)). Every code works only once, wrong codes are throttled per account – even across many addresses.
+  Recovery codes are only stored as a hash, the 2FA keys are encrypted. More about it: [Secret key](#secret-key-secret_key).
+- **Passkeys:** the server only stores the public key. Every sign-in requires confirmation on the device (fingerprint, face or PIN), is only valid for your own address and
+  only once. Changes to passkeys, 2FA or the password always need a fresh confirmation – a stolen session is not enough.
+- **Administration:** administrators can only change users and settings shortly after signing in. Once 10 minutes have passed, the app asks for the password and second
+  step, a passkey or another SSO sign-in. The confirmation is then valid for another 10 minutes.
+- **Requests:** requests that change something need a special header (protection against CSRF), live connections only work from the app’s own page. The app can’t be embedded
+  in other pages (clickjacking). Internal errors don’t reveal server paths.
+- **Permissions:** viewers can’t change anything – not via the live connection either. If someone loses write access or is deactivated or deleted, this also takes effect on
+  open live connections within a few seconds. The name shown while editing together is set by the server. Nobody can give themselves the same name as another account
+  (administrators may assign identical names in case two people really share one).
+- **Files:** paths are checked strictly (no `..`, no hidden folders such as `.git`, other people’s private areas “don’t exist”). Only `.md` files can be written through the
+  note interface, and renaming keeps the file extension. The content of uploaded files is checked, and they are served in a way that nothing in them is executed.
+- **History:** if a private note is shared with everyone, others only see the history from that moment on.
+- **Stability:** even very large or deliberately odd notes don’t slow down the server. Invalid addresses or broken live messages only end the connection concerned, never the server.
+- **Content:** HTML in notes is sanitised (DOMPurify). Scripts, forms, `<style>`, embedded pages, elements covering the whole page and IDs of the app are not possible in notes.
+  As a second layer of protection, the browser only runs scripts of this app (Content Security Policy). If a service in front of it changes the page, e.g. Cloudflare
+  “Rocket Loader”, turn that feature off there.
+- **SSO:** existing accounts are only linked via an email address entered by an administrator (not one entered by the user or not confirmed by the provider). SSO accounts can’t
+  give themselves a password, only an administrator can. If you block someone at the provider, their open session in MD Notes stays valid (at most `SESSION_DAYS` after signing in).
+  To make it effective immediately, also deactivate them in the user management.
+- **Initial setup:** as long as there is no user, the first visitor can create the administrator. So set `ADMIN_USER`/`ADMIN_PASS` or complete the setup right after the start,
+  before the page is public. If `users.json` is damaged or unreadable, the server does not start instead of opening the setup again.
 
-## Private Notizen
+## Private notes
 
-Jeder Benutzer hat oben im Dateibaum einen Bereich **🔒 Privat**. Notizen, Ordner und Bilder darin sieht **nur dieser Benutzer** –
-keine anderen Benutzer, auch keine Administratoren. Das prüft der Server bei jeder Anfrage: Dateibaum, Öffnen, Speichern, Suche,
-Tags, Startseite, Rückverweise, Versionen, Papierkorb, Bilder, ZIP-Download und gemeinsames Bearbeiten. Für andere existieren
-private Notizen schlicht nicht (Antwort „nicht gefunden“).
+Every user has a **🔒 Private** area at the top of the file tree. **Only this user** can see the notes, folders and images in it – no other users, not even administrators.
+The server checks this for every request: file tree, opening, saving, search, tags, home page, backlinks, versions, trash, images, ZIP download and editing together.
+For others, private notes simply don’t exist (the answer is “not found”).
 
-- Bevor etwas im Bereich „Privat“ landet (neu anlegen, verschieben, hochladen, Bild einfügen, wiederherstellen), erklärt
-  ein **Hinweis**, dass private Notizen nicht verschlüsselt und – je nach Server-Einstellung – versioniert sind. Er erscheint
-  jedes Mal, bis man ihn per Checkbox abschaltet; unter „Mein Konto“ lässt er sich wieder einschalten.
-- Bilder, die in eine private Notiz eingefügt werden, landen in `Privat/attachments/` und bleiben damit ebenfalls privat.
-- Neue private Notiz: Rechtsklick auf „Privat“ → „Neue Notiz hier“ (oder Unterordner, Upload, ZIP)
-- Vorhandene Notiz/Ordner privat machen: Rechtsklick → **„In ‚Privat‘ verschieben“**; zurück mit **„Für alle freigeben“**.
-  Haben andere die Notiz gerade offen, werden sie getrennt und sehen einen Hinweis – ohne den privaten Speicherort.
-- Gespeichert wird weiterhin als normale `.md`-Datei, und zwar unter `.private/<Benutzer-ID>/` im Notizen-Ordner.
+- Before something goes into the “Private” area (creating, moving, uploading, inserting an image, restoring), a **notice** explains that private notes are not encrypted and –
+  depending on the server settings – are versioned. It appears every time until you turn it off with the checkbox; you can turn it back on under “My account”.
+- Images inserted into a private note go to `Private/attachments/` and therefore stay private too.
+- New private note: right-click “Private” → “New note here” (or subfolder, upload, ZIP)
+- Make an existing note/folder private: right-click → **“Move to ‘Private’”**; back again with **“Share with everyone”**.
+  If others have the note open, they are disconnected and see a message – without the private location.
+- They are still stored as normal `.md` files, in `.private/<user ID>/` inside the notes folder.
 
-**Bitte beachten:** Die Dateien sind nicht verschlüsselt. Wer direkten Zugriff auf den Server bzw. den Notizen-Ordner hat
-(z. B. per SSH oder Docker-Volume), kann sie lesen. Private Notizen werden mitversioniert; Commit-Nachrichten enthalten dabei
-keine privaten Dateinamen („Automatisch: eine private Notiz“). Ist **`GIT_PUSH`** aktiv, würden sie mit ins entfernte
-Repository übertragen – dann am besten **`GIT_PRIVATE=off`** setzen oder in der App *Private Notizen mitversionieren* ausschalten, damit sie gar nicht in Git landen.
-Tu das, **bevor** du die Übertragung einschaltest: Ein Push überträgt immer den ganzen Verlauf, also auch ältere Versionen privater Notizen.
-Wird ein Benutzer **gelöscht**, werden seine privaten Notizen endgültig mitgelöscht (samt privaten Papierkorb-Einträgen);
-ein nur **deaktivierter** Benutzer behält sie. Ältere Versionen bleiben allerdings im Git-Verlauf erhalten, solange private
-Notizen versioniert werden – wer das nicht möchte, setzt `GIT_PRIVATE=off`.
+**Please note:** the files are not encrypted. Anyone with direct access to the server or the notes folder (e.g. via SSH or a Docker volume) can read them.
+Private notes are versioned too; commit messages don’t contain private file names (“Automatic: a private note”). If **`GIT_PUSH`** is active, they would be pushed to the
+remote repository as well – in that case it is best to set **`GIT_PRIVATE=off`** or turn off *Version private notes too* in the app so that they never get into Git.
+Do this **before** turning on pushing: a push always transfers the whole history, including older versions of private notes.
+If a user is **deleted**, their private notes are deleted permanently as well (including private entries in the trash); a user who is only **deactivated** keeps them.
+Older versions stay in the Git history, however, as long as private notes are versioned – if you don’t want that, set `GIT_PRIVATE=off`.
 
-Dateien und Ordner, die mit einem Punkt beginnen (`.git`, `.trash`, `.gitignore` …), sind über die Oberfläche und die API
-grundsätzlich nicht abrufbar.
+Files and folders starting with a dot (`.git`, `.trash`, `.gitignore` …) can never be accessed through the interface or the API.
 
-## Benutzer und Rollen
+## Users and roles
 
-| Rolle          | Darf                                                         |
-| -------------- | ------------------------------------------------------------ |
-| Administrator  | alles, inklusive Benutzerverwaltung                          |
-| Bearbeiter     | Notizen, Ordner und Bilder anlegen, ändern, löschen, Versionen wiederherstellen |
-| Leser          | nur lesen, suchen, Versionen ansehen, herunterladen          |
+| Role          | May                                                          |
+| ------------- | ------------------------------------------------------------ |
+| Administrator | do everything, including user management                     |
+| Editor        | create, change and delete notes, folders and images, restore versions |
+| Viewer        | only read, search, view versions, download                   |
 
-Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzerverwaltung**. Dort kannst du
-Benutzer anlegen, Rollen ändern, Passwörter zurücksetzen, Konten deaktivieren oder löschen.
-Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Sprache, Zwei-Faktor-Anmeldung und Passkeys ändern.
+Open the user management in the bottom left via your name → **User management**. There you can create users, change roles, reset passwords, and deactivate or delete accounts.
+Every user can change their name, email, password, language, two-factor authentication and passkeys under **My account**.
 
-### Zwei-Faktor-Anmeldung
+### Two-factor authentication
 
-Wer sich mit Benutzername und Passwort anmeldet, bestätigt die Anmeldung in einem zweiten Schritt: mit einem 6-stelligen Code aus
-einer Authenticator-App (TOTP – z. B. Aegis, 2FAS, Google/Microsoft Authenticator oder ein Passwortmanager) **oder** mit einem
-[Passkey](#passkeys).
+Whoever signs in with a username and password confirms the sign-in in a second step: with a 6-digit code from an authenticator app (TOTP – e.g. Aegis, 2FAS, Google/Microsoft
+Authenticator or a password manager) **or** with a [passkey](#passkeys).
 
-- **Pflicht für Administratoren.** Für Bearbeiter und Leser ist sie freiwillig, sie schalten sie unter *Mein Konto* ein.
-  Unter *Server-Einstellungen* oder mit **`REQUIRE_2FA=all`** wird sie für alle Pflicht.
-- **SSO** ist davon nicht betroffen, dort ist der Anbieter für den zweiten Faktor zuständig.
+- **Required for administrators.** It is optional for editors and viewers, who turn it on under *My account*.
+  Under *Server settings* or with **`REQUIRE_2FA=all`** it becomes required for everyone.
+- **SSO** is not affected by this, there the provider is responsible for the second factor.
 
 > [!WARNING]
-> **Die 2FA-Pflicht für Administratoren abzuschalten ist nicht empfohlen!**
+> **Turning off the 2FA requirement for administrators is not recommended!**
 >
-> Mit **`REQUIRE_2FA=false`** oder in der App unter *Server-Einstellungen → Zwei-Faktor-Anmeldung ist Pflicht für → Niemanden* ist die 2FA für niemanden mehr
-> Pflicht, auch nicht für Administratoren. **Wir raten davon ab.** Ein erratenes, wiederverwendetes oder gestohlenes Passwort reicht dann für den vollen
-> Zugriff: alle gemeinsamen Notizen, alle Benutzer, alle Einstellungen. Vertretbar ist das höchstens zum Testen oder in einem Netz, in das niemand
-> sonst hineinkommt – nie, wenn MD Notes aus dem Internet erreichbar ist.
+> With **`REQUIRE_2FA=false`** or in the app under *Server settings → Two-factor authentication is required for → Nobody*, 2FA is no longer required for anyone, not even for
+> administrators. **We advise against this.** A guessed, reused or stolen password is then enough for full access: all shared notes, all users, all settings.
+> At most this is acceptable for testing or in a network nobody else can get into – never if MD Notes can be reached from the internet.
 >
-> Stört nur das Eintippen der Codes, nimm lieber einen [Passkey](#passkeys): Er ist bequemer und trotzdem sicher.
+> If only typing the codes bothers you, use a [passkey](#passkeys) instead: it is more convenient and still secure.
 
-Beim Abschalten bleiben bereits eingerichtete Zwei-Faktor-Anmeldungen aktiv. Wer seine nicht mehr will, entfernt sie danach unter *Mein Konto*. Solange die
-Pflicht abgeschaltet ist, steht bei jedem Start eine Warnung im Log.
+Turning it off leaves two-factor authentication active where it is already set up. Whoever no longer wants it removes it under *My account* afterwards. As long as the requirement is
+turned off, a warning appears in the log at every start.
 
-Wird die 2FA für jemanden zur Pflicht (neue Rolle oder `REQUIRE_2FA=all`), der bisher nur sein Passwort benutzt, muss er sich neu
-anmelden und richtet sie dabei ein.
+If 2FA becomes required (new role or `REQUIRE_2FA=all`) for someone who has only used a password so far, they have to sign in again and set it up then.
 
-- **Einrichten:** Ist sie Pflicht, passiert das bei der nächsten Anmeldung, auch gleich beim Anlegen des ersten Administrators. Vorher kommt man nicht in die App. Sonst unter *Mein Konto*.
-  Der QR-Code entsteht im Browser, der Schlüssel geht an keinen fremden Dienst.
-- **Wiederherstellungscodes:** Beim Einrichten gibt es 10 Codes für den Notfall. Sie ersetzen den zweiten Schritt, jeder gilt einmal.
-  Neue erzeugst du unter *Mein Konto*, die alten sind dann ungültig.
-- **Neues Handy:** *Mein Konto → Neues Gerät einrichten* (Passwort und bisheriger Code, Wiederherstellungscode oder Passkey nötig).
-- **Handy und Codes verloren:** Ein Administrator setzt die 2FA zurück (*Benutzerverwaltung → ⋯ → 2FA zurücksetzen*). Dabei werden
-  auch die Passkeys entfernt.
-- **Einziger Administrator ausgesperrt:** Wer Zugriff auf den Server hat, legt im Daten-Ordner die Datei `reset-2fa` mit dem
-  Benutzernamen an. Beim nächsten Anmeldeversuch werden 2FA und Passkeys entfernt und die Datei gelöscht:
+- **Setting it up:** if it is required, this happens at the next sign-in, and also right when creating the first administrator. You can’t get into the app before that.
+  Otherwise under *My account*. The QR code is created in the browser, the key is not sent to any third-party service.
+- **Recovery codes:** when setting it up, you get 10 codes for emergencies. They replace the second step, each works once. Create new ones under *My account*, which makes the old
+  ones invalid.
+- **New phone:** *My account → Set up a new device* (requires your password and a current code, recovery code or passkey).
+- **Phone and codes lost:** an administrator resets the 2FA (*User management → ⋯ → Reset 2FA*). This also removes the passkeys.
+- **Only administrator locked out:** whoever has access to the server creates the file `reset-2fa` with the username in the data folder. At the next sign-in attempt, 2FA and passkeys are
+  removed and the file is deleted:
 
   ```bash
-  docker exec mdnotes sh -c 'echo BENUTZERNAME > /data/reset-2fa'
+  docker exec mdnotes sh -c 'echo USERNAME > /data/reset-2fa'
   ```
 
-  Hat das Konto kein Passwort, schreib ein neues dahinter und ändere es nach der Anmeldung:
+  If the account has no password, write a new one after it and change it once you are signed in:
 
   ```bash
-  docker exec mdnotes sh -c 'echo "BENUTZERNAME neues-passwort" > /data/reset-2fa'
+  docker exec mdnotes sh -c 'echo "USERNAME new-password" > /data/reset-2fa'
   ```
-- **Uhrzeit:** Die Codes hängen von der Uhrzeit ab. Server und Handy müssen auf etwa 30 Sekunden genau gehen.
+- **Time:** the codes depend on the time. The clocks of the server and phone must match to within about 30 seconds.
 
 ### Passkeys
 
-Ein Passkey meldet dich mit Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel an. Er funktioniert auf zwei Arten:
+A passkey signs you in with your fingerprint, face, PIN or security key. It works in two ways:
 
-- **Ohne Passwort:** auf der Login-Seite *Mit Passkey anmelden*. Benutzername, Passwort und Code entfallen.
-- **Als zweiter Schritt** nach dem Passwort, anstelle des Codes aus der App.
+- **Without a password:** *Sign in with a passkey* on the login page. No username, password or code needed.
+- **As the second step** after the password, instead of the code from the app.
 
-Passkeys legst du unter *Mein Konto → Passkey hinzufügen* an, am besten auf zwei Geräten. Administratoren können bei der ersten
-Anmeldung direkt einen Passkey statt der App einrichten.
+Create passkeys under *My account → Add passkey*, ideally on two devices. Administrators can set up a passkey instead of the app right at their first sign-in.
 
-- **Voraussetzung:** HTTPS und ein Domainname. Über `http://` oder eine IP-Adresse bieten Browser keine Passkeys an (Ausnahme:
-  `http://localhost`). Trag sie unter *Server-Einstellungen* als öffentliche Adresse ein (`BASE_URL`).
-- **Feste Adresse:** Ein Passkey gilt nur für den Domainnamen, unter dem er angelegt wurde. Nach einem Umzug auf eine andere Domain
-  müssen alle neue anlegen. Plane das ein, bevor jemand sein Passwort löscht.
-- **Passwort löschen:** Wer einen Passkey hat, kann unter *Mein Konto* sein Passwort löschen und meldet sich dann **nur noch mit Passkey**
-  an. Vorher erscheint eine Warnung, und der Passkey muss einmal funktionieren. Codes aus der App und Wiederherstellungscodes werden dabei
-  ungültig. Mit dem Passkey lässt sich jederzeit wieder ein Passwort setzen.
-- **Alle Passkeys verloren, kein Passwort:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen* vergibt ein neues Passwort. Beim einzigen
-  Administrator hilft die Datei `reset-2fa` (siehe oben).
-- **Reine SSO-Konten** können keine Passkeys anlegen, sonst käme man nach einer Sperre beim Anbieter weiter hinein. Bei
-  abgeschalteter Passwort-Anmeldung (`PASSWORD_LOGIN=false`) gelten auch keine Passkeys.
+- **Requirement:** HTTPS and a domain name. Browsers don’t offer passkeys over `http://` or an IP address (exception: `http://localhost`). Enter the domain as the public address
+  under *Server settings* (`BASE_URL`).
+- **Fixed address:** a passkey is only valid for the domain name it was created under. After moving to another domain, everyone has to create new ones. Plan for this before
+  anyone deletes their password.
+- **Deleting the password:** whoever has a passkey can delete their password under *My account* and then signs in **only with a passkey**. A warning appears first, and the
+  passkey has to work once. Codes from the app and recovery codes become invalid. With the passkey you can set a password again at any time.
+- **All passkeys lost, no password:** *User management → ⋯ → Reset access* assigns a new password. For the only administrator, the `reset-2fa` file helps (see above).
+- **SSO-only accounts** can’t create passkeys, otherwise people could still get in after being blocked at the provider. If password sign-in is turned off
+  (`PASSWORD_LOGIN=false`), passkeys are not accepted either.
 
-### Geheimer Schlüssel (SECRET_KEY)
+### Secret key (SECRET_KEY)
 
-Mit dem `SECRET_KEY` werden verschlüsselt gespeichert (AES-256-GCM):
+The `SECRET_KEY` is used to store the following encrypted (AES-256-GCM):
 
-- die 2FA-Schlüssel der Benutzer (`data/users.json`)
-- das in der App eingetragene Client-Secret für SSO (`data/settings.json`)
+- the users’ 2FA keys (`data/users.json`)
+- the client secret for SSO entered in the app (`data/settings.json`)
 
-**Erzeugen:** Im Ordner mit der `docker-compose.yml` ausführen. Der Befehl schreibt den Schlüssel in die Datei `.env` und lässt einen vorhandenen unverändert:
+**Create it:** run this in the folder with `docker-compose.yml`. The command writes the key to the file `.env` and leaves an existing one unchanged:
 
 ```bash
 grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env
 chmod 600 .env
 ```
 
-In einer eigenen `docker-compose.yml` ergänzt du unter `environment`:
+In a `docker-compose.yml` of your own, add this under `environment`:
 
 ```yaml
       - SECRET_KEY=${SECRET_KEY}
 ```
 
-**Aufbewahren:** Leg den Schlüssel zusätzlich in deinen Passwortmanager. Lösch die `.env` bei Updates nicht und sichere sie getrennt von `data/`.
+**Keep it safe:** also store the key in your password manager. Don’t delete `.env` when updating, and back it up separately from `data/`.
 
-**Wechseln:**
+**Change it:**
 
-1. In der `.env` den bisherigen Schlüssel als `SECRET_KEY_OLD` und den neuen als `SECRET_KEY` eintragen.
-2. In der `docker-compose.yml` die Zeile mit `SECRET_KEY_OLD` aktivieren und neu starten.
-3. Steht im Log, dass die Daten neu verschlüsselt wurden, `SECRET_KEY_OLD` an beiden Stellen wieder entfernen.
+1. In `.env`, enter the previous key as `SECRET_KEY_OLD` and the new one as `SECRET_KEY`.
+2. In `docker-compose.yml`, enable the line with `SECRET_KEY_OLD` and restart.
+3. Once the log says that the data was encrypted again, remove `SECRET_KEY_OLD` in both places.
 
-**Verloren:**
+**Lost it:**
 
-1. Einen neuen Schlüssel erzeugen und neu starten. Codes aus der Authenticator-App gelten dann nicht mehr, Wiederherstellungscodes und Passkeys schon.
-2. Die 2FA der betroffenen Benutzer zurücksetzen (Benutzerverwaltung oder Datei `reset-2fa`).
-3. Das Client-Secret für SSO in der App neu eingeben.
+1. Create a new key and restart. Codes from the authenticator app are then no longer valid, recovery codes and passkeys still are.
+2. Reset the 2FA of the users concerned (user management or the `reset-2fa` file).
+3. Enter the client secret for SSO again in the app.
 
-## Login per OIDC / SSO
+## Login via OIDC / SSO
 
-1. Beim Identity-Provider eine **OIDC-Anwendung** (Typ „vertraulich“ / „confidential“, Authorization Code) anlegen.
-2. Als **Redirect-URI** eintragen: `https://notes.example.com/auth/oidc/callback` (also `BASE_URL` + `/auth/oidc/callback`).
-3. Scopes: `openid profile email` – für Gruppen ggf. zusätzlich `groups` (dann `OIDC_SCOPES="openid profile email groups"`).
-4. Die Daten eintragen – **in der App** oder als **Umgebungsvariablen**:
+1. Create an **OIDC application** at your identity provider (type “confidential”, authorization code).
+2. Enter this as the **redirect URI**: `https://notes.example.com/auth/oidc/callback` (that is `BASE_URL` + `/auth/oidc/callback`).
+3. Scopes: `openid profile email` – for groups possibly also `groups` (then `OIDC_SCOPES="openid profile email groups"`).
+4. Enter the data – **in the app** or as **environment variables**:
 
-- **In der App:** als Administrator unten links über deinen Namen → **Anmeldung und SSO**. Gilt sofort, ohne Neustart. Dort steht auch die
-  Redirect-URI zum Kopieren, und *Verbindung testen* prüft, ob unter der Issuer-URL ein Anbieter antwortet. Gespeichert wird in
-  `data/settings.json`, das Client-Secret verschlüsselt mit dem `SECRET_KEY`. Angezeigt wird es nie wieder.
-- **Als Umgebungsvariablen:** Sobald eine der `OIDC_…`-Variablen aus der Tabelle gesetzt ist, gilt **nur noch die Umgebung**. Die App zeigt
-  die Werte dann an, ändern lassen sie sich dort nicht. In der App gespeicherte Daten bleiben erhalten, werden aber nicht benutzt.
+- **In the app:** as an administrator in the bottom left via your name → **Sign-in and SSO**. Applies immediately, without a restart. The redirect URI to copy is there too, and
+  *Test connection* checks whether a provider responds at the issuer URL. It is saved in `data/settings.json`, the client secret encrypted with the `SECRET_KEY`.
+  It is never shown again.
+- **As environment variables:** as soon as one of the `OIDC_…` variables from the table is set, **only the environment** counts. The app then shows the values, but they can’t be
+  changed there. Data saved in the app is kept but not used.
 
-Teste die Anmeldung danach in einem privaten Fenster, solange du noch angemeldet bist.
+Test the sign-in in a private window afterwards while you are still signed in.
 
-**Nur noch SSO erlauben:** Unter *Anmeldung und SSO* lässt sich die Anmeldung mit Passwort und Passkey abschalten. Das geht erst, wenn du selbst
-mit den aktuellen SSO-Einstellungen als Administrator angemeldet bist, damit danach sicher noch jemand hineinkommt. Wer mit Passwort oder
-Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebungsvariable gesetzt, gilt nur sie.
+**Allow SSO only:** under *Sign-in and SSO* you can turn off signing in with a password and passkey. This is only possible once you are signed in as an administrator with the current SSO
+settings yourself, so that someone can certainly still get in afterwards. Whoever is signed in with a password or passkey is signed out. If `PASSWORD_LOGIN` is set as an environment
+variable, only that counts.
 
-- **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator trägt in der Benutzerverwaltung (nicht unter *Mein Konto*) die E-Mail-Adresse ein, die auch der Anbieter
-  kennt und bestätigt. Beim ersten SSO-Login werden beide verbunden, Rolle und private Notizen bleiben. Ohne diese Adresse entsteht ein neues Konto.
-- **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube die Anmeldung mit Passwort auf dem Server wieder und starte neu.
-  Dafür gibt es zwei Wege:
+- **Link an existing account with SSO:** an administrator enters the email address that the provider also knows and confirms in the user management (not under *My account*).
+  At the first SSO sign-in both are linked, and the role and private notes are kept. Without this address, a new account is created.
+- **Nobody can get in any more** (provider down, wrong SSO data): allow signing in with a password on the server again and restart. There are two ways:
 
-  1. In `data/settings.json` den Wert `"passwordLogin"` auf `true` setzen. Danach ist der Schalter in der App weiter bedienbar:
+  1. Set the value `"passwordLogin"` to `true` in `data/settings.json`. The switch in the app can still be used afterwards:
 
      ```bash
      docker exec mdnotes sed -i 's/"passwordLogin": false/"passwordLogin": true/' /data/settings.json
@@ -559,50 +526,44 @@ Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebung
      docker restart mdnotes
      ```
 
-  2. Die Umgebungsvariable `PASSWORD_LOGIN=true` setzen. Sie hat Vorrang vor der App, der Schalter dort ist dann gesperrt. War
-     `PASSWORD_LOGIN=false` als Variable gesetzt, hilft nur dieser Weg.
+  2. Set the environment variable `PASSWORD_LOGIN=true`. It takes precedence over the app, where the switch is then locked. If `PASSWORD_LOGIN=false` was set as a variable, only this
+     way helps.
 
-| Variable              | Bedeutung                                                         |
-| --------------------- | ----------------------------------------------------------------- |
-| `OIDC_ISSUER`         | Issuer-URL (ohne `/.well-known/...`). Muss genau dem Issuer entsprechen, den der Anbieter in seiner OIDC-Beschreibung nennt |
-| `OIDC_CLIENT_ID`      | Client-ID                                                          |
-| `OIDC_CLIENT_SECRET`  | Client-Secret                                                      |
-| `OIDC_NAME`           | Text auf dem Button, z. B. `Authentik` (Standard: `SSO`)           |
-| `OIDC_SCOPES`         | Standard `openid profile email`                                    |
-| `OIDC_USERNAME_CLAIM` | Claim für den Benutzernamen (Standard `preferred_username`)         |
-| `OIDC_GROUPS_CLAIM`   | Claim mit den Gruppen (Standard `groups`, z. B. `realm_access.roles` bei Keycloak) |
-| `OIDC_ADMIN_GROUP`    | Mitglieder dieser Gruppe werden Administrator (wird bei jedem Login abgeglichen) |
-| `OIDC_ALLOWED_GROUPS` | Kommagetrennt: nur diese Gruppen dürfen sich anmelden              |
-| `OIDC_DEFAULT_ROLE`   | Rolle für neue SSO-Benutzer: `editor` (Standard) oder `viewer`     |
-| `OIDC_AUTO_CREATE`    | `false`: nur vom Admin angelegte Benutzer dürfen sich per SSO anmelden |
-| `OIDC_AUTO_REDIRECT`  | `true`: Login-Seite überspringen und direkt zum SSO weiterleiten (`/login?local` zeigt sie trotzdem) |
-| `PASSWORD_LOGIN`      | `false`: Anmeldung per Passwort und Passkey abschalten (auch in der App möglich, siehe oben) |
+| Variable              | Meaning                                                            |
+| --------------------- | ------------------------------------------------------------------ |
+| `OIDC_ISSUER`         | Issuer URL (without `/.well-known/...`). Must exactly match the issuer the provider names in its OIDC description |
+| `OIDC_CLIENT_ID`      | Client ID                                                          |
+| `OIDC_CLIENT_SECRET`  | Client secret                                                      |
+| `OIDC_NAME`           | Text on the button, e.g. `Authentik` (default: `SSO`)              |
+| `OIDC_SCOPES`         | Default `openid profile email`                                     |
+| `OIDC_USERNAME_CLAIM` | Claim for the username (default `preferred_username`)              |
+| `OIDC_GROUPS_CLAIM`   | Claim with the groups (default `groups`, e.g. `realm_access.roles` for Keycloak) |
+| `OIDC_ADMIN_GROUP`    | Members of this group become administrators (checked at every login) |
+| `OIDC_ALLOWED_GROUPS` | Comma-separated: only these groups may sign in                     |
+| `OIDC_DEFAULT_ROLE`   | Role for new SSO users: `editor` (default) or `viewer`             |
+| `OIDC_AUTO_CREATE`    | `false`: only users created by the admin may sign in via SSO       |
+| `OIDC_AUTO_REDIRECT`  | `true`: skip the login page and go straight to SSO (`/login?local` still shows it) |
+| `PASSWORD_LOGIN`      | `false`: turn off signing in with a password and passkey (also possible in the app, see above) |
 
-Wie Konten zugeordnet werden: Beim ersten SSO-Login wird ein Benutzer angelegt (oder – falls ein Admin
-vorher einen Benutzer mit derselben, vom Provider bestätigten E-Mail angelegt hat – mit diesem verknüpft).
-Danach erkennt MD Notes die Person dauerhaft an ihrer Provider-ID, auch wenn sich Name oder E-Mail ändern.
+How accounts are matched: at the first SSO sign-in a user is created (or – if an admin has already created a user with the same email address, confirmed by the provider – linked to it).
+After that, MD Notes permanently recognises the person by their provider ID, even if the name or email changes.
 
-Technisch: Authorization Code Flow mit PKCE; das ID-Token wird per JWKS-Signatur, Issuer, Audience,
-Ablaufzeit und Nonce geprüft.
+Technically: authorization code flow with PKCE; the ID token is checked by JWKS signature, issuer, audience, expiry and nonce.
 
-## Gemeinsames Live-Bearbeiten
+## Editing together live
 
-Öffnen mehrere Personen dieselbe Notiz, sind sie automatisch live verbunden. Technisch läuft das über
-[Yjs](https://yjs.dev) (konfliktfreies Zusammenführen gleichzeitiger Änderungen) und eine WebSocket-Verbindung
-unter `/collab`.
+If several people open the same note, they are connected live automatically. Technically this uses [Yjs](https://yjs.dev) (merging simultaneous changes without conflicts) and a
+WebSocket connection at `/collab`.
 
-- **Speichern** übernimmt der Server: kurz nach jeder Änderung landet der Text in der `.md`-Datei.
-  Der Punkt auf der Diskette zeigt den Stand (orange = wird übertragen, grün = gespeichert, rot = offline).
-- **Offline / Verbindungsabbruch:** Man kann weiterschreiben; alles wird nachgereicht, sobald die Verbindung wieder steht –
-  auch nach einem Neustart des Servers.
-- **Änderungen von außen** (z. B. Texteditor, `git pull`) werden alle 2 Sekunden erkannt und bei allen
-  eingespielt, ohne gleichzeitige Live-Änderungen an anderer Stelle zu verlieren.
-- **Leser** sehen Änderungen live, können aber nichts ändern (wird auch auf dem Server geprüft).
-- **Git:** Haben mehrere an einer Version mitgeschrieben, stehen die anderen als `Co-authored-by` im Commit.
-- Funktionieren WebSockets nicht (z. B. falsch eingestellter Proxy), arbeitet MD Notes automatisch ohne Live-Bearbeiten weiter
-  (Speichern pro Browser) und zeigt einen Hinweis.
+- **Saving** is done by the server: shortly after every change, the text is written to the `.md` file. The dot on the disk symbol shows the state (orange = being sent, green = saved,
+  red = offline).
+- **Offline / lost connection:** you can keep writing; everything is sent as soon as the connection is back – even after the server was restarted.
+- **Changes from outside** (e.g. text editor, `git pull`) are detected every 2 seconds and applied for everyone, without losing simultaneous live changes elsewhere.
+- **Viewers** see changes live but can’t change anything (this is also checked on the server).
+- **Git:** if several people contributed to a version, the others are listed as `Co-authored-by` in the commit.
+- If WebSockets don’t work (e.g. because of a misconfigured proxy), MD Notes automatically continues without live editing (saving per browser) and shows a message.
 
-**Reverse-Proxy:** Caddy und Traefik leiten WebSockets automatisch weiter. Bei **Nginx** braucht der `location`-Block:
+**Reverse proxy:** Caddy and Traefik forward WebSockets automatically. For **Nginx**, the `location` block needs:
 
 ```nginx
 location / {
@@ -612,113 +573,105 @@ location / {
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # sonst zählen alle Besucher als eine Adresse
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # otherwise all visitors count as one address
     proxy_read_timeout 1h;
 }
 ```
 
-Beim **Nginx Proxy Manager** reicht der Schalter „Websockets Support“.
+In **Nginx Proxy Manager**, the “Websockets Support” switch is enough.
 
-## Versionierung im Detail
+## Versioning in detail
 
-**Einstellen** können Administratoren die Versionierung in der App (unten links über den Namen → **Versionierung (Git)**) oder über die
-Umgebungsvariablen `GIT`, `GIT_DELAY`, `GIT_PUSH`, `GIT_PRIVATE`, `GIT_NAME` und `GIT_EMAIL`. Änderungen in der App gelten sofort. Ist eine
-Variable gesetzt, gilt sie, und die App zeigt diesen einen Wert nur an. Beim Ausschalten bleiben vorhandene Versionen erhalten.
+Administrators **configure** versioning in the app (bottom left via your name → **Versioning (Git)**) or with the environment variables `GIT`, `GIT_DELAY`, `GIT_PUSH`, `GIT_PRIVATE`,
+`GIT_NAME` and `GIT_EMAIL`. Changes in the app apply immediately. If a variable is set, it counts, and the app only shows that one value. Turning it off keeps existing versions.
 
-- Ist der Notizen-Ordner noch kein Git-Repository, wird beim ersten Start automatisch eines angelegt
-  (inklusive `.gitignore`, die den Papierkorb `.trash` ausschließt). Ein bestehendes Repository wird einfach weiterbenutzt.
-- Ohne Docker muss `git` auf dem Server installiert sein (`apt install git`), sonst läuft der Editor ohne Versionierung.
-- **Backup auf GitHub/Gitea/GitLab:** Im Notizen-Ordner einmal `git remote add origin <url>` und
-  `git push -u origin HEAD` ausführen (mit SSH-Key oder Token), dann in der App
-  *Übertragung* einschalten oder `GIT_PUSH=true` setzen. *Übertragung testen* prüft Verbindung und Rechte, ohne etwas zu übertragen.
-  Im Docker-Container braucht der Benutzer `node` dafür Zugriff auf den Schlüssel, z. B. per zusätzlichem Volume
-  `- ~/.ssh:/home/node/.ssh:ro`.
-- Jede Version trägt den Benutzer als Autor. Arbeiten zwei Personen gleichzeitig, werden ihre Änderungen
-  getrennt gespeichert, damit jede Version eindeutig einer Person zugeordnet ist.
-- „Wiederherstellen“ setzt den Inhalt in den Editor ein und speichert ihn als neue Version. Nichts geht verloren,
-  und `Strg+Z` macht es sofort rückgängig.
+- If the notes folder is not a Git repository yet, one is created automatically at the first start (including a `.gitignore` that excludes the trash `.trash`). An existing repository
+  is simply used.
+- Without Docker, `git` must be installed on the server (`apt install git`), otherwise the editor runs without versioning.
+- **Backup to GitHub/Gitea/GitLab:** in the notes folder, run `git remote add origin <url>` and `git push -u origin HEAD` once (with an SSH key or token), then turn on *Push* in the app or
+  set `GIT_PUSH=true`. *Test push* checks the connection and permissions without transferring anything. In the Docker container, the user `node` needs access to the key for this, e.g. with an
+  additional volume `- ~/.ssh:/home/node/.ssh:ro`.
+- Every version has the user as its author. If two people work at the same time, their changes are saved separately so that every version clearly belongs to one person.
+- “Restore” puts the content into the editor and saves it as a new version. Nothing is lost, and `Ctrl+Z` undoes it immediately.
 
-## Hinweis-Boxen und Fußnoten
+## Callouts and footnotes
 
 ```markdown
 > [!NOTE]
-> Normaler Hinweis.
+> A normal note.
 
-> [!WARNING] Eigener Titel
-> Warnung mit eigenem Titel.
+> [!WARNING] Your own title
+> A warning with its own title.
 
-> [!TIP]- Zugeklappt
-> Mit `-` startet die Box zugeklappt, mit `+` aufgeklappt (aber einklappbar).
+> [!TIP]- Collapsed
+> With `-` the box starts collapsed, with `+` expanded (but collapsible).
 
-Ein Satz mit Fußnote[^1].
+A sentence with a footnote[^1].
 
-[^1]: Die Erklärung zur Fußnote.
+[^1]: The explanation of the footnote.
 ```
 
-Typen: `NOTE`, `INFO`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`, `DANGER`, `SUCCESS`, `QUESTION`, `EXAMPLE`, `QUOTE`, `BUG`, `ABSTRACT`, `TODO`.
-Beides funktioniert genauso auf GitHub bzw. in Obsidian.
+Types: `NOTE`, `INFO`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`, `DANGER`, `SUCCESS`, `QUESTION`, `EXAMPLE`, `QUOTE`, `BUG`, `ABSTRACT`, `TODO`.
+Both work the same way on GitHub and in Obsidian.
 
-## Diagramme (Mermaid)
+## Diagrams (Mermaid)
 
-Ein Codeblock mit der Sprache `mermaid` wird als Diagramm gezeichnet – Vorlagen gibt es über den Diagramm-Button in der Toolbar:
+A code block with the language `mermaid` is drawn as a diagram – the diagram button in the toolbar has templates:
 
 ````markdown
 ```mermaid
 flowchart LR
-  A[Idee] --> B{Gut?}
-  B -->|Ja| C[Umsetzen]
-  B -->|Nein| D[Verwerfen]
+  A[Idea] --> B{Good?}
+  B -->|Yes| C[Build it]
+  B -->|No| D[Drop it]
 ```
 ````
 
-Die Bibliothek (ca. 1 MB komprimiert) liegt lokal im Projekt und wird nur geladen, wenn eine Notiz ein Diagramm enthält.
-Danach bleibt sie im Browser-Cache. Fehler in der Diagramm-Syntax werden direkt mit Zeilenangabe angezeigt.
-Formeln (`$$ … $$`) werden innerhalb von Diagrammen nicht gesetzt, sondern erscheinen dort als Text.
-Syntax-Referenz: https://mermaid.js.org/intro/
+The library (about 1 MB compressed) is part of the project and is only loaded if a note contains a diagram. After that it stays in the browser cache. Errors in the diagram syntax are
+shown directly with the line number. Formulas (`$$ … $$`) are not typeset inside diagrams but appear as text.
+Syntax reference: https://mermaid.js.org/intro/
 
-## Spoiler und Kommentare
+## Spoilers and comments
 
-Beides sind normale Markdown-Konstrukte und bleiben in anderen Programmen lesbar bzw. unsichtbar:
+Both are normal Markdown constructs and stay readable or invisible in other apps:
 
 ```markdown
-:::spoiler Lösung anzeigen
-Versteckter Inhalt – **Markdown** funktioniert hier auch.
+:::spoiler Show solution
+Hidden content – **Markdown** works here too.
 :::
 
-<!-- @Max Mustermann · 20.12.2026
-Bitte die Zahlen nochmal prüfen.
+<!-- @Jane Doe · 20 Dec 2026
+Please check the figures again.
 -->
 ```
 
-Kommentare sind HTML-Kommentare, andere Markdown-Programme blenden sie also einfach aus. Die erste Zeile
-`@Name · Datum` ist optional. „Erledigt“ entfernt den Kommentar aus der Datei, rückgängig geht das
-mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar einfügen.
+Comments are HTML comments, so other Markdown apps simply hide them. The first line `@Name · Date` is optional. “Done” removes the comment from the file, which you can undo with Ctrl+Z or
+via the versions. Both can also be inserted with the toolbar.
 
-## Tastenkürzel
+## Keyboard shortcuts
 
-| Aktion                    | Kürzel            |
+| Action                    | Shortcut          |
 | ------------------------- | ----------------- |
-| Suchen / öffnen           | Strg + K          |
-| Suchpanel (Volltext)      | Strg + Umschalt + F |
-| Neue Notiz                | Strg + Alt + N    |
-| Speichern                 | Strg + S          |
-| Rückgängig                | Strg + Z          |
-| Wiederholen               | Strg + Y / Strg + Umschalt + Z |
-| Bearbeiten / Lesen        | Strg + E          |
-| Fokus-Modus an/aus        | Strg + . (beenden auch mit Esc) |
-| Live-Block verlassen      | Esc / Strg + Enter |
-| Fokus-Modus               | Strg + .          |
-| Fett / Kursiv / Link      | Strg + B / I / L  |
-| Listen einrücken          | Tab / Shift + Tab |
-| Umbenennen (im Dateibaum) | F2                |
+| Search / open             | Ctrl + K          |
+| Search panel (full text)  | Ctrl + Shift + F  |
+| New note                  | Ctrl + Alt + N    |
+| Save                      | Ctrl + S          |
+| Undo                      | Ctrl + Z          |
+| Redo                      | Ctrl + Y / Ctrl + Shift + Z |
+| Edit / read               | Ctrl + E          |
+| Focus mode on/off         | Ctrl + . (Esc also leaves it) |
+| Leave a live block        | Esc / Ctrl + Enter |
+| Bold / italic / link      | Ctrl + B / I / L  |
+| Indent lists              | Tab / Shift + Tab |
+| Rename (in the file tree) | F2                |
 
-Auf dem Mac gilt jeweils ⌘ statt Strg.
+On a Mac, use ⌘ instead of Ctrl.
 
-## Neue Version veröffentlichen
+## Publishing a new version
 
-Das Image entsteht, sobald ein Versions-Tag wie `v1.0.1` auf GitHub ankommt. Normale Pushes ohne Tag bauen nichts.
+The image is created as soon as a version tag such as `v1.0.1` arrives on GitHub. Normal pushes without a tag don’t build anything.
 
-**Am Rechner** (alle Änderungen vorher committen). Der erste Befehl erhöht die Version in der `package.json` und legt Commit und Tag an:
+**On your computer** (commit all changes first). The first command increases the version in `package.json` and creates a commit and tag:
 
 ```bash
 npm version patch -m "Version %s"
@@ -728,62 +681,62 @@ npm version patch -m "Version %s"
 git push --follow-tags
 ```
 
-`patch` macht aus 1.0.0 die 1.0.1, `minor` die 1.1.0 und `major` die 2.0.0. Das Versions-Badge oben in den README-Dateien wird dabei gleich mit angepasst.
+`patch` turns 1.0.0 into 1.0.1, `minor` into 1.1.0 and `major` into 2.0.0. The version badge at the top of the READMEs is updated at the same time.
 
-**Oder im Browser:** auf GitHub *Releases → Draft a new release*, bei *Choose a tag* einen neuen Tag wie `v1.0.1` eintragen und veröffentlichen.
-GitHub trägt die Version danach selbst in `package.json` und die README-Dateien ein. Hol dir diesen Commit vor der nächsten Änderung mit `git pull`.
+**Or in the browser:** on GitHub, *Releases → Draft a new release*, enter a new tag such as `v1.0.1` under *Choose a tag* and publish. GitHub then enters the version in `package.json` and the
+READMEs itself. Get this commit with `git pull` before your next change.
 
-Den Fortschritt siehst du unter *Actions*. Zuerst laufen alle [Prüfungen](#prüfungen-und-tests). Nur wenn sie grün sind, erscheint das Image unter *Packages*:
+You can follow the progress under *Actions*. First, all [checks](#checks-and-tests) run. Only if they are green does the image appear under *Packages*:
 
-| Tag | Bedeutung |
-| --- | --------- |
-| `1.0.1` | genau diese Version (ohne `v`) |
-| `latest` | immer die zuletzt veröffentlichte Version. Vorabversionen wie `v1.1.0-beta.1` bekommen `latest` nicht |
+| Tag | Meaning |
+| --- | ------- |
+| `1.0.1` | exactly this version (without `v`) |
+| `latest` | always the version published last. Pre-releases such as `v1.1.0-beta.1` don’t get `latest` |
 
-Ein Zugangsschlüssel ist dafür nicht nötig, das regelt GitHub selbst. Eingestellt ist das in `.github/workflows/docker-image.yml`.
+No access key is needed for this, GitHub takes care of it. It is configured in `.github/workflows/docker-image.yml`.
 
-## Prüfungen und Tests
+## Checks and tests
 
-Bei jedem Push und jedem Pull Request prüft GitHub den Code automatisch (`.github/workflows/checks.yml`). Das Ergebnis steht als grüner Haken oder rotes Kreuz
-am Commit, Einzelheiten unter *Actions*.
+GitHub checks the code automatically on every push and every pull request (`.github/workflows/checks.yml`). The result appears as a green tick or red cross on the commit, details are under
+*Actions*.
 
-| Prüfung | Was sie abdeckt | Selbst ausführen |
-| ------- | --------------- | ---------------- |
-| Server-Tests | Anmeldung, 2FA, Passkeys, SSO, Rechte, private Notizen, Live-Bearbeiten, Einstellungen, Git, beide Sprachen – mit Node 18, 22 und 24 | `npm test` |
-| Browser-Tests | die wichtigsten Abläufe in Chromium, und dass Schadcode in Notizen nicht läuft | `npm run test:browser` |
-| Docker-Image | lässt sich bauen, startet und läuft nicht als root | `npm run test:docker` |
-| Pakete | bekannte Sicherheitslücken (`npm audit`), gebündelte Datei passt zum Quelltext | `npm audit --omit=dev` |
+| Check | What it covers | Run it yourself |
+| ----- | -------------- | --------------- |
+| Server tests | sign-in, 2FA, passkeys, SSO, permissions, private notes, live editing, settings, Git, both languages – with Node 18, 22 and 24 | `npm test` |
+| Browser tests | the most important workflows in Chromium, and that malicious code in notes does not run | `npm run test:browser` |
+| Docker image | can be built, starts and does not run as root | `npm run test:docker` |
+| Packages | known vulnerabilities (`npm audit`), bundled file matches the source | `npm audit --omit=dev` |
 
-Am eigenen Rechner einmal vorbereiten:
+Prepare your own computer once:
 
 ```bash
 npm ci && npx playwright install chromium
 ```
 
-Die Tests starten eigene Server in temporären Ordnern und rühren deine Notizen und Daten nicht an. Auf GitHub findest du zu fehlgeschlagenen Browser-Tests ein Bild
-der Seite (*Actions → Lauf öffnen → Artifacts*).
+The tests start their own servers in temporary folders and don’t touch your notes and data. For failed browser tests, GitHub provides a picture of the page
+(*Actions → open the run → Artifacts*).
 
-## Aufbau
+## Structure
 
 ```
-settings.js      Einstellungen: Umgebungsvariable → settings.json → Standard
-server.js        Node.js-Server (REST-API, Git, Auslieferung der Oberfläche)
-auth.js          Benutzer, Sitzungen, Passwort- und OIDC-Login
-totp.js          Zwei-Faktor-Codes und Wiederherstellungscodes (ohne Zusatzpakete)
-passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
-vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
-collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
-zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
-i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
-lang/            Übersetzungen (en.json: deutscher Text → englischer Text)
-client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
-public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.en.js = Inhalte der Markdown-Hilfe)
-public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
-                 – alles lokal, kein CDN nötig
-welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.en.md = Englisch)
-docs/            Bilder für diese README und das Skript für das Versions-Badge
-test/            Tests (npm test), test/browser/ = Tests im Browser
-.github/         Prüfungen bei jedem Push, Docker-Image bei neuen Versionen
+settings.js      Settings: environment variable → settings.json → default
+server.js        Node.js server (REST API, Git, serving the interface)
+auth.js          Users, sessions, password and OIDC login
+totp.js          Two-factor codes and recovery codes (no extra packages)
+passkey.js       Verification of passkeys (WebAuthn, no extra packages)
+vault.js         Encryption of the 2FA keys and the SSO secret
+collab.js        Editing together live (Yjs over WebSocket)
+zip.js           ZIP archive for downloading folders (no extra packages)
+i18n.js          Languages: chooses the language of a request and translates texts
+lang/            Translations (en.json: German text → English text)
+client/          Source of the browser part for live editing (npm run build → public/vendor/collab.js)
+public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help)
+public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
+                 – all local, no CDN needed
+welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)
+docs/            Images for this README and the script for the version badge
+test/            Tests (npm test), test/browser/ = tests in the browser
+.github/         Checks on every push, Docker image for new versions
 ```
 
-**Texte ändern:** Im Code stehen sie auf Deutsch in `tx('…')`, die englische Fassung kommt in `lang/en.json`. `npm test` meldet fehlende und überflüssige Übersetzungen.
+**Changing texts:** in the code, texts are written in German inside `tx('…')`, the English version goes into `lang/en.json`. `npm test` reports missing and unused translations.

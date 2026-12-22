@@ -68,12 +68,12 @@ test('Im Code steht kein deutscher Text ohne tx', () => {
 
 test('Hilfe und Start-Notiz gibt es vollständig in beiden Sprachen', () => {
   const load = f => { const window = {}; vm.runInNewContext(read(f), { window }); return window.MDN_HELP; };
-  const de = load('public/mdhelp.js'), en = load('public/mdhelp.en.js');
+  const en = load('public/mdhelp.js'), de = load('public/mdhelp.de.js');
   const shape = list => Array.from(list, x => [x.group, x.id, x.tips.length].join());
   assert.deepEqual(shape(en), shape(de));
   for (const x of en) assert.ok(x.title && x.desc && x.md && x.insert && !/[äöüß„]/.test(JSON.stringify(x)), x.id);
   const heads = f => read(f).split('\n').filter(l => /^#+ /.test(l)).map(l => l.match(/^#+/)[0]).join();
-  assert.equal(heads('welcome.en.md'), heads('welcome.md'));
+  assert.equal(heads('welcome.md'), heads('welcome.de.md'));
 });
 
 test('Sprache: Auswahl → Browser → Englisch', () => {
@@ -121,13 +121,26 @@ test('Start-Notiz entsteht in der Sprache dessen, der die App zuerst öffnet', a
   }
 });
 
-test('SERVER_LANG: Log und automatische Git-Versionen, unabhängig vom Browser', async () => {
-  const s = await startServer({ env: { GIT: 'auto', SERVER_LANG: 'en' } }), admin = await s.setupAdmin();
+test('Standard ist Englisch: Log und automatische Git-Versionen, unabhängig vom Browser', async () => {
+  const s = await startServer({ env: { GIT: 'auto' } }), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'a.md', content: 'x' }, admin.cookie);
   await s.post('/api/git/commit', {}, admin.cookie);
   assert.match(execFileSync('git', ['-c', 'safe.directory=*', 'log', '--format=%s'], { cwd: s.notes, encoding: 'utf8' }), /^Automatic: /m);
   await s.put('/api/settings/general', { sessionDays: 9 }, admin.cookie);
   assert.match(s.log(), /MD Notes is running at[\s\S]*Settings changed by admin \(server\)\./);
   assert.ok(!/[äöüß]/.test(s.log()), s.log());
-  assert.equal((await s.put('/api/settings/general', { serverLang: 'de' }, admin.cookie)).status, 409);
+  await s.put('/api/settings/general', { serverLang: 'de' }, admin.cookie);
+  assert.match(s.log(), /Einstellungen geändert durch admin \(Server\)\./, 'in der App umgestellt gilt sofort');
+});
+
+test('SERVER_LANG=de stellt Log und Startmeldungen auf Deutsch, Unbekanntes bleibt Englisch', async () => {
+  const [de, other] = await Promise.all([startServer({ env: { SERVER_LANG: 'de' } }), startServer({ env: { SERVER_LANG: 'fr' } })]), admin = await de.setupAdmin();
+  assert.match(de.log(), /MD Notes läuft auf/);
+  assert.match(other.log(), /MD Notes is running at/);
+  assert.equal((await de.put('/api/settings/general', { serverLang: 'en' }, admin.cookie)).status, 409);
+});
+
+test('Was man im Projekt zuerst sieht, ist Englisch', () => {
+  for (const f of ['README.md', 'docker-compose.yml', 'package.json', 'welcome.md', 'public/mdhelp.js', 'test/docker.sh', 'docs/version-badge.js', '.github/workflows/checks.yml', '.github/workflows/docker-image.yml'])
+    assert.deepEqual(read(f).split('\n').filter(l => /[äöüÄÖÜß„]|\b(und|nicht|oder|wird|für)\b/.test(l)), [], f);
 });

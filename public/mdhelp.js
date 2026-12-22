@@ -1,267 +1,267 @@
-/* Inhalte der Markdown-Hilfe (aus /tmp/gen/help.py erzeugt) */
+/* Contents of the Markdown help, English version of mdhelp.js (same entries, same order) */
 window.MDN_HELP = [
  {
   "group": "Markdown",
   "id": "headings",
-  "title": "Überschriften",
-  "desc": "Eine bis sechs Rauten am Zeilenanfang, danach ein Leerzeichen.",
-  "md": "# Überschrift 1\n## Überschrift 2\n### Überschrift 3\n#### Überschrift 4\n##### Überschrift 5\n###### Überschrift 6",
+  "title": "Headings",
+  "desc": "One to six hash signs at the start of the line, followed by a space.",
+  "md": "# Heading 1\n## Heading 2\n### Heading 3\n#### Heading 4\n##### Heading 5\n###### Heading 6",
   "tips": [
-   "Für H1 und H2 geht auch Unterstreichen: eine Zeile `===` bzw. `---` unter dem Text.",
-   "Das Inhaltsverzeichnis rechts zeigt H1 bis H3."
+   "H1 and H2 can also be underlined: a line of `===` or `---` below the text.",
+   "The table of contents on the right shows H1 to H3."
   ],
-  "insert": "# Überschrift 1\n## Überschrift 2\n### Überschrift 3\n#### Überschrift 4\n##### Überschrift 5\n###### Überschrift 6"
+  "insert": "# Heading 1\n## Heading 2\n### Heading 3\n#### Heading 4\n##### Heading 5\n###### Heading 6"
  },
  {
   "group": "Markdown",
   "id": "emphasis",
-  "title": "Fett, kursiv, Code",
-  "desc": "Sterne oder Unterstriche um ein Wort oder einen Satzteil.",
-  "md": "**fett** oder __fett__\n*kursiv* oder _kursiv_\n***fett und kursiv***\n`Code im Text`",
+  "title": "Bold, italic, code",
+  "desc": "Asterisks or underscores around a word or phrase.",
+  "md": "**bold** or __bold__\n*italic* or _italic_\n***bold and italic***\n`inline code`",
   "tips": [
-   "Innerhalb eines Wortes nur mit Sternen: `Haus**tür**`.",
-   "Code mit einem Backtick darin: zwei Backticks außen herum, z. B. ``` ``a`b`` ```.",
-   "Inline-Code lässt sich in Lesen/Live per Klick kopieren."
+   "Within a word, only asterisks work: `door**bell**`.",
+   "Code containing a backtick: two backticks around it, e.g. ``` ``a`b`` ```.",
+   "In Read/Live, a click copies inline code."
   ],
-  "insert": "**fett** oder __fett__\n*kursiv* oder _kursiv_\n***fett und kursiv***\n`Code im Text`"
+  "insert": "**bold** or __bold__\n*italic* or _italic_\n***bold and italic***\n`inline code`"
  },
  {
   "group": "Markdown",
   "id": "paragraphs",
-  "title": "Absätze und Zeilenumbrüche",
-  "desc": "Eine Leerzeile beginnt einen neuen Absatz. Ein einfacher Zeilenwechsel wird zusammengezogen.",
-  "md": "Erste Zeile\ndirekt dahinter (gleicher Absatz).\n\nNeuer Absatz.\\\nMit Backslash am Ende: harter Zeilenumbruch.",
+  "title": "Paragraphs and line breaks",
+  "desc": "An empty line starts a new paragraph. A single line break is joined.",
+  "md": "First line\ndirectly after it (same paragraph).\n\nNew paragraph.\\\nWith a backslash at the end: hard line break.",
   "tips": [
-   "Ein harter Umbruch geht auch mit zwei Leerzeichen am Zeilenende – die sieht man aber nicht, deshalb ist `\\` besser."
+   "Two spaces at the end of the line also make a hard break – but you can’t see them, so `\\` is better."
   ],
-  "insert": "Erste Zeile\ndirekt dahinter (gleicher Absatz).\n\nNeuer Absatz.\\\nMit Backslash am Ende: harter Zeilenumbruch."
+  "insert": "First line\ndirectly after it (same paragraph).\n\nNew paragraph.\\\nWith a backslash at the end: hard line break."
  },
  {
   "group": "Markdown",
   "id": "lists",
-  "title": "Listen",
-  "desc": "Strich, Stern oder Plus für Aufzählungen, Zahl mit Punkt für nummerierte Listen.",
-  "md": "- Äpfel\n- Birnen\n  - Williams\n  - Abate\n- Kirschen\n\n1. Erster Schritt\n2. Zweiter Schritt\n   1. Unterpunkt\n3. Dritter Schritt",
+  "title": "Lists",
+  "desc": "A dash, asterisk or plus for bullet lists, a number with a dot for numbered lists.",
+  "md": "- Apples\n- Pears\n  - Williams\n  - Conference\n- Cherries\n\n1. First step\n2. Second step\n   1. Sub-item\n3. Third step",
   "tips": [
-   "Einrücken (Tab) macht einen Unterpunkt, Umschalt+Tab nimmt ihn zurück.",
-   "Enter am Listenende setzt die Liste fort, zweimal Enter beendet sie.",
-   "Eine nummerierte Liste kann bei jeder Zahl beginnen, z. B. `5.` – die folgenden Zahlen sind egal, sie werden fortlaufend gezählt."
+   "Indenting (Tab) makes a sub-item, Shift+Tab takes it back.",
+   "Enter at the end of a list continues it, pressing Enter twice ends it.",
+   "A numbered list can start at any number, e.g. `5.` – the numbers after that don’t matter, they are counted up."
   ],
-  "insert": "- Äpfel\n- Birnen\n  - Williams\n  - Abate\n- Kirschen\n\n1. Erster Schritt\n2. Zweiter Schritt\n   1. Unterpunkt\n3. Dritter Schritt"
+  "insert": "- Apples\n- Pears\n  - Williams\n  - Conference\n- Cherries\n\n1. First step\n2. Second step\n   1. Sub-item\n3. Third step"
  },
  {
   "group": "Markdown",
   "id": "quote",
-  "title": "Zitate",
-  "desc": "Ein `>` am Zeilenanfang.",
-  "md": "> Das ist ein Zitat.\n> Es kann mehrere Zeilen haben.\n>\n> > Und verschachtelt werden.",
+  "title": "Quotes",
+  "desc": "A `>` at the start of the line.",
+  "md": "> This is a quote.\n> It can have several lines.\n>\n> > And it can be nested.",
   "tips": [
-   "In Zitaten funktionieren auch Listen, Fett, Links usw."
+   "Lists, bold, links and so on also work inside quotes."
   ],
-  "insert": "> Das ist ein Zitat.\n> Es kann mehrere Zeilen haben.\n>\n> > Und verschachtelt werden."
+  "insert": "> This is a quote.\n> It can have several lines.\n>\n> > And it can be nested."
  },
  {
   "group": "Markdown",
   "id": "links",
   "title": "Links",
-  "desc": "Text in eckigen Klammern, Adresse in runden.",
-  "md": "[Markdown-Anleitung](https://commonmark.org/help/)\n[Mit Tooltip](https://github.com \"Erscheint beim Überfahren\")\n<https://example.com>\n\nMehrfach nutzbar: [GitHub][gh] und nochmal [hier][gh].\n\n[gh]: https://github.com",
+  "desc": "Text in square brackets, address in round ones.",
+  "md": "[Markdown guide](https://commonmark.org/help/)\n[With tooltip](https://github.com \"Appears on hover\")\n<https://example.com>\n\nReusable: [GitHub][gh] and once more [here][gh].\n\n[gh]: https://github.com",
   "tips": [
-   "Auf andere Notizen verlinkst du am einfachsten mit `[[Notiz]]` (siehe Extras).",
-   "Strg+L macht aus markiertem Text einen Link."
+   "The easiest way to link to other notes is `[[Note]]` (see Extras).",
+   "Ctrl+L turns selected text into a link."
   ],
-  "insert": "[Markdown-Anleitung](https://commonmark.org/help/)\n[Mit Tooltip](https://github.com \"Erscheint beim Überfahren\")\n<https://example.com>\n\nMehrfach nutzbar: [GitHub][gh] und nochmal [hier][gh].\n\n[gh]: https://github.com"
+  "insert": "[Markdown guide](https://commonmark.org/help/)\n[With tooltip](https://github.com \"Appears on hover\")\n<https://example.com>\n\nReusable: [GitHub][gh] and once more [here][gh].\n\n[gh]: https://github.com"
  },
  {
   "group": "Markdown",
   "id": "images",
-  "title": "Bilder",
-  "desc": "Wie ein Link, mit Ausrufezeichen davor. Der Text in Klammern ist die Beschreibung.",
-  "md": "![Logo von MD Notes](/favicon.svg \"Optionaler Titel – erscheint beim Überfahren\")",
+  "title": "Images",
+  "desc": "Like a link, with an exclamation mark in front. The text in brackets is the description.",
+  "md": "![MD Notes logo](/favicon.svg \"Optional title – appears on hover\")",
   "tips": [
-   "Der Bild-Knopf bietet drei Wege: **hochladen** (landet in `attachments/`), ein Bild **aus deinen Notizen** wählen oder eins **per Link** aus dem Internet einbinden. iPhone-Fotos (HEIC) werden dabei automatisch in JPG umgewandelt.",
-   "Schneller: Bild mit Strg+V einfügen, vom Rechner hineinziehen – oder eine Bilddatei aus dem Dateibaum links ins Dokument ziehen.",
-   "Ein Bild per Link wird nicht kopiert: Verschwindet es an der Adresse, fehlt es auch in der Notiz.",
-   "Bild als Link: `[![Bild](bild.png)](https://example.com)`."
+   "The image button offers three ways: **upload** (goes to `attachments/`), choose an image **from your notes** or embed one from the internet **by link**. iPhone photos (HEIC) are converted to JPG automatically.",
+   "Faster: paste an image with Ctrl+V, drag it in from your computer – or drag an image file from the file tree on the left into the document.",
+   "An image added by link is not copied: if it disappears from its address, it is missing from the note too.",
+   "Image as a link: `[![Image](image.png)](https://example.com)`."
   ],
-  "insert": "![Beschreibung](attachments/bild.png)"
+  "insert": "![Description](attachments/image.png)"
  },
  {
   "group": "Markdown",
   "id": "code",
-  "title": "Code-Blöcke",
-  "desc": "Drei Backticks davor und danach. Hinter die ersten kommt die Sprache für die Farben.",
-  "md": "```js\nfunction hallo(name) {\n  return `Hallo ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```",
+  "title": "Code blocks",
+  "desc": "Three backticks before and after. Put the language after the first ones to get colours.",
+  "md": "```js\nfunction hello(name) {\n  return `Hello ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```",
   "tips": [
-   "Rund 40 Sprachen werden eingefärbt, z. B. `js`, `ts`, `python`, `bash`, `json`, `yaml`, `sql`, `html`, `css`, `go`, `rust`, `java`, `php`.",
-   "Ohne Sprache: einfach nur drei Backticks.",
-   "Statt Backticks gehen auch drei Tilden `~~~`.",
-   "Jeder Code-Block hat in Lesen/Live einen Kopieren-Knopf."
+   "About 40 languages are coloured, e.g. `js`, `ts`, `python`, `bash`, `json`, `yaml`, `sql`, `html`, `css`, `go`, `rust`, `java`, `php`.",
+   "Without a language: just three backticks.",
+   "Three tildes `~~~` work instead of backticks too.",
+   "In Read/Live, every code block has a copy button."
   ],
-  "insert": "```js\nfunction hallo(name) {\n  return `Hallo ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```"
+  "insert": "```js\nfunction hello(name) {\n  return `Hello ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```"
  },
  {
   "group": "Markdown",
   "id": "hr",
-  "title": "Trennlinie",
-  "desc": "Drei Striche, Sterne oder Unterstriche allein in einer Zeile.",
-  "md": "Oben\n\n---\n\nUnten",
+  "title": "Divider",
+  "desc": "Three dashes, asterisks or underscores alone on a line.",
+  "md": "Above\n\n---\n\nBelow",
   "tips": [
-   "Vor `---` gehört eine Leerzeile – sonst wird die Zeile darüber zur Überschrift."
+   "Leave an empty line before `---` – otherwise the line above becomes a heading."
   ],
-  "insert": "Oben\n\n---\n\nUnten"
+  "insert": "Above\n\n---\n\nBelow"
  },
  {
   "group": "Markdown",
   "id": "escape",
-  "title": "Sonderzeichen anzeigen",
-  "desc": "Ein Backslash vor einem Zeichen zeigt es so an, wie es ist.",
-  "md": "\\*keine Kursivschrift\\*\n\\# keine Überschrift\n1\\. keine Liste\nPreis: 5 \\$ statt Formel",
+  "title": "Showing special characters",
+  "desc": "A backslash before a character shows it as it is.",
+  "md": "\\*not italic\\*\n\\# not a heading\n1\\. not a list\nPrice: 5 \\$ instead of a formula",
   "tips": [
-   "Das geht mit: `\\ ` `` ` `` `* _ { } [ ] ( ) # + - . ! | $ ~ =` und weiteren Satzzeichen."
+   "This works with: `\\ ` `` ` `` `* _ { } [ ] ( ) # + - . ! | $ ~ =` and other punctuation."
   ],
-  "insert": "\\*keine Kursivschrift\\*\n\\# keine Überschrift\n1\\. keine Liste\nPreis: 5 \\$ statt Formel"
+  "insert": "\\*not italic\\*\n\\# not a heading\n1\\. not a list\nPrice: 5 \\$ instead of a formula"
  },
  {
   "group": "Markdown",
   "id": "html",
-  "title": "HTML-Schnipsel",
-  "desc": "Einfache HTML-Tags dürfen im Text stehen.",
-  "md": "Drücke <kbd>Strg</kbd> + <kbd>K</kbd> zum Suchen.\nH<sub>2</sub>O und E = mc<sup>2</sup>\n<u>unterstrichen</u> und <small>klein</small>",
+  "title": "HTML snippets",
+  "desc": "Simple HTML tags are allowed in the text.",
+  "md": "Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search.\nH<sub>2</sub>O and E = mc<sup>2</sup>\n<u>underlined</u> and <small>small</small>",
   "tips": [
-   "Gefährliches HTML (Skripte, iframes …) wird aus Sicherheitsgründen entfernt."
+   "Dangerous HTML (scripts, iframes …) is removed for security reasons."
   ],
-  "insert": "Drücke <kbd>Strg</kbd> + <kbd>K</kbd> zum Suchen.\nH<sub>2</sub>O und E = mc<sup>2</sup>\n<u>unterstrichen</u> und <small>klein</small>"
+  "insert": "Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search.\nH<sub>2</sub>O and E = mc<sup>2</sup>\n<u>underlined</u> and <small>small</small>"
  },
  {
   "group": "GitHub",
   "id": "strike",
-  "title": "Durchgestrichen",
-  "desc": "Zwei Tilden vor und nach dem Text.",
-  "md": "~~nicht mehr gültig~~",
+  "title": "Strikethrough",
+  "desc": "Two tildes before and after the text.",
+  "md": "~~no longer valid~~",
   "tips": [
-   "Beim Bearbeiten wird der Text nicht durchgestrichen dargestellt, erst in Lesen und Live."
+   "While editing, the text is not shown struck through, only in Read and Live."
   ],
-  "insert": "~~nicht mehr gültig~~"
+  "insert": "~~no longer valid~~"
  },
  {
   "group": "GitHub",
   "id": "tasks",
-  "title": "Aufgaben",
-  "desc": "Eine Liste mit `[ ]` (offen) oder `[x]` (erledigt).",
-  "md": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen",
+  "title": "Tasks",
+  "desc": "A list with `[ ]` (open) or `[x]` (done).",
+  "md": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish",
   "tips": [
-   "Häkchen lassen sich in Lesen/Live direkt anklicken – die Datei wird dabei geändert.",
-   "Alle offenen Aufgaben aus allen Notizen stehen auf der Startseite."
+   "You can tick boxes directly in Read/Live – this changes the file.",
+   "All open tasks from all notes are on the home page."
   ],
-  "insert": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen"
+  "insert": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish"
  },
  {
   "group": "GitHub",
   "id": "tables",
-  "title": "Tabellen",
-  "desc": "Spalten werden mit `|` getrennt. Die zweite Zeile mit Strichen trennt den Kopf vom Inhalt.",
-  "md": "| Links         | Zentriert     | Rechts |\n| :------------ | :-----------: | -----: |\n| Äpfel         | rot           |  1,20 € |\n| Bananen       | **gelb**      |  0,99 € |\n| Kirschen      | `dunkelrot`   | 12,50 € |",
+  "title": "Tables",
+  "desc": "Columns are separated with `|`. The second line with dashes separates the header from the content.",
+  "md": "| Left          | Centred       | Right  |\n| :------------ | :-----------: | -----: |\n| Apples        | red           | € 1.20 |\n| Bananas       | **yellow**    | € 0.99 |\n| Cherries      | `dark red`    | € 12.50 |",
   "tips": [
-   "**Ausrichtung** über Doppelpunkte in der Strichzeile: `:---` links, `:---:` zentriert, `---:` rechts.",
-   "Die Spalten müssen nicht bündig untereinander stehen – `|a|b|` reicht.",
-   "In Zellen gehen Fett, Kursiv, Code, Links und Emoji. Ein `|` im Text schreibst du als `\\|`.",
-   "Zeilenumbruch in einer Zelle: `<br>`.",
-   "Die Kopfzeile ist Pflicht; ohne Strichzeile ist es keine Tabelle."
+   "**Alignment** with colons in the dash line: `:---` left, `:---:` centred, `---:` right.",
+   "The columns don’t have to line up – `|a|b|` is enough.",
+   "Bold, italic, code, links and emoji work inside cells. Write a `|` in the text as `\\|`.",
+   "Line break inside a cell: `<br>`.",
+   "The header row is required; without the dash line it is not a table."
   ],
-  "insert": "| Links         | Zentriert     | Rechts |\n| :------------ | :-----------: | -----: |\n| Äpfel         | rot           |  1,20 € |\n| Bananen       | **gelb**      |  0,99 € |\n| Kirschen      | `dunkelrot`   | 12,50 € |"
+  "insert": "| Left          | Centred       | Right  |\n| :------------ | :-----------: | -----: |\n| Apples        | red           | € 1.20 |\n| Bananas       | **yellow**    | € 0.99 |\n| Cherries      | `dark red`    | € 12.50 |"
  },
  {
   "group": "GitHub",
   "id": "autolink",
-  "title": "Automatische Links",
-  "desc": "Webadressen und E-Mail-Adressen werden von selbst zu Links.",
-  "md": "Mehr unter https://github.com oder www.example.com\nSchreib an hallo@example.com",
+  "title": "Automatic links",
+  "desc": "Web and email addresses become links by themselves.",
+  "md": "More at https://github.com or www.example.com\nWrite to hello@example.com",
   "tips": [],
-  "insert": "Mehr unter https://github.com oder www.example.com\nSchreib an hallo@example.com"
+  "insert": "More at https://github.com or www.example.com\nWrite to hello@example.com"
  },
  {
   "group": "GitHub",
   "id": "callouts",
-  "title": "Hinweis-Boxen",
-  "desc": "Ein Zitat, dessen erste Zeile `[!TYP]` enthält.",
-  "md": "> [!NOTE]\n> Nützliche Information, auch beim Überfliegen.\n\n> [!TIP]\n> Ein Tipp, wie es besser geht.\n\n> [!IMPORTANT]\n> Etwas Wichtiges.\n\n> [!WARNING]\n> Hier ist Vorsicht geboten.\n\n> [!CAUTION]\n> Mögliche negative Folgen.",
+  "title": "Callouts",
+  "desc": "A quote whose first line contains `[!TYPE]`.",
+  "md": "> [!NOTE]\n> Useful information, even when skimming.\n\n> [!TIP]\n> A hint on how to do it better.\n\n> [!IMPORTANT]\n> Something important.\n\n> [!WARNING]\n> Be careful here.\n\n> [!CAUTION]\n> Possible negative consequences.",
   "tips": [
-   "Die fünf oben sind die GitHub-Typen. Zusätzlich (wie in Obsidian): `SUCCESS`, `QUESTION`, `EXAMPLE`, `QUOTE`, `BUG`, `DANGER`, `INFO`, `TODO`, `ABSTRACT` u. a.",
-   "Eigener Titel: `> [!TIP] Mein Titel`.",
-   "Einklappbar: `> [!TIP]- Titel` (zu) oder `> [!TIP]+ Titel` (offen).",
-   "Groß-/Kleinschreibung ist egal: `[!note]` geht auch."
+   "The five above are the GitHub types. In addition (as in Obsidian): `SUCCESS`, `QUESTION`, `EXAMPLE`, `QUOTE`, `BUG`, `DANGER`, `INFO`, `TODO`, `ABSTRACT` and more.",
+   "Your own title: `> [!TIP] My title`.",
+   "Collapsible: `> [!TIP]- Title` (closed) or `> [!TIP]+ Title` (open).",
+   "Upper and lower case don’t matter: `[!note]` works too."
   ],
   "insert": "> [!TIP]\n> Text"
  },
  {
   "group": "GitHub",
   "id": "callouts2",
-  "title": "Hinweis-Boxen: Titel und Einklappen",
-  "desc": "Beispiele für die Zusatzmöglichkeiten.",
-  "md": "> [!SUCCESS] Geschafft!\n> Mit eigenem Titel.\n\n> [!QUESTION]- Klick mich – ich bin eingeklappt\n> Versteckter Inhalt, z. B. eine **Lösung**.",
+  "title": "Callouts: titles and collapsing",
+  "desc": "Examples of the additional options.",
+  "md": "> [!SUCCESS] Done it!\n> With its own title.\n\n> [!QUESTION]- Click me – I am collapsed\n> Hidden content, e.g. a **solution**.",
   "tips": [],
-  "insert": "> [!SUCCESS] Geschafft!\n> Mit eigenem Titel.\n\n> [!QUESTION]- Klick mich – ich bin eingeklappt\n> Versteckter Inhalt, z. B. eine **Lösung**."
+  "insert": "> [!SUCCESS] Done it!\n> With its own title.\n\n> [!QUESTION]- Click me – I am collapsed\n> Hidden content, e.g. a **solution**."
  },
  {
   "group": "GitHub",
   "id": "footnotes",
-  "title": "Fußnoten",
-  "desc": "Im Text `[^1]`, die Erklärung irgendwo darunter mit `[^1]:`.",
-  "md": "Markdown wurde 2004 erfunden.[^1] Fußnoten können auch Namen haben.[^quelle]\n\n[^1]: Von John Gruber und Aaron Swartz.\n[^quelle]: Namen werden automatisch durchnummeriert.",
+  "title": "Footnotes",
+  "desc": "`[^1]` in the text, the explanation somewhere below with `[^1]:`.",
+  "md": "Markdown was invented in 2004.[^1] Footnotes can also have names.[^source]\n\n[^1]: By John Gruber and Aaron Swartz.\n[^source]: Names are numbered automatically.",
   "tips": [
-   "Die Nummern ergeben sich aus der Reihenfolge im Text – du musst nicht selbst zählen.",
-   "Ein Klick auf die Nummer springt zur Erklärung und zurück."
+   "The numbers follow the order in the text – you don’t have to count yourself.",
+   "A click on the number jumps to the explanation and back."
   ],
-  "insert": "Markdown wurde 2004 erfunden.[^1] Fußnoten können auch Namen haben.[^quelle]\n\n[^1]: Von John Gruber und Aaron Swartz.\n[^quelle]: Namen werden automatisch durchnummeriert."
+  "insert": "Markdown was invented in 2004.[^1] Footnotes can also have names.[^source]\n\n[^1]: By John Gruber and Aaron Swartz.\n[^source]: Names are numbered automatically."
  },
  {
   "group": "GitHub",
   "id": "mermaid",
-  "title": "Diagramme (Mermaid)",
-  "desc": "Ein Code-Block mit der Sprache `mermaid`. Das Diagramm wird aus dem Text gezeichnet.",
-  "md": "```mermaid\nflowchart LR\n  A[Idee] --> B{Gut?}\n  B -->|Ja| C[Umsetzen]\n  B -->|Nein| A\n```",
+  "title": "Diagrams (Mermaid)",
+  "desc": "A code block with the language `mermaid`. The diagram is drawn from the text.",
+  "md": "```mermaid\nflowchart LR\n  A[Idea] --> B{Good?}\n  B -->|Yes| C[Build it]\n  B -->|No| A\n```",
   "tips": [
-   "Weitere Arten: `sequenceDiagram` (Abläufe), `gantt` (Projektplan), `pie` (Torte), `classDiagram`, `stateDiagram-v2`, `erDiagram`, `mindmap`, `timeline`, `journey`.",
-   "Richtung bei Flussdiagrammen: `TD` (oben→unten), `LR` (links→rechts), `BT`, `RL`.",
-   "Formen: `[eckig]`, `(rund)`, `{Raute}`, `((Kreis))`, `[(Datenbank)]`.",
-   "Der Diagramm-Knopf in der Toolbar hat fertige Vorlagen."
+   "Other types: `sequenceDiagram` (sequences), `gantt` (project plan), `pie` (pie chart), `classDiagram`, `stateDiagram-v2`, `erDiagram`, `mindmap`, `timeline`, `journey`.",
+   "Direction of flowcharts: `TD` (top→bottom), `LR` (left→right), `BT`, `RL`.",
+   "Shapes: `[square]`, `(round)`, `{diamond}`, `((circle))`, `[(database)]`.",
+   "The diagram button in the toolbar has ready-made templates."
   ],
-  "insert": "```mermaid\nflowchart LR\n  A[Idee] --> B{Gut?}\n  B -->|Ja| C[Umsetzen]\n  B -->|Nein| A\n```"
+  "insert": "```mermaid\nflowchart LR\n  A[Idea] --> B{Good?}\n  B -->|Yes| C[Build it]\n  B -->|No| A\n```"
  },
  {
   "group": "GitHub",
   "id": "mermaid2",
-  "title": "Diagramme: Ablauf und Torte",
-  "desc": "Zwei weitere Diagrammarten.",
-  "md": "```mermaid\nsequenceDiagram\n  Browser->>Server: Notiz speichern\n  Server-->>Browser: OK\n```\n\n```mermaid\npie title Zeit pro Woche\n  \"Schreiben\" : 45\n  \"Lesen\" : 30\n  \"Meetings\" : 25\n```",
+  "title": "Diagrams: sequence and pie",
+  "desc": "Two more types of diagram.",
+  "md": "```mermaid\nsequenceDiagram\n  Browser->>Server: Save note\n  Server-->>Browser: OK\n```\n\n```mermaid\npie title Time per week\n  \"Writing\" : 45\n  \"Reading\" : 30\n  \"Meetings\" : 25\n```",
   "tips": [],
-  "insert": "```mermaid\nsequenceDiagram\n  Browser->>Server: Notiz speichern\n  Server-->>Browser: OK\n```\n\n```mermaid\npie title Zeit pro Woche\n  \"Schreiben\" : 45\n  \"Lesen\" : 30\n  \"Meetings\" : 25\n```"
+  "insert": "```mermaid\nsequenceDiagram\n  Browser->>Server: Save note\n  Server-->>Browser: OK\n```\n\n```mermaid\npie title Time per week\n  \"Writing\" : 45\n  \"Reading\" : 30\n  \"Meetings\" : 25\n```"
  },
  {
   "group": "GitHub",
   "id": "math",
-  "title": "Formeln",
-  "desc": "LaTeX-Schreibweise: im Text zwischen `$`, als eigener Block zwischen `$$`.",
+  "title": "Formulas",
+  "desc": "LaTeX notation: inline between `$`, as a separate block between `$$`.",
   "md": "Pythagoras: $a^2 + b^2 = c^2$\n\n$$\n\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}\n$$",
   "tips": [
-   "Hoch/tief: `x^2`, `x_i`, mehrere Zeichen in Klammern: `x^{10}`.",
-   "Brüche `\\frac{a}{b}`, Wurzel `\\sqrt{x}`, `\\sqrt[3]{x}`, Summe `\\sum`, Integral `\\int`, Grenzwert `\\lim_{x \\to 0}`.",
-   "Griechisch: `\\alpha \\beta \\pi \\Omega`, Zeichen: `\\le \\ge \\ne \\approx \\infty \\cdot \\times \\rightarrow`.",
-   "Text in Formeln: `\\text{falls } x > 0`.",
-   "Geldbeträge wie „5$ bis 10$“ bleiben Text. Ein Dollarzeichen erzwingen: `\\$`."
+   "Superscript/subscript: `x^2`, `x_i`, several characters in braces: `x^{10}`.",
+   "Fractions `\\frac{a}{b}`, root `\\sqrt{x}`, `\\sqrt[3]{x}`, sum `\\sum`, integral `\\int`, limit `\\lim_{x \\to 0}`.",
+   "Greek: `\\alpha \\beta \\pi \\Omega`, symbols: `\\le \\ge \\ne \\approx \\infty \\cdot \\times \\rightarrow`.",
+   "Text in formulas: `\\text{if } x > 0`.",
+   "Amounts such as “5$ to 10$” stay text. To force a dollar sign: `\\$`."
   ],
   "insert": "Pythagoras: $a^2 + b^2 = c^2$\n\n$$\n\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}\n$$"
  },
  {
   "group": "GitHub",
   "id": "math2",
-  "title": "Formeln: Matrix und Fallunterscheidung",
-  "desc": "Mehrzeilige Formeln.",
+  "title": "Formulas: matrix and cases",
+  "desc": "Formulas with several lines.",
   "md": "$$\nA = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\n\\qquad\n|x| = \\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}\n$$",
   "tips": [
-   "`&` trennt Spalten, `\\\\` beginnt eine neue Zeile.",
-   "Klammern: `pmatrix` ( ), `bmatrix` [ ], `vmatrix` | |."
+   "`&` separates columns, `\\\\` starts a new line.",
+   "Brackets: `pmatrix` ( ), `bmatrix` [ ], `vmatrix` | |."
   ],
   "insert": "$$\nA = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\n\\qquad\n|x| = \\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}\n$$"
  },
@@ -269,86 +269,86 @@ window.MDN_HELP = [
   "group": "GitHub",
   "id": "emoji",
   "title": "Emoji",
-  "desc": "Doppelpunkt, englischer Name, Doppelpunkt.",
-  "md": "Super :+1: :tada: :rocket: :heart: :white_check_mark: :warning: :bulb:",
+  "desc": "Colon, name, colon.",
+  "md": "Great :+1: :tada: :rocket: :heart: :white_check_mark: :warning: :bulb:",
   "tips": [
-   "Beim Tippen von `:` und zwei Buchstaben erscheinen Vorschläge – Enter fügt das Emoji direkt ein.",
-   "Die Namen sind die von GitHub, z. B. `:smile:`, `:fire:`, `:eyes:`, `:memo:`, `:calendar:`, `:bug:`."
+   "Typing `:` and two letters shows suggestions – Enter inserts the emoji directly.",
+   "The names are those of GitHub, e.g. `:smile:`, `:fire:`, `:eyes:`, `:memo:`, `:calendar:`, `:bug:`."
   ],
-  "insert": "Super :+1: :tada: :rocket: :heart: :white_check_mark: :warning: :bulb:"
+  "insert": "Great :+1: :tada: :rocket: :heart: :white_check_mark: :warning: :bulb:"
  },
  {
   "group": "Extras",
   "id": "wikilinks",
-  "title": "Wiki-Links",
-  "desc": "Doppelte eckige Klammern mit dem Namen einer Notiz.",
-  "md": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt.",
+  "title": "Wiki links",
+  "desc": "Double square brackets with the name of a note.",
+  "md": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it.",
   "tips": [
-   "Der Ordner kann mit angegeben werden: `[[Projekte/Website]]`.",
-   "Unter jeder Notiz steht, welche anderen auf sie verlinken (Rückverweise)."
+   "You can include the folder: `[[Projects/Website]]`.",
+   "Below every note you can see which other notes link to it (backlinks)."
   ],
-  "insert": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt."
+  "insert": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it."
  },
  {
   "group": "Extras",
   "id": "tags",
   "title": "Tags",
-  "desc": "Eine Raute direkt vor einem Wort – überall im Text.",
-  "md": "Gehört zu #projekt und #idee/später",
+  "desc": "A hash sign directly before a word – anywhere in the text.",
+  "md": "Belongs to #project and #idea/later",
   "tips": [
-   "Verschachtelt mit Schrägstrich: `#technik/docker`.",
-   "Auch im Eigenschaften-Block möglich: `tags: [a, b]`.",
-   "Alle Tags stehen links im Tag-Bereich; in der Suche `#tag` eingeben.",
-   "Eine Raute mit Leerzeichen dahinter am Zeilenanfang ist eine Überschrift, kein Tag."
+   "Nested with a slash: `#tech/docker`.",
+   "Also possible in the properties block: `tags: [a, b]`.",
+   "All tags are in the tags panel on the left; enter `#tag` in the search.",
+   "A hash sign followed by a space at the start of a line is a heading, not a tag."
   ],
-  "insert": "Gehört zu #projekt und #idee/später"
+  "insert": "Belongs to #project and #idea/later"
  },
  {
   "group": "Extras",
   "id": "highlight",
-  "title": "Hervorheben",
-  "desc": "Zwei Gleichheitszeichen vor und nach dem Text – wie ein Textmarker.",
-  "md": "Das ist ==besonders wichtig== im Satz.",
+  "title": "Highlight",
+  "desc": "Two equals signs before and after the text – like a highlighter pen.",
+  "md": "This is ==especially important== in the sentence.",
   "tips": [
-   "Funktioniert auch in Obsidian."
+   "Also works in Obsidian."
   ],
-  "insert": "Das ist ==besonders wichtig== im Satz."
+  "insert": "This is ==especially important== in the sentence."
  },
  {
   "group": "Extras",
   "id": "spoiler",
-  "title": "Spoiler-Box",
-  "desc": "Aufklappbarer Bereich zwischen `:::spoiler Titel` und `:::`.",
-  "md": ":::spoiler Lösung anzeigen\nDie Antwort ist **42**.\n:::",
+  "title": "Spoiler box",
+  "desc": "An expandable section between `:::spoiler Title` and `:::`.",
+  "md": ":::spoiler Show solution\nThe answer is **42**.\n:::",
   "tips": [
-   "Darin funktioniert alles: Listen, Code, Bilder, Tabellen."
+   "Everything works inside it: lists, code, images, tables."
   ],
-  "insert": ":::spoiler Lösung anzeigen\nDie Antwort ist **42**.\n:::"
+  "insert": ":::spoiler Show solution\nThe answer is **42**.\n:::"
  },
  {
   "group": "Extras",
   "id": "comments",
-  "title": "Kommentare",
-  "desc": "Ein HTML-Kommentar als eigener Absatz wird als Kommentar-Box angezeigt.",
-  "md": "<!-- @Anna · 21.12.2026\nBitte hier noch Zahlen ergänzen.\n-->",
+  "title": "Comments",
+  "desc": "An HTML comment as its own paragraph is shown as a comment box.",
+  "md": "<!-- @Anna · 21 Dec 2026\nPlease add the figures here.\n-->",
   "tips": [
-   "Die erste Zeile `@Name · Datum` ist optional.",
-   "„Erledigt“ entfernt den Kommentar aus der Datei.",
-   "Offene Kommentare aller Notizen findest du links im Kommentar-Bereich und auf der Startseite.",
-   "In anderen Programmen sind Kommentare unsichtbar."
+   "The first line `@Name · Date` is optional.",
+   "“Done” removes the comment from the file.",
+   "You will find the open comments of all notes in the comments panel on the left and on the home page.",
+   "Comments are invisible in other apps."
   ],
-  "insert": "<!-- @Anna · 21.12.2026\nBitte hier noch Zahlen ergänzen.\n-->"
+  "insert": "<!-- @Anna · 21 Dec 2026\nPlease add the figures here.\n-->"
  },
  {
   "group": "Extras",
   "id": "frontmatter",
-  "title": "Eigenschaften",
-  "desc": "Ein Block ganz oben zwischen zwei `---`-Zeilen (YAML).",
-  "md": "---\ntitel: Projektplan\nstatus: in Arbeit\ntags: [projekt, 2026]\n---\n# Projektplan",
+  "title": "Properties",
+  "desc": "A block at the very top between two `---` lines (YAML).",
+  "md": "---\ntitle: Project plan\nstatus: in progress\ntags: [project, 2026]\n---\n# Project plan",
   "tips": [
-   "Wird als Eigenschaften-Kasten angezeigt; `tags` fließen in die Tag-Liste ein.",
-   "Funktioniert auch in Obsidian, Jekyll, Hugo und vielen anderen Programmen."
+   "Shown as a properties box; `tags` are added to the tag list.",
+   "Also works in Obsidian, Jekyll, Hugo and many other apps."
   ],
-  "insert": "---\ntitel: Projektplan\nstatus: in Arbeit\ntags: [projekt, 2026]\n---\n# Projektplan"
+  "insert": "---\ntitle: Project plan\nstatus: in progress\ntags: [project, 2026]\n---\n# Project plan"
  }
 ];

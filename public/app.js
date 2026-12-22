@@ -4627,7 +4627,7 @@
         </div>` : ''}
         <div class="help" style="font-size:12px;color:var(--text-3)">${tx('Name und E-Mail erscheinen als Autor in den Git-Versionen.')}</div>
         <div class="section-label">${tx('Sprache')}</div>
-        <div class="field"><select id="pLang" aria-label="${tx('Sprache')}">${[['auto', tx('Automatisch (Sprache des Browsers)')], ['de', 'Deutsch'], ['en', 'English']].map(([id, label]) => `<option value="${id}"${id === (u.prefs?.lang || 'auto') ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+        <div class="field"><select id="pLang" aria-label="${tx('Sprache')}">${[['auto', tx('Automatisch (Sprache des Browsers)')], ['en', 'English'], ['de', 'Deutsch']].map(([id, label]) => `<option value="${id}"${id === (u.prefs?.lang || 'auto') ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
         ${signInHtml(u)}
         <div class="section-label">${tx('Hinweise')}</div>
         <label class="pw-check pw-profile"><input type="checkbox" id="pPrivWarn" ${privWarnOn() ? 'checked' : ''}> ${tx('Hinweis anzeigen, bevor etwas im Bereich „Privat“ landet <small>(nicht verschlüsselt, versioniert)</small>')}</label>`,
@@ -4981,7 +4981,7 @@
           Bereits eingerichtete Zwei-Faktor-Anmeldungen bleiben aktiv, bis jemand sie unter „Mein Konto“ selbst entfernt.`}</div></div>
         ${f.text('totpIssuer', tx('Name in Authenticator-App und Passkey'), { attr: 'maxlength="40"', ph: 'MD Notes', help: tx('Gilt für neu eingerichtete Geräte.') })}
         <div class="section-label">${tx('Sprache')}</div>
-        ${f.select('serverLang', tx('Sprache des Servers'), [['de', 'Deutsch'], ['en', 'English']], tx('Gilt für das Log und die automatischen Git-Versionen. Die Oberfläche richtet sich nach dem Browser, jeder kann sie unter „Mein Konto“ umstellen.'))}
+        ${f.select('serverLang', tx('Sprache des Servers'), [['en', 'English'], ['de', 'Deutsch']], tx('Gilt für das Log und die automatischen Git-Versionen. Die Oberfläche richtet sich nach dem Browser, jeder kann sie unter „Mein Konto“ umstellen.'))}
         <div class="section-label">${tx('Nur auf dem Server änderbar')}</div>
         <p class="tf-text">${tx('Diese Werte lassen sich nur per <b>Umgebungsvariable</b> oder in der <b>settings.json</b> ändern und gelten nach einem Neustart.')}</p>
         <table class="users-table sv-table"><thead><tr><th>${tx('Einstellung')}</th><th>${tx('Wert')}</th><th>${tx('Kommt aus')}</th></tr></thead><tbody>

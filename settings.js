@@ -30,7 +30,7 @@ catch (e) {
 }
 
 // Sprache für Log und Meldungen beim Start: gilt ab hier
-const readLang = v => (/^en/i.test(v) ? 'en' : 'de');
+const readLang = v => (/^de/i.test(v) ? 'de' : 'en');
 setServerLang(readLang(fromEnv('SERVER_LANG') || String(data.serverLang || '')));
 
 // ---------- Nur auf dem Server änderbar: Variable oder settings.json, nie in der App ----------
@@ -67,7 +67,7 @@ const GENERAL = {
   require2fa: { env: 'REQUIRE_2FA', dflt: 'admin', read: v => (/^admins?$/i.test(v) ? 'admin' : /^(false|0|no|off)$/i.test(v) ? 'off' : 'all') },
   totpIssuer: { env: 'TOTP_ISSUER', dflt: 'MD Notes', read: v => v.replace(/[:\x00-\x1f\x7f]/g, ' ').trim() || 'MD Notes' },
   cookieSecure: { env: 'COOKIE_SECURE', dflt: 'auto', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
-  serverLang: { env: 'SERVER_LANG', dflt: 'de', read: readLang },
+  serverLang: { env: 'SERVER_LANG', dflt: 'en', read: readLang },
   trustProxy: { env: 'TRUST_PROXY', dflt: 'false', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
 };
 const general = {};   // was gerade gilt

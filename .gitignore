@@ -1,4 +1,4 @@
-# Schlüssel, Benutzerdaten und Notizen gehören nie in dieses Repository
+# Keys, user data and notes never belong in this repository
 .env
 .env.*
 /data/
@@ -11,4 +11,4 @@ node_modules/
 docker-compose.alt.yml
 docker-compose.override.yml
 .DS_Store
-test/browser/bilder/
+test/browser/screenshots/

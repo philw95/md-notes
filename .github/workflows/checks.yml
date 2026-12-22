@@ -1,5 +1,5 @@
-# Prüft den Code bei jedem Push und jedem Pull Request. Ein neues Docker-Image erscheint nur, wenn alles grün ist
-# (docker-image.yml ruft diese Prüfungen vorher auf).
+# Checks the code on every push and every pull request. A new Docker image is only published if everything is green
+# (docker-image.yml runs these checks first).
 name: Tests
 
 on:
@@ -13,15 +13,15 @@ permissions:
 
 jobs:
   server:
-    name: Server-Tests (Node ${{ matrix.node }})
-    # Pull Requests aus dem eigenen Repository sind durch den Push schon geprüft
+    name: Server tests (Node ${{ matrix.node }})
+    # Pull requests from this repository were already checked by the push
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 22, 24]   # 18 = älteste unterstützte Version, 22 = Version im Docker-Image
+        node: [18, 22, 24]   # 18 = oldest supported version, 22 = version in the Docker image
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +34,7 @@ jobs:
       - run: npm test
 
   packages:
-    name: Pakete
+    name: Packages
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -47,15 +47,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Bekannte Sicherheitslücken
+      - name: Known vulnerabilities
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Gebündelte Datei passt zum Quelltext (client/ → public/vendor/collab.js)
+      - name: Bundled file matches the source (client/ → public/vendor/collab.js)
         run: |
           npm run build
           git diff --exit-code --stat -- public/vendor/collab.js
 
   browser:
-    name: Browser-Tests
+    name: Browser tests
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -70,16 +70,16 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - name: Bilder von fehlgeschlagenen Tests aufheben
+      - name: Keep screenshots of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: bilder
-          path: test/browser/bilder/
+          name: screenshots
+          path: test/browser/screenshots/
           if-no-files-found: ignore
 
   docker:
-    name: Docker-Image
+    name: Docker image
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15

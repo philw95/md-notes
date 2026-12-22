@@ -40,7 +40,7 @@ test('REQUIRE_2FA: admin (Standard), all, false und Tippfehler', async () => {
   assert.equal((await all.login('bob', 'bob-passwort-1')).body.step, 'setup');
   const r = await off.post('/auth/setup', { username: 'chef', password: 'chef-passwort-1' });
   assert.ok(r.cookie, 'ohne Pflicht direkt angemeldet');
-  assert.match(off.log(), /WARNUNG: Die Zwei-Faktor/);
+  assert.match(off.log(), /WARNING: Two-factor/);
   assert.equal((await typo.post('/auth/setup', { username: 'chef', password: 'chef-passwort-1' })).body.step, 'setup', 'ein Tippfehler darf den Schutz nicht abschalten');
 });
 

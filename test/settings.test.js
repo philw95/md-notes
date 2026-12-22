@@ -44,7 +44,7 @@ test('settings.json: Ordner von Hand eintragen, Fehler verhindern den Start', as
   const notes = path.join(tempDir(), 'meine-notizen');
   const s = await startServer({ env: { NOTES_DIR: '' }, files: { 'settings.json': { notesDir: notes } } });
   assert.ok(fs.existsSync(notes) && s.exitCode() === null);
-  for (const [content, message] of [['{kaputt', /kann nicht gelesen werden/], [{ notesDir: 'relativ' }, /vollständiger Pfad/], [{ port: 99999 }, /gültiger Port/]]) {
+  for (const [content, message] of [['{kaputt', /can’t be read/], [{ notesDir: 'relativ' }, /full path/], [{ port: 99999 }, /valid port/]]) {
     const bad = await startServer({ mayFail: true, env: content.port ? { PORT: '' } : { NOTES_DIR: '' }, files: { 'settings.json': content } });
     assert.equal(bad.exitCode(), 1);
     assert.match(bad.log(), message);
@@ -66,7 +66,7 @@ test('Im Log steht nur, wer geändert hat – und nur bei echten Änderungen', a
   await save(s, admin, values);
   await save(s, admin, { ...values, sessionDays: 14 });
   await sleep(100);
-  assert.equal(s.log().slice(before).trim(), 'Einstellungen geändert durch admin (Server).');
+  assert.equal(s.log().slice(before).trim(), 'Settings changed by admin (server).');
   assert.deepEqual(s.read('settings.json'), { sessionDays: 14 });
 });
 
@@ -94,5 +94,5 @@ test('Neuer SECRET_KEY: Daten werden umgeschlüsselt, ohne alten gelten nur Wied
   assert.equal((await lost.post('/auth/2fa', { token: await token(lost), code: '123456' })).status, 503);
   assert.ok((await lost.post('/auth/2fa', { token: await token(lost), code: admin.recovery[0] })).cookie);
   const moved = await startServer({ files: { 'users.json': s.read('users.json') }, env: { SECRET_KEY: next, SECRET_KEY_OLD: s.key } });
-  assert.match(moved.log(), /2FA-Schlüssel von 1 Benutzer/);
+  assert.match(moved.log(), /2FA keys of 1 user/);
 });

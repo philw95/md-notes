@@ -44,18 +44,25 @@ function tempDir() {
 // mayFail: the start may fail (then check exitCode() and log())
 async function startServer({ env = {}, files = {}, dir = tempDir(), port, mayFail = false } = {}) {
   const data = path.join(dir, 'data'), notes = path.join(dir, 'notes');
+  const fixedPort = !!port;
   port ||= await freePort();
   fs.mkdirSync(data, { recursive: true });
   for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(data, name), typeof content === 'string' ? content : JSON.stringify(content));
   // Only pass on the bare minimum so that variables from your own computer don't distort the tests
   const base = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'SystemRoot'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
   const all = { ...base, PORT: port, NOTES_DIR: notes, DATA_DIR: data, SECRET_KEY: newKey(), GIT: 'off', ...env };
-  const child = spawn(process.execPath, [path.join(APP, 'server.js')], { env: all, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '', exit = null;
-  for (const s of [child.stdout, child.stderr]) s.on('data', d => { log += d; });
-  child.on('exit', c => { exit = c ?? -1; });
-  cleanup.push(() => child.kill('SIGKILL'));
-  await until(() => exit !== null || /^(Notizen-Ordner|Notes folder): /m.test(log), 'server start');
+  let child, log, exit;
+  for (let attempt = 1; ; attempt++) {
+    const c = child = spawn(process.execPath, [path.join(APP, 'server.js')], { env: all, stdio: ['ignore', 'pipe', 'pipe'] });
+    log = ''; exit = null;
+    for (const s of [c.stdout, c.stderr]) s.on('data', d => { log += d; });
+    c.on('close', code => { exit = code ?? -1; });
+    cleanup.push(() => c.kill('SIGKILL'));
+    await until(() => exit !== null || /^(Notizen-Ordner|Notes folder): /m.test(log), 'server start');
+    // Another test running at the same time was faster and took the port
+    if (exit === null || attempt === 5 || !/EADDRINUSE/.test(log)) break;
+    if (fixedPort) await sleep(200); else all.PORT = port = await freePort();
+  }
   if (exit !== null && !mayFail) throw new Error('The server did not start:\n' + log);
 
   const url = `http://localhost:${port}`;
@@ -209,10 +216,12 @@ class SoftKey {
 
 // ---------- SSO provider for testing: checks client ID, secret and PKCE ----------
 async function startIdp({ clientId = 'mdnotes', secret = 'secret-123', claims = {}, issuer } = {}) {
-  const port = await freePort(), url = `http://localhost:${port}`, codes = new Map();
+  const srv = http.createServer(), codes = new Map();
+  await new Promise(resolve => srv.listen(0, resolve));
+  const url = `http://localhost:${srv.address().port}`;
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const idp = { url, clientId, secret, claims, issuer: issuer || url, secretsSeen: [] };
-  const srv = http.createServer(async (req, res) => {
+  srv.on('request', async (req, res) => {
     const u = new URL(req.url, url), json = (o, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (u.pathname === '/.well-known/openid-configuration') return json({ issuer: idp.issuer, authorization_endpoint: url + '/auth', token_endpoint: url + '/token', jwks_uri: url + '/jwks' });
     if (u.pathname === '/jwks') return json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: '1', use: 'sig' }] });
@@ -236,7 +245,7 @@ async function startIdp({ clientId = 'mdnotes', secret = 'secret-123', claims = 
       return json({ access_token: 'x', id_token: token + '.' + b64(crypto.sign('sha256', Buffer.from(token), privateKey)) });
     }
     json({}, 404);
-  }).listen(port);
+  });
   srv.unref();
   cleanup.push(() => srv.close());
   return idp;

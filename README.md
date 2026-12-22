@@ -154,7 +154,7 @@ curl -fsSLO https://raw.githubusercontent.com/philw95/md-notes/main/docker-compo
 
 If you like, adjust the port and folders in it. Most other things can be set in the app later.
 
-**2. Create the key for the 2FA data** (once, goes into the file `.env`)
+**2. Create SECRET_KEY** (goes into the file `.env`)
 
 ```bash
 grep -qs '^SECRET_KEY=.' .env || echo "SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" >> .env

@@ -1147,5 +1147,10 @@
  "The server can’t save this note right now (disk full?). It keeps trying – please don’t close this page yet.": "Der Server kann diese Notiz gerade nicht speichern (Festplatte voll?). Er versucht es weiter – schließ diese Seite bitte noch nicht.",
  "the archive has more than 500 MB unpacked": "das Archiv ist entpackt größer als 500 MB",
  "No versions can be saved right now": "Gerade können keine Versionen gespeichert werden",
- "It is tried again automatically. Git reports the error shown below.": "Es wird automatisch erneut versucht. Git meldet den Fehler, der unten steht."
+ "It is tried again automatically. Git reports the error shown below.": "Es wird automatisch erneut versucht. Git meldet den Fehler, der unten steht.",
+ "The account “{0}” already has this email address.": "Das Konto „{0}“ hat diese E-Mail-Adresse schon.",
+ "Several accounts in MD Notes have your email address. Please ask an administrator.": "Mehrere Konten in MD Notes haben deine E-Mail-Adresse. Bitte wende dich an einen Administrator.",
+ "SSO: the new account “{0}” has no email address because “{1}” already has it.": "SSO: Das neue Konto „{0}“ hat keine E-Mail-Adresse, weil „{1}“ sie schon hat.",
+ "WARNING: These accounts share an email address: {0}. Please change it in the user management.": "WARNUNG: Diese Konten haben dieselbe E-Mail-Adresse: {0}. Bitte in der Benutzerverwaltung ändern.",
+ "<b>These accounts share an email address: {0}.</b> Every address may only belong to one account. Please edit the accounts so that signing in via SSO finds the right one.": "<b>Diese Konten haben dieselbe E-Mail-Adresse: {0}.</b> Jede Adresse darf nur zu einem Konto gehören. Bitte bearbeite die Konten, damit die Anmeldung über SSO das richtige findet."
 }

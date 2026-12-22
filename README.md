@@ -396,6 +396,7 @@ Files and folders starting with a dot (`.git`, `.trash`, `.gitignore` …) can n
 
 Open the user management in the bottom left via your name → **User management**. There you can create users, change roles, reset passwords, and deactivate or delete accounts.
 Every user can change their name, email, password, language, two-factor authentication and passkeys under **My account**.
+Every email address can only belong to one account.
 
 ### Two-factor authentication
 
@@ -514,6 +515,7 @@ variable, only that counts.
 
 - **Link an existing account with SSO:** an administrator enters the email address that the provider also knows and confirms in the user management (not under *My account*).
   At the first SSO sign-in both are linked, and the role and private notes are kept. Without this address, a new account is created.
+  If another account already has the address (e.g. because its user entered it), the new account has no email address. An administrator can change that in the user management.
 - **Nobody can get in any more** (provider down, wrong SSO data): allow signing in with a password on the server again and restart. There are two ways:
 
   1. Set the value `"passwordLogin"` to `true` in `data/settings.json`. The switch in the app can still be used afterwards:

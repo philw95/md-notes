@@ -128,3 +128,25 @@ test('If accounts can not be saved, the app does not say “saved”', async () 
   assert.equal((await s.post('/api/users', { username: 'carl', password: 'carl-password-1' }, admin.cookie)).status, 201);
   assert.ok(s.read('users.json').users.some(u => u.username === 'carl'));
 });
+
+test('Every email address belongs to one account only', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), eve = await s.addUser(admin, 'eve');
+  const edit = (u, body) => s.patch('/api/users/' + u.id, body, admin.cookie), create = (username, email) => s.post('/api/users', { username, email, password: username + '-password-1' }, admin.cookie);
+  assert.equal((await edit(bob, { email: 'team@example.com' })).status, 200);
+  for (const r of [await edit(eve, { email: 'Team@Example.com', role: 'viewer' }), await create('carl', ' TEAM@example.com ')]) {
+    assert.equal(r.status, 409);
+    assert.match(r.body.error, /bob/, 'the administrator learns which account it is');
+  }
+  const own = await s.post('/api/me', { email: 'team@example.com' }, eve.cookie);
+  assert.equal(own.status, 409);
+  assert.ok(!/bob/.test(own.body.error), 'other users do not');
+  const list = (await s.get('/api/users', admin.cookie)).body.users;
+  assert.deepEqual(list.map(u => [u.username, u.role, u.email]), [['admin', 'admin', ''], ['bob', 'editor', 'team@example.com'], ['eve', 'editor', '']]);
+  // Two requests at the same time
+  const both = await Promise.all([create('dora', 'new@example.com'), create('emil', 'new@example.com')]);
+  assert.deepEqual(both.map(r => r.status).sort(), [201, 409]);
+  // Changing other things, a different spelling of the own address, no address: all still possible. A freed address can be used again
+  assert.equal((await edit(bob, { email: 'Team@example.com', name: 'Bobby' })).status, 200);
+  assert.equal((await edit(bob, { email: '' })).status, 200);
+  assert.equal((await edit(eve, { email: 'team@example.com' })).status, 200);
+});

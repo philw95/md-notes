@@ -58,8 +58,30 @@ test('Accounts are only linked via an email address entered by the administrator
   await s.post('/api/me', { email: 'sso@example.com' }, eva.cookie);   // entered by the user → does not count
   const first = (await s.get('/api/me', (await s.sso()).cookie)).body.user;
   assert.notEqual(first.id, eva.id);
+  assert.equal(first.email, '', 'the address stays with one account only');
+  await s.post('/api/me', { email: '' }, eva.cookie);
+  assert.equal((await s.get('/api/me', (await s.sso()).cookie)).body.user.email, 'sso@example.com', 'free again → added at the next sign-in');
   idp.claims = { sub: 'sub-2', email: 'bob@example.com' };
   await s.patch('/api/users/' + bob.id, { email: 'bob@example.com' }, admin.cookie);
+  assert.equal((await s.get('/api/me', (await s.sso()).cookie)).body.user.id, bob.id);
+});
+
+test('Accounts from earlier versions with the same address: shown to the administrator, SSO does not guess', async () => {
+  let s = await startServer();
+  const idp = await startIdp(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
+  await s.addUser(admin, 'eva');
+  await save(s, admin, settingsFor(idp));
+  await s.stop();
+  const db = s.read('users.json');
+  db.users.filter(u => u.username !== 'admin').forEach(u => { u.email = u.username === 'bob' ? 'sso@example.com' : 'SSO@example.com'; });
+  s = await startServer({ dir: s.dir, files: { 'users.json': db }, env: { SECRET_KEY: s.key } });
+  assert.match(s.log(), /share an email address: bob, eva/);
+  assert.deepEqual((await s.get('/api/users', admin.cookie)).body.sharedMails, [['bob', 'eva']]);
+  const r = await s.sso();
+  assert.equal(r.cookie, undefined);
+  assert.match(r.message, /Several accounts/);
+  await s.patch('/api/users/' + db.users.find(u => u.username === 'eva').id, { email: '' }, admin.cookie);
+  assert.deepEqual((await s.get('/api/users', admin.cookie)).body.sharedMails, []);
   assert.equal((await s.get('/api/me', (await s.sso()).cookie)).body.user.id, bob.id);
 });
 

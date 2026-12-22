@@ -5122,6 +5122,7 @@
       </tr>`).join('');
     m.box.querySelector('.m-body').innerHTML = `
       <p style="margin:0 0 14px;color:var(--text-2);font-size:13px">${tx`<b>Administrators</b> manage users, <b>editors</b> can create and change notes, <b>viewers</b> can only read.${data.oidc?.adminGroup ? ` ${tx`Members of the group <code>${esc(data.oidc.adminGroup)}</code> automatically become administrators when signing in with ${esc(data.oidc.name)}.`}` : ''}`}</p>
+      ${data.sharedMails.map(names => `<div class="u-warn"><svg><use href="#i-users"/></svg><div>${tx`<b>These accounts share an email address: ${names.map(esc).join(', ')}.</b> Every address may only belong to one account. Please edit the accounts so that signing in via SSO finds the right one.`}</div></div>`).join('')}
       ${data.totpUnreadable ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx`<b>The secret key on the server does not match ${data.totpUnreadable} ${data.totpUnreadable === 1 ? tx('account') : tx('accounts')}.</b> Codes from the app don’t work there, only recovery codes. Enter the previous key again. If it is lost, reset the 2FA of these accounts.`}</div></div>` : ''}
       <table class="users-table"><thead><tr><th>${tx('User')}</th><th>${tx('Role')}</th><th>${tx('Sign-in')}</th><th>${tx('Last active')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
     const byId = id => data.users.find(u => u.id === id);

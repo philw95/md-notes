@@ -421,6 +421,7 @@ grundsätzlich nicht abrufbar.
 Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzerverwaltung**. Dort kannst du
 Benutzer anlegen, Rollen ändern, Passwörter zurücksetzen, Konten deaktivieren oder löschen.
 Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Sprache, Zwei-Faktor-Anmeldung und Passkeys ändern.
+Jede E-Mail-Adresse kann nur zu einem Konto gehören.
 
 ### Zwei-Faktor-Anmeldung
 
@@ -546,6 +547,8 @@ Passkey angemeldet ist, wird dabei abgemeldet. Ist `PASSWORD_LOGIN` als Umgebung
 
 - **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator trägt in der Benutzerverwaltung (nicht unter *Mein Konto*) die E-Mail-Adresse ein, die auch der Anbieter
   kennt und bestätigt. Beim ersten SSO-Login werden beide verbunden, Rolle und private Notizen bleiben. Ohne diese Adresse entsteht ein neues Konto.
+  Hat ein anderes Konto die Adresse schon (z. B. weil dessen Benutzer sie eingetragen hat), bekommt das neue Konto keine E-Mail-Adresse. Ein Administrator kann das in der
+  Benutzerverwaltung ändern.
 - **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube die Anmeldung mit Passwort auf dem Server wieder und starte neu.
   Dafür gibt es zwei Wege:
 

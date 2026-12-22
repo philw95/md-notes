@@ -111,6 +111,7 @@ async function init() {
   if (!PASSWORD_LOGIN && !OIDC.enabled && db.users.length) console.error(txLog('ATTENTION: Password sign-in is turned off, but SSO is not active – nobody can sign in. Set PASSWORD_LOGIN=true and restart.'));
   if (PASSWORD_LOGIN && general.require2fa === 'off') console.warn(txLog('WARNING: Two-factor authentication is not required for anyone, not even for administrators (REQUIRE_2FA). This is not recommended: a guessed or stolen password is then enough for full access.'));
   if (OIDC.enabled) console.log(txLog`OIDC login active (${OIDC.issuer}).`);
+  for (const names of sharedMails()) console.warn(txLog`WARNING: These accounts share an email address: ${names.join(', ')}. Please change it in the user management.`);
   if (!db.users.length) console.log(txLog('No users yet – an administrator is created on the first visit.'));
 }
 
@@ -229,6 +230,15 @@ const cleanEmail = s => str(s).replace(/[\x00-\x20\x7f<>]/g, '').slice(0, 200);
 // Does another account already have this name? (display name or username)
 const plainName = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const nameTaken = (name, self) => db.users.some(u => u !== self && [u.name, u.username].some(x => plainName(x) === plainName(name)));
+// An email address belongs to one account only (upper/lower case doesn't matter). Returns the other account that has it.
+const mailOwner = (mail, self) => (mail ? db.users.find(u => u !== self && (u.email || '').toLowerCase() === mail.toLowerCase()) : undefined);
+const mailTaken = u => new HttpError(409, tx`The account “${u.username}” already has this email address.`);   // only for administrators
+// Accounts from earlier versions that still share an address: [[username, username], …]
+function sharedMails() {
+  const by = new Map();
+  for (const u of db.users) if (u.email) by.set(u.email.toLowerCase(), [...(by.get(u.email.toLowerCase()) || []), u.username]);
+  return [...by.values()].filter(names => names.length > 1);
+}
 const findUser = id => db.users.find(u => u.id === id);
 const byName = name => db.users.find(u => u.username.toLowerCase() === String(name).toLowerCase());
 const admins = () => db.users.filter(u => u.role === 'admin' && !u.disabled);
@@ -243,11 +253,13 @@ async function createUser({ username, name, email, role, password, oidc, onlyFir
   username = cleanUsername(username);
   name = cleanName(name); email = cleanEmail(email);
   if (byName(username)) throw new HttpError(409, tx('The username is already taken.'));
+  if (mailOwner(email)) throw mailTaken(mailOwner(email));
   if (!ROLES.includes(role)) throw new HttpError(400, tx('Invalid role.'));
   if (password) checkPasswordRules(password);
   const passwordHash = password ? await hashPassword(password) : null;
   // The same request may have run in parallel while hashing → check again right before adding
   if (byName(username)) throw new HttpError(409, tx('The username is already taken.'));
+  if (mailOwner(email)) throw mailTaken(mailOwner(email));
   if (onlyFirst && db.users.length) throw new HttpError(403, tx('The setup is already completed.'));
   const user = {
     id: crypto.randomUUID(), username, name: name || username, email,
@@ -901,7 +913,10 @@ async function oidcUser(claims) {
     // link an existing account (created by the admin) via a confirmed email address
     // only email addresses entered by an administrator – otherwise someone could put a colleague's address into their
     // own account and redirect that person's first SSO sign-in to themselves
-    user = db.users.find(u => !u.oidc && u.email && !u.emailBySelf && u.email.toLowerCase() === String(claims.email).toLowerCase());
+    const match = db.users.filter(u => !u.oidc && u.email && !u.emailBySelf && u.email.toLowerCase() === String(claims.email).toLowerCase());
+    // Only possible with accounts from earlier versions – never guess whose account it is
+    if (match.length > 1) throw new HttpError(403, tx('Several accounts in MD Notes have your email address. Please ask an administrator.'));
+    user = match[0];
     if (user) user.oidc = { iss, sub };
   }
   if (!user) {
@@ -911,9 +926,12 @@ async function oidcUser(claims) {
     catch { base = 'user-' + sub.slice(0, 8); }
     let name = base, i = 2;
     while (byName(name)) name = `${base}${i++}`;
-    const first = !db.users.length;
+    // Another account has the address (e.g. someone entered it for themselves): sign in anyway, but without the address –
+    // otherwise anyone could lock out others that way
+    const first = !db.users.length, owner = mailOwner(cleanEmail(claims.email));
+    if (owner) console.log(txLog`SSO: the new account “${name}” has no email address because “${owner.username}” already has it.`);
     user = await createUser({
-      username: name, name: claims.name || name, email: claims.email || '',
+      username: name, name: claims.name || name, email: owner ? '' : claims.email || '',
       role: first ? 'admin' : (OIDC.adminGroup && groups.includes(OIDC.adminGroup) ? 'admin' : OIDC.defaultRole),
       oidc: { iss, sub },
     });
@@ -921,7 +939,7 @@ async function oidcUser(claims) {
   }
   if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
   if (cleanName(claims.name)) user.name = cleanName(claims.name);
-  if (cleanEmail(claims.email) && !user.email) { user.email = cleanEmail(claims.email); if (claims.email_verified !== true) user.emailBySelf = true; }
+  if (cleanEmail(claims.email) && !user.email && !mailOwner(cleanEmail(claims.email))) { user.email = cleanEmail(claims.email); if (claims.email_verified !== true) user.emailBySelf = true; }
   if (OIDC.adminGroup) {
     if (groups.includes(OIDC.adminGroup)) user.role = 'admin';
     else if (user.role === 'admin' && admins().length > 1) user.role = OIDC.defaultRole;
@@ -1148,7 +1166,7 @@ async function handleApi(req, res, url, user) {
     const newName = cleanName(b.name), mail = typeof b.email === 'string' ? cleanEmail(b.email) : user.email || '';
     const check = () => {
       if (newName && newName !== user.name && nameTaken(newName, user)) throw new HttpError(409, tx('Another account already has this name. Please choose a different display name.'));
-      if (mail !== (user.email || '') && (/@mdnotes\.local$/i.test(mail) || (mail && db.users.some(u => u !== user && (u.email || '').toLowerCase() === mail.toLowerCase()))))
+      if (mail !== (user.email || '') && (/@mdnotes\.local$/i.test(mail) || mailOwner(mail, user)))
         throw new HttpError(409, tx('This email address can’t be used.'));
     };
     check();
@@ -1336,7 +1354,7 @@ async function handleApi(req, res, url, user) {
     if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
     if (m !== 'GET') needSudo(req);
     if (p === '/api/users' && m === 'GET') {
-      json(res, 200, { users: db.users.map(publicUser), roles: ROLES, totpUnreadable: db.users.filter(u => u.totp && !vault.isCurrent(u.totp.secret)).length, oidc: OIDC.enabled ? { name: OIDC.name, adminGroup: OIDC.adminGroup } : null });
+      json(res, 200, { users: db.users.map(publicUser), roles: ROLES, sharedMails: sharedMails(), totpUnreadable: db.users.filter(u => u.totp && !vault.isCurrent(u.totp.secret)).length, oidc: OIDC.enabled ? { name: OIDC.name, adminGroup: OIDC.adminGroup } : null });
       return true;
     }
     if (p === '/api/users' && m === 'POST') {
@@ -1365,13 +1383,15 @@ async function handleApi(req, res, url, user) {
         if (b.disabled !== undefined && self) throw new HttpError(400, tx('You can’t deactivate yourself.'));
         if (lastAdmin && ((b.role !== undefined && b.role !== 'admin') || b.disabled)) throw new HttpError(400, tx('There must be at least one administrator.'));
         if (byName(newUsername) && byName(newUsername) !== target) throw new HttpError(409, tx('The username is already taken.'));
+        const mail = typeof b.email === 'string' ? cleanEmail(b.email) : target.email || '', newMail = mail !== (target.email || '');
+        if (newMail && mailOwner(mail, target)) throw mailTaken(mailOwner(mail, target));
 
         target.username = newUsername;
         if (b.role !== undefined) target.role = b.role;
         if (b.disabled !== undefined) { target.disabled = !!b.disabled; if (target.disabled) dropSessionsOf(target.id); }
         if (cleanName(b.name)) target.name = cleanName(b.name);
         // Only an address that really changed counts as entered by the administrator (the form always sends it)
-        if (typeof b.email === 'string' && cleanEmail(b.email) !== (target.email || '')) { target.email = cleanEmail(b.email); delete target.emailBySelf; }
+        if (newMail) { target.email = mail; delete target.emailBySelf; }
         if (newHash) { target.passwordHash = newHash; dropSessionsOf(target.id, self ? req.sessionKey : undefined); }
         if (b.unlinkSso) target.oidc = null;
         if (b.reset2fa) clearSecond(target, txLog`by ${user.username}`);

@@ -1,6 +1,6 @@
 {
   "name": "md-notes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Self-hosted Markdown editor – notes are stored as plain .md files",
   "main": "server.js",
   "scripts": {

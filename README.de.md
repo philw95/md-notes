@@ -85,7 +85,7 @@
 - **Ordner als ZIP herunterladen** (Rechtsklick auf einen Ordner) – oder alle Notizen auf einmal (Rechtsklick auf freie Fläche
   im Dateibaum). Das Archiv wird beim Herunterladen erzeugt; `.git` und Papierkorb sind nicht enthalten. Geht auch für Leser.
 - Editor mit Toolbar und automatischem Speichern. Die **Darstellung beim Bearbeiten** (Knopf **Aa** unten rechts in der Statusleiste von Live, Text und Geteilt
-  oder unter *Design wählen …*) ist wählbar: **Reiner Text** (alles gleich groß in Monospace, ohne Farben), **Nur Farben**
+  oder unter *Darstellung*) ist wählbar: **Reiner Text** (alles gleich groß in Monospace, ohne Farben), **Nur Farben**
   (Markdown-Zeichen dezent eingefärbt) oder **Formatiert** (mit Farben, dazu Überschriften groß und Fett/Kursiv sichtbar). Text-Editor und Live
   haben je eine eigene Einstellung (Standard: Text-Editor *Reiner Text*, Live *Formatiert*). Die Wahl wird im Benutzerkonto gespeichert.
 - **Zuklappen wie in VS Code** (Text und Geteilt): Pfeil neben der Zeilennummer klappt Überschriften samt Abschnitt,
@@ -105,18 +105,19 @@
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
 - Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
-- **Aussehen frei wählbar** (Konto-Menü → „Design wählen …“), getrennt in zwei Einstellungen:
+- **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
   - **Aufbau:** *Nahtlos* (alle Bereiche bündig, klassisch und platzsparend) oder
     *Karten* (jeder Bereich schwebt als eigene Karte mit Abstand und Schatten – auch die Notiz selbst liegt in Lesen, Live und Text als eigene Karte)
   - **Schreibfläche:** *Sanfte Fläche* (Standard – ein Hauch hellerer Hintergrund hinter dem Text) oder *Papierblatt*
     (die Notiz liegt wie ein Blatt mit Rand und Schatten auf dunklerem Grund); gilt in Lesen, Live und Text, nicht in Geteilt
   - **Seitenbreite:** *Schmal* (640 px), *Normal* (760 px, Standard), *Breit* (1000 px – Platz für Tabellen und Code) oder
     *Volle Breite*; gilt gemeinsam für Lesen, Live und den Text-Editor. Bei *Volle Breite* bleibt das Inhaltsverzeichnis eingeklappt (Leiste rechts, klappt beim Darüberfahren auf)
-  - **Inhaltsverzeichnis:** *Andocken, wenn Platz ist* oder *Immer eingeklappt* (für Schmal/Normal/Breit) – im Design-Dialog oder
+  - **Inhaltsverzeichnis:** *Andocken, wenn Platz ist* oder *Immer eingeklappt* (für Schmal/Normal/Breit) – dort oder
     beim Bearbeiten unten in der Statusleiste
   - **Farben & Stil:** 13 Designs, jeweils hell und dunkel – Warm, Klar, Nord, Glas, Papier, Mono, Brutal,
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
-  Beides lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
+  - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
+  Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
 - **Toolbar nach Herkunft geordnet:**
   - **Markdown** (CommonMark-Standard, funktioniert überall): Überschriften H1–H6 als Auswahlmenü, Fett, Kursiv,
     Code, Listen, Zitat, Link, Bild, Code-Block, Trennlinie
@@ -312,15 +313,15 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 
 | Variable | In `settings.json` | Standard | Bedeutung | In der App unter |
 | -------- | ------------------ | -------- | --------- | ---------------- |
-| `BASE_URL` | `baseUrl` | *(automatisch)* | Öffentliche Adresse, z. B. `https://notes.example.com` – nötig für OIDC/SSO, empfohlen für Passkeys | Server-Einstellungen |
-| `COOKIE_SECURE` | `cookieSecure` | `auto` | Anmelde-Cookie nur über HTTPS senden. `auto` erkennt das pro Aufruf (auch hinter Reverse-Proxy über `X-Forwarded-Proto`). `true` nur, wenn die Seite ausschließlich per https:// aufgerufen wird. `false` nie zusammen mit HTTPS benutzen, das Cookie würde sonst auch unverschlüsselt gesendet | Server-Einstellungen |
-| `TRUST_PROXY` | `trustProxy` | `false` | Ob `X-Forwarded-For` für die Login-Bremse gilt. `true` hinter einem Reverse-Proxy, wenn der Port nur über ihn erreichbar ist. `auto` glaubt allen Absendern im eigenen Netz | Server-Einstellungen |
-| `REQUIRE_2FA` | `require2fa` | `admin` | Für wen die Zwei-Faktor-Anmeldung Pflicht ist: `admin` nur für Administratoren, `all` für alle, `false` für niemanden – ⚠️ **nicht empfohlen**, siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung) | Server-Einstellungen |
-| `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Server-Einstellungen |
-| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Server-Einstellungen |
-| `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server-Einstellungen |
-| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung und SSO |
-| `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | Anmeldung und SSO |
+| `BASE_URL` | `baseUrl` | *(automatisch)* | Öffentliche Adresse, z. B. `https://notes.example.com` – nötig für OIDC/SSO, empfohlen für Passkeys | Server |
+| `COOKIE_SECURE` | `cookieSecure` | `auto` | Anmelde-Cookie nur über HTTPS senden. `auto` erkennt das pro Aufruf (auch hinter Reverse-Proxy über `X-Forwarded-Proto`). `true` nur, wenn die Seite ausschließlich per https:// aufgerufen wird. `false` nie zusammen mit HTTPS benutzen, das Cookie würde sonst auch unverschlüsselt gesendet | Server |
+| `TRUST_PROXY` | `trustProxy` | `false` | Ob `X-Forwarded-For` für die Login-Bremse gilt. `true` hinter einem Reverse-Proxy, wenn der Port nur über ihn erreichbar ist. `auto` glaubt allen Absendern im eigenen Netz | Server |
+| `REQUIRE_2FA` | `require2fa` | `admin` | Für wen die Zwei-Faktor-Anmeldung Pflicht ist: `admin` nur für Administratoren, `all` für alle, `false` für niemanden – ⚠️ **nicht empfohlen**, siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung) | Anmeldung |
+| `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Anmeldung |
+| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
+| `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
+| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
+| `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
 | `GIT_DELAY` | `git.delay` | `60` | Sekunden ohne Änderung bis zum automatischen Commit | Versionierung (Git) |
 | `GIT_PUSH` | `git.push` | `false` | `true`: nach jedem Commit `git push` ausführen | Versionierung (Git) |
@@ -348,7 +349,7 @@ verschlüsselt (`oidc.secret`) und lässt sich nur in der App oder über `OIDC_C
 ### Hinter einem Reverse-Proxy
 
 Wenn der Editor aus dem Internet erreichbar ist, setz ihn hinter einen Reverse-Proxy mit HTTPS
-(z. B. Caddy, Traefik, Nginx Proxy Manager). Dann stellst du unter *Server-Einstellungen* (oder per Variable) zwei Dinge ein:
+(z. B. Caddy, Traefik, Nginx Proxy Manager). Dann stellst du unter *Server* (oder per Variable) zwei Dinge ein:
 
 - **Öffentliche Adresse** (`BASE_URL`): die Adresse, unter der man MD Notes im Browser öffnet.
 - **Reverse-Proxy meldet die Adresse der Besucher** (`TRUST_PROXY=true`): Sonst zählen für die Login-Sperre alle Besucher als eine Adresse. Öffne den
@@ -369,7 +370,7 @@ MD Notes gibt es auf Deutsch und Englisch.
 
 - **Automatisch:** Die Oberfläche nimmt die Sprache deines Browsers. Ist es weder Deutsch noch Englisch, gilt Englisch. Das betrifft auch die Login-Seite und alle Meldungen.
 - **Selbst wählen:** *Mein Konto → Sprache*. Die Auswahl steht in deinem Konto und gilt auf allen Geräten.
-- **Server:** Log, Meldungen beim Start und die automatischen Git-Versionen sind für alle gleich und standardmäßig auf Englisch. Auf Deutsch stellst du sie mit `SERVER_LANG=de` oder unter *Server-Einstellungen* um.
+- **Server:** Log, Meldungen beim Start und die automatischen Git-Versionen sind für alle gleich und standardmäßig auf Englisch. Auf Deutsch stellst du sie mit `SERVER_LANG=de` oder unter *Server* um.
 
 Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Person, die die App als Erste öffnet.
 
@@ -448,7 +449,7 @@ grundsätzlich nicht abrufbar.
 | Bearbeiter     | Notizen, Ordner und Bilder anlegen, ändern, löschen, Versionen wiederherstellen |
 | Leser          | nur lesen, suchen, Versionen ansehen, herunterladen          |
 
-Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzerverwaltung**. Dort kannst du
+Die Benutzerverwaltung öffnest du unten links über deinen Namen → **Benutzer**. Dort kannst du
 Benutzer anlegen, Rollen ändern, Passwörter zurücksetzen, Konten deaktivieren oder löschen.
 Jeder Benutzer kann unter **Mein Konto** Namen, E-Mail, Passwort, Sprache, Zwei-Faktor-Anmeldung und Passkeys ändern.
 Jede E-Mail-Adresse kann nur zu einem Konto gehören.
@@ -460,13 +461,13 @@ einer Authenticator-App (TOTP – z. B. Aegis, 2FAS, Google/Microsoft Authentica
 [Passkey](#passkeys).
 
 - **Pflicht für Administratoren.** Für Bearbeiter und Leser ist sie freiwillig, sie schalten sie unter *Mein Konto* ein.
-  Unter *Server-Einstellungen* oder mit **`REQUIRE_2FA=all`** wird sie für alle Pflicht.
+  Unter *Anmeldung* oder mit **`REQUIRE_2FA=all`** wird sie für alle Pflicht.
 - **SSO** ist davon nicht betroffen, dort ist der Anbieter für den zweiten Faktor zuständig.
 
 > [!WARNING]
 > **Die 2FA-Pflicht für Administratoren abzuschalten ist nicht empfohlen!**
 >
-> Mit **`REQUIRE_2FA=false`** oder in der App unter *Server-Einstellungen → Zwei-Faktor-Anmeldung ist Pflicht für → Niemanden* ist die 2FA für niemanden mehr
+> Mit **`REQUIRE_2FA=false`** oder in der App unter *Anmeldung → Zwei-Faktor-Anmeldung → Niemanden* ist die 2FA für niemanden mehr
 > Pflicht, auch nicht für Administratoren. **Wir raten davon ab.** Ein erratenes, wiederverwendetes oder gestohlenes Passwort reicht dann für den vollen
 > Zugriff: alle gemeinsamen Notizen, alle Benutzer, alle Einstellungen. Vertretbar ist das höchstens zum Testen oder in einem Netz, in das niemand
 > sonst hineinkommt – nie, wenn MD Notes aus dem Internet erreichbar ist.
@@ -484,7 +485,7 @@ anmelden und richtet sie dabei ein.
 - **Wiederherstellungscodes:** Beim Einrichten gibt es 10 Codes für den Notfall. Sie ersetzen den zweiten Schritt, jeder gilt einmal.
   Neue erzeugst du unter *Mein Konto*, die alten sind dann ungültig.
 - **Neues Handy:** *Mein Konto → Neues Gerät einrichten* (Passwort und bisheriger Code, Wiederherstellungscode oder Passkey nötig).
-- **Handy und Codes verloren:** Ein Administrator setzt die 2FA zurück (*Benutzerverwaltung → ⋯ → 2FA zurücksetzen*). Dabei werden
+- **Handy und Codes verloren:** Ein Administrator setzt die 2FA zurück (*Benutzer → ⋯ → 2FA zurücksetzen*). Dabei werden
   auch die Passkeys entfernt.
 - **Einziger Administrator ausgesperrt:** Wer Zugriff auf den Server hat, legt im Daten-Ordner die Datei `reset-2fa` mit dem
   Benutzernamen an. Beim nächsten Anmeldeversuch werden 2FA und Passkeys entfernt und die Datei gelöscht:
@@ -511,20 +512,20 @@ Passkeys legst du unter *Mein Konto → Passkey hinzufügen* an, am besten auf z
 Anmeldung direkt einen Passkey statt der App einrichten.
 
 - **Voraussetzung:** HTTPS und ein Domainname. Über `http://` oder eine IP-Adresse bieten Browser keine Passkeys an (Ausnahme:
-  `http://localhost`). Trag sie unter *Server-Einstellungen* als öffentliche Adresse ein (`BASE_URL`).
+  `http://localhost`). Trag sie unter *Server* als öffentliche Adresse ein (`BASE_URL`).
 - **Feste Adresse:** Ein Passkey gilt nur für den Domainnamen, unter dem er angelegt wurde. Nach einem Umzug auf eine andere Domain
   müssen alle neue anlegen. Plane das ein, bevor jemand sein Passwort löscht.
 - **Passwort löschen:** Wer einen Passkey hat, kann unter *Mein Konto* sein Passwort löschen und meldet sich dann **nur noch mit Passkey**
   an. Vorher erscheint eine Warnung, und der Passkey muss einmal funktionieren. Codes aus der App und Wiederherstellungscodes werden dabei
   ungültig. Mit dem Passkey lässt sich jederzeit wieder ein Passwort setzen.
-- **Alle Passkeys verloren, kein Passwort:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen* vergibt ein neues Passwort. Beim einzigen
+- **Alle Passkeys verloren, kein Passwort:** *Benutzer → ⋯ → Zugang zurücksetzen* vergibt ein neues Passwort. Beim einzigen
   Administrator hilft die Datei `reset-2fa` (siehe oben).
 - **Reine SSO-Konten** können keine Passkeys anlegen, sonst käme man nach einer Sperre beim Anbieter weiter hinein.
 
 ### Erlaubte Anmeldewege (LOGIN_METHODS)
 
 Standardmäßig kann man sich mit Passwort, mit Passkey oder – falls eingerichtet – über SSO anmelden. Einschränken lässt sich das in der App unter
-*Anmeldung und SSO → Erlaubte Anmeldewege* oder mit der Variable `LOGIN_METHODS`. Die Variable hat Vorrang, die Auswahl in der App ist dann gesperrt.
+*Anmeldung* oder mit der Variable `LOGIN_METHODS`. Die Variable hat Vorrang, die Auswahl in der App ist dann gesperrt.
 
 | `LOGIN_METHODS` | Bedeutung |
 | --------------- | --------- |
@@ -543,7 +544,7 @@ benutzt. So kommt danach sicher noch jemand hinein. Steht in der Variable ein Ti
 - **Wer noch keinen Passkey hat,** wählt auf der Login-Seite *Noch kein Passkey? Mit deinem Passwort einrichten*. Das Passwort (und der Code aus der App,
   falls eingerichtet) führt dann nur noch zum Einrichten des ersten Passkeys. Danach werden Passwort, Codes aus der App und Wiederherstellungscodes gelöscht.
 - **Neue Benutzer** bekommen vom Administrator nur dafür ein Passwort.
-- **Passkey verloren:** *Benutzerverwaltung → ⋯ → Zugang zurücksetzen*. Beim einzigen Administrator hilft die Datei `reset-2fa` mit einem neuen Passwort
+- **Passkey verloren:** *Benutzer → ⋯ → Zugang zurücksetzen*. Beim einzigen Administrator hilft die Datei `reset-2fa` mit einem neuen Passwort
   (siehe [Zwei-Faktor-Anmeldung](#zwei-faktor-anmeldung)).
 
 **Niemand kommt mehr hinein** (SSO-Anbieter ausgefallen, falsche Adresse): Erlaube auf dem Server wieder alles und starte neu. Dafür gibt es zwei Wege:
@@ -606,7 +607,7 @@ In einer eigenen `docker-compose.yml` ergänzt du unter `environment`:
 3. Scopes: `openid profile email` – für Gruppen ggf. zusätzlich `groups` (dann `OIDC_SCOPES="openid profile email groups"`).
 4. Die Daten eintragen – **in der App** oder als **Umgebungsvariablen**:
 
-- **In der App:** als Administrator unten links über deinen Namen → **Anmeldung und SSO**. Gilt sofort, ohne Neustart. Dort steht auch die
+- **In der App:** als Administrator unten links über deinen Namen → **SSO**. Gilt sofort, ohne Neustart. Ob SSO genutzt werden darf, stellst du unter **Anmeldung** ein. Dort steht auch die
   Redirect-URI zum Kopieren, und *Verbindung testen* prüft, ob unter der Issuer-URL ein Anbieter antwortet. Gespeichert wird in
   `data/settings.json`, das Client-Secret verschlüsselt mit dem `SECRET_KEY`. Angezeigt wird es nie wieder.
 - **Als Umgebungsvariablen:** Sobald eine der `OIDC_…`-Variablen aus der Tabelle gesetzt ist, gilt **nur noch die Umgebung**. Die App zeigt

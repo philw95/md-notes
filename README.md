@@ -83,7 +83,7 @@
 - **Download a folder as ZIP** (right-click a folder) – or all notes at once (right-click empty space in the file tree).
   The archive is created while downloading; `.git` and the trash are not included. Viewers can do this too.
 - Editor with a toolbar and automatic saving. The **appearance while editing** (the **Aa** button in the bottom right of the status bar in Live, Text and
-  Split, or under *Choose design …*) can be set to **Plain text** (everything the same size in monospace, without colours), **Colours only**
+  Split, or under *Appearance*) can be set to **Plain text** (everything the same size in monospace, without colours), **Colours only**
   (Markdown characters subtly coloured) or **Formatted** (with colours, large headings and visible bold/italic). The text editor and Live
   each have their own setting (default: text editor *Plain text*, Live *Formatted*). Your choice is saved in your account.
 - **Folding as in VS Code** (Text and Split): the arrow next to the line number folds headings with their section, code blocks, front matter and
@@ -101,15 +101,16 @@
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
   and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
 - Quick search **Ctrl+K** across file names and full text, including “create new note”
-- **Choose your own look** (account menu → “Choose design …”):
+- **Choose your own look** (account menu → “Appearance”):
   - **Layout:** *Seamless* (all areas flush, classic and space-saving) or *Cards* (every area floats as its own card with spacing and shadow –
     the note itself is a card too in Read, Live and Text)
   - **Writing surface:** *Soft surface* (default – a slightly lighter background behind the text) or *Sheet of paper* (the note lies on a darker
     background like a sheet with a border and shadow); applies to Read, Live and Text, not to Split
   - **Page width:** *Narrow* (640 px), *Normal* (760 px, default), *Wide* (1000 px – room for tables and code) or *Full width*; applies to Read,
     Live and the text editor together. With *Full width* the table of contents stays collapsed (bar on the right, opens on hover)
-  - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – in the design dialog or in the status bar while editing
+  - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – there or in the status bar while editing
   - **Colours & style:** 13 designs, each in light and dark – Warm, Clear, Nord, Glass, Paper, Mono, Brutal, Terminal, Solarized, Neon, Pastel, Forest, Ocean
+  - **Long lines in code blocks:** on one line or wrapped
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
 - **Toolbar ordered by origin:**
@@ -302,15 +303,15 @@ As long as the variable is **not set**, you change these values in the app, and 
 
 | Variable | In `settings.json` | Default | Meaning | In the app under |
 | -------- | ------------------ | ------- | ------- | ---------------- |
-| `BASE_URL` | `baseUrl` | *(automatic)* | Public address, e.g. `https://notes.example.com` – required for OIDC/SSO, recommended for passkeys | Server settings |
-| `COOKIE_SECURE` | `cookieSecure` | `auto` | Send the sign-in cookie over HTTPS only. `auto` detects this for each request (also behind a reverse proxy via `X-Forwarded-Proto`). `true` only if the page is opened exclusively over https://. Never use `false` together with HTTPS, the cookie would then also be sent unencrypted | Server settings |
-| `TRUST_PROXY` | `trustProxy` | `false` | Whether `X-Forwarded-For` counts for the login throttle. `true` behind a reverse proxy if the port can only be reached through it. `auto` trusts all senders in the local network | Server settings |
-| `REQUIRE_2FA` | `require2fa` | `admin` | Who has to use two-factor authentication: `admin` administrators only, `all` everyone, `false` nobody – ⚠️ **not recommended**, see [Two-factor authentication](#two-factor-authentication) | Server settings |
-| `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Server settings |
-| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Server settings |
-| `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server settings |
-| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in and SSO |
-| `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | Sign-in and SSO |
+| `BASE_URL` | `baseUrl` | *(automatic)* | Public address, e.g. `https://notes.example.com` – required for OIDC/SSO, recommended for passkeys | Server |
+| `COOKIE_SECURE` | `cookieSecure` | `auto` | Send the sign-in cookie over HTTPS only. `auto` detects this for each request (also behind a reverse proxy via `X-Forwarded-Proto`). `true` only if the page is opened exclusively over https://. Never use `false` together with HTTPS, the cookie would then also be sent unencrypted | Server |
+| `TRUST_PROXY` | `trustProxy` | `false` | Whether `X-Forwarded-For` counts for the login throttle. `true` behind a reverse proxy if the port can only be reached through it. `auto` trusts all senders in the local network | Server |
+| `REQUIRE_2FA` | `require2fa` | `admin` | Who has to use two-factor authentication: `admin` administrators only, `all` everyone, `false` nobody – ⚠️ **not recommended**, see [Two-factor authentication](#two-factor-authentication) | Sign-in |
+| `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Sign-in |
+| `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Sign-in |
+| `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server |
+| `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in |
+| `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
 | `GIT_DELAY` | `git.delay` | `60` | Seconds without changes until the automatic commit | Versioning (Git) |
 | `GIT_PUSH` | `git.push` | `false` | `true`: run `git push` after every commit | Versioning (Git) |
@@ -338,7 +339,7 @@ encrypted (`oidc.secret`) and can only be changed in the app or with `OIDC_CLIEN
 ### Behind a reverse proxy
 
 If the editor can be reached from the internet, put it behind a reverse proxy with HTTPS (e.g. Caddy, Traefik, Nginx Proxy Manager).
-Then set two things under *Server settings* (or with a variable):
+Then set two things under *Server* (or with a variable):
 
 - **Public address** (`BASE_URL`): the address used to open MD Notes in the browser.
 - **Reverse proxy reports the visitors’ address** (`TRUST_PROXY=true`): otherwise all visitors count as one address for the login lock. In that case, only open the
@@ -358,7 +359,7 @@ MD Notes is available in English and German.
 
 - **Automatic:** the interface uses the language of your browser. If it is neither German nor English, English is used. This also applies to the login page and all messages.
 - **Choose yourself:** *My account → Language*. Your choice is saved in your account and applies on all devices.
-- **Server:** the log, messages at startup and the automatic Git versions are the same for everyone. They are in English by default; set another language with `SERVER_LANG` or under *Server settings*.
+- **Server:** the log, messages at startup and the automatic Git versions are the same for everyone. They are in English by default; set another language with `SERVER_LANG` or under *Server*.
 
 Notes are never translated. The welcome note is created in the language of the first person to open the app.
 
@@ -424,7 +425,7 @@ Files and folders starting with a dot (`.git`, `.trash`, `.gitignore` …) can n
 | Editor        | create, change and delete notes, folders and images, restore versions |
 | Viewer        | only read, search, view versions, download                   |
 
-Open the user management in the bottom left via your name → **User management**. There you can create users, change roles, reset passwords, and deactivate or delete accounts.
+Open the user management in the bottom left via your name → **Users**. There you can create users, change roles, reset passwords, and deactivate or delete accounts.
 Every user can change their name, email, password, language, two-factor authentication and passkeys under **My account**.
 Every email address can only belong to one account.
 
@@ -434,13 +435,13 @@ Whoever signs in with a username and password confirms the sign-in in a second s
 Authenticator or a password manager) **or** with a [passkey](#passkeys).
 
 - **Required for administrators.** It is optional for editors and viewers, who turn it on under *My account*.
-  Under *Server settings* or with **`REQUIRE_2FA=all`** it becomes required for everyone.
+  Under *Sign-in* or with **`REQUIRE_2FA=all`** it becomes required for everyone.
 - **SSO** is not affected by this, there the provider is responsible for the second factor.
 
 > [!WARNING]
 > **Turning off the 2FA requirement for administrators is not recommended!**
 >
-> With **`REQUIRE_2FA=false`** or in the app under *Server settings → Two-factor authentication is required for → Nobody*, 2FA is no longer required for anyone, not even for
+> With **`REQUIRE_2FA=false`** or in the app under *Sign-in → Two-factor authentication → Nobody*, 2FA is no longer required for anyone, not even for
 > administrators. **We advise against this.** A guessed, reused or stolen password is then enough for full access: all shared notes, all users, all settings.
 > At most this is acceptable for testing or in a network nobody else can get into – never if MD Notes can be reached from the internet.
 >
@@ -456,7 +457,7 @@ If 2FA becomes required (new role or `REQUIRE_2FA=all`) for someone who has only
 - **Recovery codes:** when setting it up, you get 10 codes for emergencies. They replace the second step, each works once. Create new ones under *My account*, which makes the old
   ones invalid.
 - **New phone:** *My account → Set up a new device* (requires your password and a current code, recovery code or passkey).
-- **Phone and codes lost:** an administrator resets the 2FA (*User management → ⋯ → Reset 2FA*). This also removes the passkeys.
+- **Phone and codes lost:** an administrator resets the 2FA (*Users → ⋯ → Reset 2FA*). This also removes the passkeys.
 - **Only administrator locked out:** whoever has access to the server creates the file `reset-2fa` with the username in the data folder. At the next sign-in attempt, 2FA and passkeys are
   removed and the file is deleted:
 
@@ -481,17 +482,17 @@ A passkey signs you in with your fingerprint, face, PIN or security key. It work
 Create passkeys under *My account → Add passkey*, ideally on two devices. Administrators can set up a passkey instead of the app right at their first sign-in.
 
 - **Requirement:** HTTPS and a domain name. Browsers don’t offer passkeys over `http://` or an IP address (exception: `http://localhost`). Enter the domain as the public address
-  under *Server settings* (`BASE_URL`).
+  under *Server* (`BASE_URL`).
 - **Fixed address:** a passkey is only valid for the domain name it was created under. After moving to another domain, everyone has to create new ones. Plan for this before
   anyone deletes their password.
 - **Deleting the password:** whoever has a passkey can delete their password under *My account* and then signs in **only with a passkey**. A warning appears first, and the
   passkey has to work once. Codes from the app and recovery codes become invalid. With the passkey you can set a password again at any time.
-- **All passkeys lost, no password:** *User management → ⋯ → Reset access* assigns a new password. For the only administrator, the `reset-2fa` file helps (see above).
+- **All passkeys lost, no password:** *Users → ⋯ → Reset access* assigns a new password. For the only administrator, the `reset-2fa` file helps (see above).
 - **SSO-only accounts** can’t create passkeys, otherwise people could still get in after being blocked at the provider.
 
 ### Allowed ways to sign in (LOGIN_METHODS)
 
-By default, everyone can sign in with a password, a passkey or – if it is set up – via SSO. You can limit this in the app under *Sign-in and SSO → Allowed ways to sign in* or with the
+By default, everyone can sign in with a password, a passkey or – if it is set up – via SSO. You can limit this in the app under *Sign-in* or with the
 variable `LOGIN_METHODS`. The variable takes precedence, the choice in the app is then locked.
 
 | `LOGIN_METHODS` | Meaning |
@@ -511,7 +512,7 @@ afterwards. If the variable contains a typo, MD Notes does not start and names t
 - **Whoever has no passkey yet** chooses *No passkey yet? Set one up with your password* on the login page. The password (and the code from the app, if it is set up) then only leads to
   setting up the first passkey. After that, the password, codes from the app and recovery codes are deleted.
 - **New users** get a password from the administrator just for that.
-- **Passkey lost:** *User management → ⋯ → Reset access*. For the only administrator, the `reset-2fa` file with a new password helps (see [Two-factor authentication](#two-factor-authentication)).
+- **Passkey lost:** *Users → ⋯ → Reset access*. For the only administrator, the `reset-2fa` file with a new password helps (see [Two-factor authentication](#two-factor-authentication)).
 
 **Nobody can get in any more** (SSO provider down, wrong address): allow everything on the server again and restart. There are two ways:
 
@@ -573,7 +574,7 @@ In a `docker-compose.yml` of your own, add this under `environment`:
 3. Scopes: `openid profile email` – for groups possibly also `groups` (then `OIDC_SCOPES="openid profile email groups"`).
 4. Enter the data – **in the app** or as **environment variables**:
 
-- **In the app:** as an administrator in the bottom left via your name → **Sign-in and SSO**. Applies immediately, without a restart. The redirect URI to copy is there too, and
+- **In the app:** as an administrator in the bottom left via your name → **SSO**. Applies immediately, without a restart. Whether SSO may be used is set under **Sign-in**. The redirect URI to copy is there too, and
   *Test connection* checks whether a provider responds at the issuer URL. It is saved in `data/settings.json`, the client secret encrypted with the `SECRET_KEY`.
   It is never shown again.
 - **As environment variables:** as soon as one of the `OIDC_…` variables from the table is set, **only the environment** counts. The app then shows the values, but they can’t be

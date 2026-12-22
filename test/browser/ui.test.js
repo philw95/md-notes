@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { startServer, until } = require('../helpers');
+const { startServer, startIdp, until } = require('../helpers');
 
 let browser;
 test.before(async () => { browser = await chromium.launch(); });
@@ -71,14 +71,17 @@ ui('Deleting the password: warning with a checkbox', async open => {
   assert.equal((await s.get('/api/me', bob.cookie)).body.user.hasPassword, false);
 });
 
-ui('Server settings: locked values, warning about 2FA', async open => {
+ui('Sign-in and server settings: locked values, warning about 2FA', async open => {
   const s = await startServer({ env: { SESSION_DAYS: '14' } }), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
-  await menu(page, 'Server settings');
-  await page.waitForSelector('#sv-sessionDays');
-  assert.equal(await page.isEditable('#sv-sessionDays'), false);
+  await menu(page, 'Server');
+  await page.waitForSelector('.sv-table');
   assert.match(await page.textContent('.sv-table'), /PORT.*HOST.*NOTES_DIR.*DATA_DIR/s);
-  await page.selectOption('#sv-require2fa', 'off');
-  assert.ok(await page.isVisible('#sv-no2fa'));
+  await page.keyboard.press('Escape');
+  await menu(page, 'Sign-in');
+  await page.waitForSelector('#lo-sessionDays');
+  assert.equal(await page.isEditable('#lo-sessionDays'), false);
+  await page.selectOption('#lo-require2fa', 'off');
+  assert.ok(await page.isVisible('#lo-no2fa'));
   await page.click('[data-save]'); await page.click('#dialogCancel');
   assert.equal((await s.get('/api/settings/general', admin.cookie)).body.values.require2fa, 'admin');
 });
@@ -89,11 +92,11 @@ ui('Confirmation after 10 minutes: the open form is kept', async open => {
   const sessions = first.read('sessions.json');
   for (const x of Object.values(sessions)) x.sudo = 0;
   const s = await startServer({ dir: first.dir, env: { SECRET_KEY: first.key }, files: { 'sessions.json': sessions } }), page = await open(s, admin.cookie);
-  await menu(page, 'Server settings');
-  await page.fill('#sv-sessionDays', '21'); await page.click('[data-save]');
+  await menu(page, 'Sign-in');
+  await page.fill('#lo-sessionDays', '21'); await page.click('[data-save]');
   await page.waitForSelector('.sudo');
   await page.keyboard.press('Escape');
-  assert.equal(await page.inputValue('#sv-sessionDays'), '21');
+  assert.equal(await page.inputValue('#lo-sessionDays'), '21');
   await page.click('[data-save]');
   // Start typing right away: the window must not take the cursor back to the password field afterwards
   await page.waitForSelector('#suCode');
@@ -157,8 +160,8 @@ const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 
 const foreign = (lang, text) => { if (SAME.includes(text)) return false; const other = lang === 'en' ? 'de' : 'en'; return [...words([text])].some(w => both[other].has(w) && !both[lang].has(w)); };
 
 const NAMES = {
-  en: ['Welcome', 'My account', 'Choose design', 'User management', 'Sign-in and SSO', 'Versioning (Git)', 'Server settings'],
-  de: ['Willkommen', 'Mein Konto', 'Design wählen', 'Benutzerverwaltung', 'Anmeldung und SSO', 'Versionierung (Git)', 'Server-Einstellungen'],
+  en: ['Welcome', 'My account', 'Appearance', 'Users', 'Sign-in', 'SSO', 'Versioning (Git)', 'Server'],
+  de: ['Willkommen', 'Mein Konto', 'Darstellung', 'Benutzer', 'Anmeldung', 'SSO', 'Versionierung (Git)', 'Server'],
 };
 for (const [locale, lang] of [['en-US', 'en'], ['de-DE', 'de']]) ui(`Browser language ${lang}: no text in the other language`, async open => {
   const s = await startServer({ env: { GIT: 'auto' } }), admin = await s.setupAdmin(), [welcome, ...items] = NAMES[lang], page = await open(s, admin.cookie, locale);
@@ -326,22 +329,69 @@ ui('Passkeys only: set up the first one with the password, then choose the ways 
   await menu(page, 'My account'); await page.waitForSelector('[data-pk-add]');
   assert.equal(await page.locator('#pCur, [data-pw-set], [data-pw-del], [data-2fa-new]').count(), 0, 'nothing about passwords');
   await page.keyboard.press('Escape');
-  await menu(page, 'Sign-in and SSO'); await page.waitForSelector('[data-way]');
+  await menu(page, 'Sign-in'); await page.waitForSelector('[data-way]');
   assert.equal(await page.locator('[data-way]:not([disabled])').count(), 0, 'locked by the variable');
   // Without the variable: choose it in the app
   await s.stop();
   s = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key } });
   await page.goto(s.url); await page.waitForSelector('#dashboard h1');
-  await menu(page, 'Sign-in and SSO'); await page.waitForSelector('[data-way]');
+  await menu(page, 'Sign-in'); await page.waitForSelector('[data-way]');
   assert.equal(await page.isDisabled('[data-way=passkey]'), true, 'the way you are signed in with stays');
-  assert.equal(await page.isDisabled('[data-ways]'), true);
   await page.uncheck('[data-way=password]');
-  await page.waitForSelector('#so-nopw:not([hidden])');
-  await page.click('[data-ways]'); await page.click('#dialogOk');
+  await page.waitForSelector('#lo-nopw:not([hidden])');
+  assert.equal(await page.isVisible('#lo-require2fa'), false, '2FA only matters for passwords');
+  await page.click('[data-save]'); await page.click('#dialogOk');
   await until(async () => (await s.get('/auth/config')).body.password === false, 'passwords are turned off');
   assert.equal(s.read('settings.json').loginMethods, 'passkey,sso');
   assert.equal((await s.login('bob', bob.password)).body.step, 'passkey');
   // Sign out and in again with the passkey
   await page.keyboard.press('Escape'); await menu(page, 'Sign out');
   await page.click('#pkBtn'); await page.waitForSelector('#dashboard h1');
+});
+
+ui('Settings windows: nothing entered gets lost', async open => {
+  const s = await startServer(), idp = await startIdp(), admin = await s.setupAdmin(), page = await open(s, admin.cookie), closed = () => page.waitForSelector('#modal', { state: 'hidden' });
+  const me = async () => (await s.get('/api/me', admin.cookie)).body.user, login = async () => (await s.get('/api/settings/login', admin.cookie)).body;
+  // “Sign-in”: one button saves the ways and everything else
+  await menu(page, 'Sign-in'); await page.uncheck('[data-way=passkey]'); await page.fill('#lo-sessionDays', '9');
+  await page.click('[data-save]'); await page.click('#dialogOk'); await closed();
+  assert.deepEqual([(await login()).methods, (await login()).values.sessionDays], [['password', 'sso'], 9]);
+  // Closing with changes asks first – without changes and with “Cancel” it doesn't
+  await menu(page, 'Sign-in'); await page.waitForSelector('#lo-sessionDays'); await page.waitForTimeout(50);
+  await page.keyboard.press('Escape'); await closed();
+  await menu(page, 'Sign-in'); await page.fill('#lo-sessionDays', '10');
+  for (const leave of [() => page.keyboard.press('Escape'), () => page.click('#modalBox [data-close]'), () => page.mouse.click(5, 5)]) {
+    await leave(); await page.waitForSelector('#dialog:not([hidden])'); await page.click('#dialogCancel');
+    assert.equal(await page.inputValue('#lo-sessionDays'), '10');
+  }
+  await page.keyboard.press('Escape'); await page.click('#dialogOk'); await closed();
+  await menu(page, 'Sign-in'); await page.fill('#lo-sessionDays', '10'); await page.click('.m-foot [data-cancel]'); await closed();
+  assert.equal((await login()).values.sessionDays, 9);
+  // “My account”: buttons that open another window save first
+  await menu(page, 'My account'); await page.fill('#pName', 'Anna'); await page.uncheck('#pPrivWarn');
+  await page.click('[data-2fa-codes]'); await page.click('#dialogCancel');
+  assert.equal(await page.inputValue('#pName'), 'Anna');
+  await page.click('[data-2fa-codes]'); await page.click('#dialogOk'); await page.waitForSelector('#idCode');
+  assert.deepEqual([(await me()).name, (await me()).prefs.privateWarn], ['Anna', false]);
+  await page.keyboard.press('Escape'); await closed();
+  // SSO: saving is enough, the only switch is in “Sign-in”
+  await menu(page, 'Sign-in'); await page.click('[data-tosso]'); await page.waitForSelector('#so-issuer');
+  await page.fill('#so-issuer', idp.url); await page.fill('#so-clientId', idp.clientId); await page.fill('#so-secret', idp.secret);
+  await page.click('[data-save]'); await closed();
+  assert.ok((await s.sso()).cookie);
+  await menu(page, 'SSO'); await page.click('[data-tologin]'); await page.waitForSelector('[data-way=sso]');
+  await page.uncheck('[data-way=sso]'); await page.click('[data-save]'); await page.click('#dialogOk'); await closed();
+  assert.equal((await s.sso()).cookie, undefined);
+  await menu(page, 'SSO'); await page.waitForSelector('text=Allow it under “Sign-in”');
+});
+
+ui('Appearance: also contains the wrapping of code blocks, Cancel takes everything back', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), page = await open(s, bob.cookie), root = k => page.evaluate(k => document.documentElement.dataset[k], k);
+  await menu(page, 'Appearance');
+  await page.click('[data-wrap=on]'); await page.click('.dz-card[data-id=nord]');
+  assert.deepEqual([await root('codewrap'), await root('design')], ['on', 'nord']);
+  await page.click('.m-foot [data-cancel]');
+  assert.deepEqual([await root('codewrap'), await root('design')], ['off', 'standard']);
+  await menu(page, 'Appearance'); await page.click('[data-wrap=on]'); await page.click('.m-foot [data-save]');
+  await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.codeWrap === true, 'saved');
 });

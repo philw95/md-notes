@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { startServer, startIdp } = require('./helpers');
 
-const settingsFor = (idp, more = {}) => ({ on: true, issuer: idp.url, clientId: idp.clientId, clientSecret: idp.secret, name: 'Company', ...more });
+const settingsFor = (idp, more = {}) => ({ issuer: idp.url, clientId: idp.clientId, clientSecret: idp.secret, name: 'Company', ...more });
 const save = (s, admin, body) => s.put('/api/settings/oidc', body, admin.cookie);
 
 test('Settings from the app apply immediately, the secret stays secret', async () => {
@@ -48,7 +48,7 @@ test('Environment variables lock the settings in the app', async () => {
   const view = (await s.get('/api/settings/oidc', admin.cookie)).body;
   assert.deepEqual(view.env.sort(), ['OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_ISSUER']);
   assert.ok(!JSON.stringify(view).includes(idp.secret));
-  assert.equal((await save(s, admin, { on: false })).status, 409);
+  assert.equal((await save(s, admin, {})).status, 409);
   assert.ok((await s.sso()).cookie);
 });
 
@@ -96,7 +96,7 @@ test('SSO only: possible only after a proven SSO sign-in', async () => {
   assert.equal((await set(cookie)).status, 200);
   assert.equal((await s.login(admin.username, admin.password)).status, 403);
   assert.equal((await s.get('/api/me', admin.cookie)).status, 401, 'password sessions end');
-  assert.equal((await s.put('/api/settings/oidc', { on: false }, cookie)).status, 400, 'never turn off both');
+  assert.equal((await s.put('/api/settings/oidc', {}, cookie)).status, 400, 'the data can not be removed then');
   await s.stop();
   const rescue = await startServer({ dir: s.dir, env: { SECRET_KEY: s.key, LOGIN_METHODS: 'password,passkey,sso' } });
   assert.equal((await rescue.login(admin.username, admin.password)).body.step, 'code', 'emergency exit via the variable');

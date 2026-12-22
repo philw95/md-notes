@@ -73,7 +73,7 @@ test('Administration needs a new confirmation after 10 minutes', async () => {
   const s = await startServer({ dir: first.dir, env: { SECRET_KEY: first.key }, files: { 'sessions.json': sessions } });
   const actions = [
     ['POST', '/api/users', { username: 'evil', password: 'evil-password', role: 'admin' }], ['PATCH', '/api/users/' + bob.id, { role: 'admin' }], ['DELETE', '/api/users/' + bob.id],
-    ['PUT', '/api/settings/general', { require2fa: 'off' }], ['PUT', '/api/settings/login', { methods: ['sso'] }], ['PUT', '/api/settings/oidc', { on: false }], ['PUT', '/api/settings/git', { push: true }],
+    ['PUT', '/api/settings/general', { require2fa: 'off' }], ['PUT', '/api/settings/login', { methods: ['sso'] }], ['PUT', '/api/settings/oidc', {}], ['PUT', '/api/settings/git', { push: true }],
   ];
   for (const [method, target, body] of actions) {
     const r = await s.request(method, target, { cookie: admin.cookie, body });
@@ -87,7 +87,7 @@ test('Administration needs a new confirmation after 10 minutes', async () => {
 test('Only administrators can access users and settings', async () => {
   const s = await startServer(), admin = await s.setupAdmin();
   const others = [undefined, (await s.addUser(admin, 'bob')).cookie, (await s.addUser(admin, 'vera', 'viewer')).cookie];
-  for (const cookie of others) for (const target of ['/api/users', '/api/settings/general', '/api/settings/oidc', '/api/settings/git']) {
+  for (const cookie of others) for (const target of ['/api/users', '/api/settings/general', '/api/settings/login', '/api/settings/oidc', '/api/settings/git']) {
     assert.ok([401, 403].includes((await s.get(target, cookie)).status), 'GET ' + target);
     assert.ok([401, 403].includes((await s.put(target, {}, cookie)).status), 'PUT ' + target);
   }

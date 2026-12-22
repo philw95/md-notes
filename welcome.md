@@ -68,15 +68,15 @@ On the far right, **Help** opens a window with examples of all features – to c
 
 Several people can write **in the same note at the same time**. At the top you can see who is there; in the text you see the others’ cursors and selections in their colour, and in Live also which paragraph they are working on. Everyone has their own undo – so you never undo someone else’s change by accident. The top right shows who edited the note last.
 
-## Design
+## Appearance
 
-In the account menu (your initials in the bottom left) you will find **Choose design …**. Everything there only applies to you:
+In the account menu (your initials in the bottom left) you will find **Appearance**. Everything there only applies to you:
 
 - **Layout:** *Seamless* or *Cards* – with cards, the areas and the note itself float as separate cards.
 - **Writing surface:** *Soft surface* or *Sheet of paper*.
 - **Page width:** *Narrow*, *Normal*, *Wide* or *Full width* (the table of contents stays collapsed there).
 - **Table of contents:** *Dock when there is room* or *Always collapsed* – can also be switched in the status bar while editing.
-- **Appearance while editing** for the text editor and Live.
+- **Appearance while editing** for the text editor and Live, and whether long lines in code blocks are wrapped.
 - **Colours & style:** 13 designs, each in light and dark. You can also switch between light and dark with the symbol in the bottom left of the bar.
 
 You can change the **language** under **My account**. By default, MD Notes uses the language of your browser.

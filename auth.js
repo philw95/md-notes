@@ -127,6 +127,7 @@ async function init() {
   await loadWays();
   await openVault();
   await loadOidc();
+  await joinSsoSwitches();
   try { sessions = JSON.parse(await fsp.readFile(SESSIONS_FILE, 'utf8')); } catch { sessions = {}; }
   const now = Date.now();
   for (const [k, s] of Object.entries(sessions)) if (s.exp < now) delete sessions[k];
@@ -736,27 +737,43 @@ function provenWay(req, user) {
   const s = sessions[req.sessionKey], w = s && wayOf(s);
   return w === 'sso' && !ssoProven(req, user) ? null : w;
 }
-// Choose the allowed ways to sign in
-async function setWays(req, user, list) {
+// Window “Sign-in”: allowed ways, 2FA requirement, session length and name in the authenticator app are saved together – all or nothing
+const LOGIN_KEYS = ['require2fa', 'sessionDays', 'totpIssuer'];
+const only = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+function loginView(req, user) {
+  const { env: locked, vars, values } = generalView(req);
+  return { ...waysView(req, user), env: locked.filter(k => LOGIN_KEYS.includes(k)), vars: only(vars, LOGIN_KEYS), values: only(values, LOGIN_KEYS), configured: OIDC.configured, ssoName: OIDC.name };
+}
+// accounts: what each active account could sign in with – p password, k passkey, s SSO
+const waysView = (req, user) => ({ methods: [...ways], waysEnv: waysFromEnv, mine: provenWay(req, user) || null,
+  accounts: db.users.filter(u => !u.disabled).map(u => (u.passwordHash ? 'p' : '') + (keysOf(u).length ? 'k' : '') + (u.oidc ? 's' : '')) });
+function cleanWays(list) {
   if (waysFromEnv) throw new HttpError(409, tx`This is set by the environment variable ${waysFromEnv} and can’t be changed here.`);
   if (!Array.isArray(list) || list.some(w => !WAYS.includes(w))) throw new HttpError(400, tx('Invalid setting.'));
   if (!list.length) throw new HttpError(400, tx('At least one way to sign in has to stay allowed.'));
   const next = new Set(WAYS.filter(w => list.includes(w)));
-  if (WAYS.every(w => next.has(w) === allow(w))) return;
+  return WAYS.every(w => next.has(w) === allow(w)) ? null : next;   // null: nothing changed
+}
+async function saveLogin(req, user, b) {
+  const next = b.methods === undefined ? null : cleanWays(b.methods), rest = cleanGeneral(req, only(b, LOGIN_KEYS));
+  if (!next && !Object.keys(rest).length) return;
   await settings.change(() => {
+    if (!next) return rest;
     if ((next.has('password') || next.has('passkey')) && !vault.ready) throw new HttpError(503, tx('The secret key is missing on the server (see README). Only SSO is possible without it.'));
     // Whoever takes something away must be signed in with something that stays
     if (WAYS.some(w => allow(w) && !next.has(w)) && !next.has(provenWay(req, user)))
       throw new HttpError(400, tx('First sign in yourself with one of the ways that stay allowed. This makes sure that someone can still get in afterwards.'));
-    return { loginMethods: [...next].join(','), passwordLogin: undefined };
+    return { ...rest, loginMethods: [...next].join(','), passwordLogin: undefined };
   }, () => {
+    applyGeneral();
+    if (!next) return;
     ways = next;
     // Whoever is signed in another way has to sign in again
     tickets.clear(); pending.clear();
     for (const [k, s] of Object.entries(sessions)) if (!allow(wayOf(s))) delete sessions[k];
     saveSessions();
   });
-  settings.logChange(txLog('ways to sign in'), user);
+  settings.logChange(txLog('sign-in'), user);
 }
 
 // ---------- General settings from the app ----------
@@ -766,11 +783,12 @@ function generalView(req) {
   return {
     env: settings.generalLocked, vars: Object.fromEntries(Object.entries(settings.GENERAL).map(([k, g]) => [k, g.env])), values: { ...general },
     server: Object.values(settings.server), docker, file: path.join(settings.BASE_DIR, 'settings.json'),
-    viaProxy: !!req.headers['x-forwarded-for'], loginMethods: [...ways],
+    viaProxy: !!req.headers['x-forwarded-for'],
   };
 }
 const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
-async function saveGeneral(req, b, by) {
+// Checks what the app sends and returns what really changes
+function cleanGeneral(req, b) {
   const next = {}, origin = str(req.headers.origin);   // address shown in the browser – regardless of what a proxy reports
   for (const k of Object.keys(settings.server)) if (b[k] !== undefined) throw new HttpError(409, tx`${settings.server[k].name} can only be changed on the server (environment variable or settings.json).`);
   for (const [k, g] of Object.entries(settings.GENERAL)) {
@@ -790,7 +808,6 @@ async function saveGeneral(req, b, by) {
   }
   // The form always sends all fields – what remains is what really changes
   for (const k of Object.keys(next)) if (settings.effective(k, next[k]) === general[k]) delete next[k];
-  if (!Object.keys(next).length) return;
   // With “always”, the browser discards the sign-in cookie on http:// – then nobody could get in via this address any more
   if (next.cookieSecure === 'true' && !origin.startsWith('https://')) throw new HttpError(400, tx('“Always” can only be turned on if you have opened MD Notes over https://.'));
   if (next.cookieSecure === 'false' && origin.startsWith('https://')) throw new HttpError(400, tx('“Never” is not possible while you use MD Notes over https://: the sign-in cookie would then also be sent unencrypted. “Automatic” is right here.'));
@@ -805,14 +822,24 @@ async function saveGeneral(req, b, by) {
     if (stuck.length) why.push(tx`${stuck.length === 1 ? tx('One account has') : stuck.length + ` ${tx('accounts have')}`} no password and only passkeys for another address (${stuck.slice(0, 5).map(u => u.username).join(', ')}${stuck.length > 5 ? ' …' : ''}). They could no longer get in until you reset their access.`);
     if (why.length && b.force !== true) throw new HttpError(422, why.join(' '));
   }
-  await settings.change(() => next, () => {
-    settings.loadGeneral();
-    capSessions(); saveSessions();
-  });
+  return next;
+}
+function applyGeneral() { settings.loadGeneral(); capSessions(); saveSessions(); }
+async function saveGeneral(req, b, by) {
+  const next = cleanGeneral(req, b);
+  if (!Object.keys(next).length) return;
+  await settings.change(() => next, applyGeneral);
   settings.logChange(txLog('server'), by);
 }
 
 // ---------- SSO settings from the app ----------
+// SSO used to have a switch of its own (oidc.on). Whoever had turned it off there keeps it turned off – now via the allowed ways.
+async function joinSsoSwitches() {
+  const s = settings.get('oidc'), rest = WAYS.filter(w => allow(w) && w !== 'sso');
+  if (oidcFromEnv.length || waysFromEnv || !s || s.on !== false || !(s.issuer && s.clientId) || !rest.length) return;
+  await settings.change(() => ({ oidc: { ...s, on: true }, loginMethods: rest.join(',') }), async () => { ways = new Set(rest); await loadOidc(); })
+    .catch(e => console.error('settings.json:', e.message));   // can't be written: SSO simply stays off
+}
 const OIDC_CTX = 'oidc-client-secret';   // what the encrypted entry is valid for (see vault.seal)
 let oidcSecretBad = false;               // the saved secret does not match SECRET_KEY
 
@@ -841,11 +868,10 @@ async function loadOidc() {
 function oidcView(req, user) {
   const { clientSecret, enabled, configured, on, ...values } = OIDC;
   return {
-    env: oidcFromEnv, vars: OIDC_VARS, values: { ...values, on: oidcFromEnv.length ? configured : !!settings.get('oidc')?.on }, enabled, configured,
+    env: oidcFromEnv, vars: OIDC_VARS, values, enabled, configured,
     hasSecret: !!clientSecret || (!oidcFromEnv.length && !!settings.get('oidc')?.secret), secretUnreadable: oidcSecretBad,
     redirectUri: redirectUri(req), baseUrl: !!general.baseUrl, linked: db.users.filter(u => u.oidc).length,
-    // accounts: what each active account could sign in with – p password, k passkey, s SSO
-    login: { methods: [...ways], env: waysFromEnv, mine: provenWay(req, user) || null, accounts: db.users.filter(u => !u.disabled).map(u => (u.passwordHash ? 'p' : '') + (keysOf(u).length ? 'k' : '') + (u.oidc ? 's' : '')) },
+    login: waysView(req, user),
   };
 }
 const oneLine = (v, max = 300) => str(v).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max);
@@ -872,15 +898,16 @@ async function probeOidc(issuer) {
 }
 async function saveOidc(b, by) {
   if (oidcFromEnv.length) throw new HttpError(409, tx`SSO is configured by environment variables (${oidcFromEnv.join(', ')}) and can’t be changed here.`);
-  const old = settings.get('oidc') || {}, issuer = cleanIssuer(b.issuer), gen = oidcGen;
+  // Complete data means: set up. Whether SSO may be used is decided by the allowed ways alone. Both empty removes it.
+  const old = settings.get('oidc') || {}, issuer = cleanIssuer(b.issuer), clientId = oneLine(b.clientId), gen = oidcGen;
   const scopes = oneLine(b.scopes).split(/\s+/).filter(Boolean).join(' ') || 'openid profile email';
   const next = {
-    on: b.on === true, issuer, clientId: oneLine(b.clientId), name: oneLine(b.name, 40) || 'SSO', scopes,
+    on: !!(issuer && clientId), issuer, clientId, name: oneLine(b.name, 40) || 'SSO', scopes,
     usernameClaim: oneLine(b.usernameClaim, 100) || 'preferred_username', groupsClaim: oneLine(b.groupsClaim, 200) || 'groups',
     adminGroup: oneLine(b.adminGroup), allowedGroups: oneLine(b.allowedGroups, 2000).split(',').map(s => s.trim()).filter(Boolean),
     defaultRole: b.defaultRole === 'viewer' ? 'viewer' : 'editor', autoCreate: b.autoCreate !== false, autoRedirect: b.autoRedirect === true,
   };
-  if (next.on && !(issuer && next.clientId)) throw new HttpError(400, tx('Issuer URL and client ID are required.'));
+  if (!next.on && (issuer || clientId)) throw new HttpError(400, tx('Issuer URL and client ID are required.'));
   if (!scopes.split(' ').includes('openid')) throw new HttpError(400, tx('The scopes must include “openid”.'));
   const force = b.force === true;
   const keepWayIn = () => { if (!next.on && onlySso()) throw new HttpError(400, tx('Only SSO is allowed. Without it, nobody could get in any more.')); };
@@ -1427,11 +1454,10 @@ async function handleApi(req, res, url, user) {
     json(res, 200, generalView(req));
     return true;
   }
-  if (p === '/api/settings/login' && m === 'PUT') {
+  if (p === '/api/settings/login' && (m === 'GET' || m === 'PUT')) {
     if (user.role !== 'admin') throw new HttpError(403, tx('Administrators only.'));
-    needSudo(req);
-    await setWays(req, user, (await readJson(req)).methods);
-    json(res, 200, oidcView(req, user));
+    if (m === 'PUT') { needSudo(req); await saveLogin(req, user, await readJson(req)); }
+    json(res, 200, loginView(req, user));
     return true;
   }
   if (p === '/api/settings/oidc' || p === '/api/settings/oidc/test') {

@@ -7,7 +7,7 @@ const path = require('path');
 const { startServer, startIdp, SoftKey, codeFor } = require('./helpers');
 
 const restart = async (s, env = {}) => { await s.stop(); return startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key, ...env } }); };
-const methods = async (s, cookie) => (await s.get('/api/settings/oidc', cookie)).body.login;
+const methods = async (s, cookie) => (await s.get('/api/settings/login', cookie)).body;
 const config = async s => (await s.get('/auth/config')).body;
 // Sign in directly with a passkey
 async function withPasskey(s, key) {
@@ -170,8 +170,9 @@ test('Choosing the ways in the app: nobody can lock themselves out', async () =>
   const options = await s.post('/api/me/passkeys/start', { password: admin.password, code: admin.recovery[0] }, admin.cookie), key = new SoftKey();
   assert.equal((await s.post('/api/me/passkeys/add', { passkey: key.create(options.body, s.url), name: 'Test' }, admin.cookie)).status, 200);
   assert.equal((await set(['passkey'], bob.cookie)).status, 403);
-  assert.deepEqual(await methods(s, admin.cookie), { methods: ['password', 'passkey', 'sso'], env: '', mine: 'password', accounts: ['pk', 'p'] });
-  for (const list of [[], ['x'], 'passkey', undefined]) assert.equal((await set(list, admin.cookie)).status, 400, String(list));
+  const view = await methods(s, admin.cookie);
+  assert.deepEqual([view.methods, view.waysEnv, view.mine, view.accounts], [['password', 'passkey', 'sso'], '', 'password', ['pk', 'p']]);
+  for (const list of [[], ['x'], 'passkey', null]) assert.equal((await set(list, admin.cookie)).status, 400, String(list));
   assert.equal((await set(['passkey', 'sso'], admin.cookie)).status, 400, 'signed in with a password');
   const { cookie } = await withPasskey(s, key);
   assert.equal((await set(['password'], cookie)).status, 400, 'signed in with a passkey');
@@ -179,7 +180,7 @@ test('Choosing the ways in the app: nobody can lock themselves out', async () =>
   assert.equal(await works(s, admin.cookie), false); assert.equal(await works(s, bob.cookie), false);
   assert.equal(await works(s, cookie), true);
   assert.equal(s.read('settings.json').loginMethods, 'passkey,sso');
-  assert.match(s.log(), /Settings changed by admin \(ways to sign in\)/);
+  assert.match(s.log(), /Settings changed by admin \(sign-in\)/);
   // Allowing something again is always possible. The password of an account without a passkey is still valid then
   assert.equal((await set(['password', 'passkey', 'sso'], cookie)).status, 200);
   assert.ok((await s.login('bob', bob.password)).cookie);
@@ -188,4 +189,42 @@ test('Choosing the ways in the app: nobody can lock themselves out', async () =>
   assert.equal((await s.put('/api/settings/general', { baseUrl: 'https://other.example.com', force: true }, cookie)).status, 400);
   const locked = await restart(s, { LOGIN_METHODS: 'passkey' });
   assert.equal((await locked.put('/api/settings/login', { methods: ['password'] }, cookie)).status, 409);
+});
+
+test('The window “Sign-in” saves everything or nothing', async () => {
+  const s = await startServer({ env: { TOTP_ISSUER: 'Fixed' } }), admin = await s.setupAdmin(), put = body => s.put('/api/settings/login', body, admin.cookie), now = async () => { const v = await methods(s, admin.cookie); return [v.methods.join(), v.values.sessionDays, v.values.require2fa]; };
+  const before = await now();
+  for (const wrong of [{ methods: ['password'], sessionDays: 0 }, { methods: ['sso'], sessionDays: 5 }, { methods: ['password'], sessionDays: 5, require2fa: 'x' }, { methods: ['password'], sessionDays: 5, totpIssuer: 'Mine' }]) {
+    assert.ok((await put(wrong)).status >= 400, JSON.stringify(wrong));
+    assert.deepEqual(await now(), before);
+  }
+  const lines = () => s.log().match(/Settings changed/g)?.length || 0;
+  assert.equal(lines(), 0);
+  assert.equal((await put({ methods: ['password'], sessionDays: 5, require2fa: 'all' })).status, 200);
+  assert.deepEqual(await now(), ['password', 5, 'all']);
+  await put({ methods: ['password'], sessionDays: 5, require2fa: 'all' });
+  assert.equal(lines(), 1, 'only real changes appear in the log');
+  assert.equal((await put({ baseUrl: 'https://x.example.com' })).status, 200);
+  assert.equal((await s.get('/api/settings/general', admin.cookie)).body.values.baseUrl, '', 'other settings can not be changed here');
+});
+
+test('SSO that was turned off with its former switch stays off', async () => {
+  const idp = await startIdp(), s = await startServer(), admin = await s.setupAdmin();
+  await s.put('/api/settings/oidc', { issuer: idp.url, clientId: idp.clientId, clientSecret: idp.secret }, admin.cookie);
+  assert.ok((await s.sso()).cookie, 'complete data is enough');
+  await s.stop();
+  const file = path.join(s.data, 'settings.json'), old = s.read('settings.json');
+  const with_ = more => fs.writeFileSync(file, JSON.stringify({ ...old, oidc: { ...old.oidc, on: false }, ...more }));
+  with_({});
+  let t = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key } });
+  assert.equal((await t.sso()).cookie, undefined);
+  assert.equal(t.read('settings.json').loginMethods, 'password,passkey');
+  assert.equal((await t.put('/api/settings/login', { methods: ['password', 'passkey', 'sso'] }, admin.cookie)).status, 200);
+  assert.ok((await t.sso()).cookie, 'back on with the switch that is left');
+  // With LOGIN_METHODS from the server, the former switch counts until SSO is saved again
+  await t.stop(); with_({});
+  t = await startServer({ dir: s.dir, port: s.port, env: { SECRET_KEY: s.key, LOGIN_METHODS: 'password,sso' } });
+  assert.equal((await t.sso()).cookie, undefined);
+  await t.put('/api/settings/oidc', { issuer: idp.url, clientId: idp.clientId, clientSecret: '' }, admin.cookie);
+  assert.ok((await t.sso()).cookie);
 });

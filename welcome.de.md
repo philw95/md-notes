@@ -68,15 +68,15 @@ Ganz rechts öffnet **Hilfe** ein Fenster mit Beispielen zu allen Funktionen –
 
 Mehrere Personen können **gleichzeitig an derselben Notiz** schreiben. Oben siehst du, wer gerade da ist; im Text siehst du die Cursor und Markierungen der anderen in ihrer Farbe, in Live auch, an welchem Absatz sie gerade arbeiten. Jeder hat sein eigenes Rückgängig – du machst also nie versehentlich die Änderung von jemand anderem rückgängig. Oben rechts steht, wer die Notiz zuletzt bearbeitet hat.
 
-## Design
+## Darstellung
 
-Im Konto-Menü (dein Kürzel unten links) findest du **Design wählen …**. Alles gilt nur für dich:
+Im Konto-Menü (dein Kürzel unten links) findest du **Darstellung**. Alles gilt nur für dich:
 
 - **Aufbau:** *Nahtlos* oder *Karten* – bei Karten schweben die Bereiche und die Notiz selbst als eigene Karten.
 - **Schreibfläche:** *Sanfte Fläche* oder *Papierblatt*.
 - **Seitenbreite:** *Schmal*, *Normal*, *Breit* oder *Volle Breite* (dort bleibt das Inhaltsverzeichnis eingeklappt).
 - **Inhaltsverzeichnis:** *Andocken, wenn Platz ist* oder *Immer eingeklappt* – auch beim Bearbeiten unten in der Statusleiste umschaltbar.
-- **Darstellung beim Bearbeiten** für Text-Editor und Live.
+- **Darstellung beim Bearbeiten** für Text-Editor und Live, und ob lange Zeilen in Code-Blöcken umbrochen werden.
 - **Farben & Stil:** 13 Designs, jeweils hell und dunkel. Hell/Dunkel schaltest du auch über das Symbol in der Leiste unten links um.
 
 Die **Sprache** stellst du unter **Mein Konto** um. Von sich aus nimmt MD Notes die Sprache deines Browsers.

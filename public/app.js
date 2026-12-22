@@ -3366,7 +3366,7 @@
     showMenu(r.right, r.top - 6, [
       { title: tx('Table of contents') },
       ...TOCS.map(x => ({ icon: (full ? x.id === 'collapsed' : x.id === currentToc()) ? 'i-check' : 'i-none', label: x.name + (full && x.id === 'auto' ? ` ${tx('– not with “Full width”')}` : ''),
-        action: () => { if (full && x.id === 'auto') return toast(tx('With “Full width” the table of contents stays collapsed – choose another page width under “Choose design …”.')); setToc(x.id, true); } })),
+        action: () => { if (full && x.id === 'auto') return toast(tx('With “Full width” the table of contents stays collapsed – choose another page width under “Appearance”.')); setToc(x.id, true); } })),
     ], { above: true, alignRight: true });
   });
   // Long lines in code blocks: on one line and scrollable (default) or wrapped as in the editor
@@ -3487,18 +3487,18 @@
     if (changed) rerenderDiagrams();
   }
   const designPreview = (d, theme) => `
-    <button class="dz-card${d.id === currentDesign() ? ' on' : ''}" data-id="${d.id}" data-design="${d.id}" data-theme="${theme}" type="button">
+    <button class="dz-card${d.id === currentDesign() ? ' on' : ''}" title="${esc(d.desc)}" data-id="${d.id}" data-design="${d.id}" data-theme="${theme}" type="button">
       <span class="dz-shot">
         <span class="dz-rail"><i></i><i class="on"></i><i></i></span>
         <span class="dz-side"><i></i><i class="on"></i><i></i><i></i></span>
         <span class="dz-page">${tx('<b>Heading</b><i></i><i></i>')}<i class="s"></i><span class="dz-acc"></span><span class="dz-code"></span></span>
       </span>
-      <span class="dz-meta"><strong>${esc(d.name)}</strong><small>${esc(d.desc)}</small></span>
+      <span class="dz-meta"><strong>${esc(d.name)}</strong></span>
       <span class="dz-check"><svg><use href="#i-check"/></svg></span>
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap() };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -3509,9 +3509,11 @@
         <span class="dz-meta"><strong>${esc(l.name)}</strong><small>${esc(l.desc)}</small></span>
         <span class="dz-check"><svg><use href="#i-check"/></svg></span></button>`;
     const m = modal({
-      title: tx('Choose design'), wide: true,
+      title: tx('Appearance'), wide: true,
       body: `<div class="dz-top"><span>${tx('Only applies to you and is saved in your account.')}</span>
           <div class="seg dz-mode"><button data-mode="light">${tx('Light')}</button><button data-mode="dark">${tx('Dark')}</button></div></div>
+        <div class="dz-sec">${tx('Colours &amp; style')}</div>
+        <div class="dz-grid"></div>
         <div class="dz-sec">${tx('Layout')}</div>
         <div class="dz-lays">${LAYOUTS.map(layoutCard).join('')}</div>
         <div class="dz-sec">${tx('Writing surface')}</div>
@@ -3539,10 +3541,10 @@
           <small class="dz-toc-note">${tx('Applies to Narrow, Normal and Wide – with “Full width” it is always collapsed.</small>')}</div>
         <div class="dz-sec">${tx('Appearance while editing')}</div>
         <div class="dz-es-wrap">${styleRow('ed', tx('Text editor'), edStyle)}${styleRow('live', 'Live', liveStyle)}</div>
-        <div class="dz-sec">${tx('Colours &amp; style')}</div>
-        <div class="dz-grid"></div>`,
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
+          <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -3563,11 +3565,14 @@
     // Table of contents setting – locked with “Full width” (always collapsed there)
     const paintToc = () => {
       const full = currentWidth() === 'voll';
-      m.box.querySelectorAll('.dz-toc-seg button').forEach(b => { b.classList.toggle('on', full ? b.dataset.toc === 'collapsed' : b.dataset.toc === currentToc()); b.disabled = full; });
+      m.box.querySelectorAll('[data-toc]').forEach(b => { b.classList.toggle('on', full ? b.dataset.toc === 'collapsed' : b.dataset.toc === currentToc()); b.disabled = full; });
       m.box.querySelector('.dz-toc').classList.toggle('locked', full);
     };
     paintToc();
     m.box.querySelector('.dz-toc-seg').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; setToc(b.dataset.toc); paintToc(); };
+    const paintWrap = () => m.box.querySelectorAll('[data-wrap]').forEach(b => b.classList.toggle('on', b.dataset.wrap === (currentCodeWrap() ? 'on' : 'off')));
+    paintWrap();
+    m.box.querySelector('.dz-wrap-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCodeWrap(b.dataset.wrap === 'on'); paintWrap(); };
     m.box.querySelector('.dz-widths').onclick = e => {
       const c = e.target.closest('.dz-w'); if (!c) return;
       setWidth(c.dataset.widthId);
@@ -3593,7 +3598,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap() });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };
@@ -4669,27 +4674,40 @@
   }
 
   // Simple window with header, content and footer
-  function modal({ title, body, foot = '', wide = false, onClose }) {
+  // ask: it has settings to save – whoever closes it with changes in it (✕, Esc, click beside it) is asked first
+  function modal({ title, body, foot = '', wide = false, onClose, ask = false }) {
     const ov = $('#modal'), box = $('#modalBox');
+    delete box.dataset.changed;
     box.className = 'modal' + (wide ? ' wide' : '');
     box.innerHTML = `<header class="m-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close title="${tx('Close')}"><svg><use href="#i-x"/></svg></button></header>
       <div class="m-body">${body}</div>${foot ? `<div class="m-foot">${foot}</div>` : ''}`;
     ov.hidden = false;
     const close = () => { ov.hidden = true; document.removeEventListener('keydown', onKey, true); onClose && onClose(); };
-    const onKey = e => { if (e.key === 'Escape' && $('#dialog').hidden && !$('.sudo')) { e.stopPropagation(); close(); } };
+    // What browsers fill in on their own (the current password) is not a change
+    const values = () => [...box.querySelectorAll('.m-body :is(input, select, textarea):not([readonly], [autocomplete="current-password"])')].map(x => (x.type === 'checkbox' ? x.checked : x.value)).join('\n');
+    let start = null;
+    setTimeout(() => { start = values(); }, 0);   // once the window is completely filled
+    const dirty = () => start !== null && (!!box.dataset.changed || values() !== start);
+    const leave = async () => {
+      if (ask && dirty() && !(await dialog({ title: tx('Discard changes?'), text: tx('Your changes in this window are not saved yet.'), ok: tx('Discard'), cancel: tx('Keep editing'), danger: true }))) return false;
+      close(); return true;
+    };
+    const onKey = e => { if (e.key === 'Escape' && $('#dialog').hidden && !$('.sudo')) { e.stopPropagation(); leave(); } };
     document.addEventListener('keydown', onKey, true);
-    box.querySelector('[data-close]').onclick = close;
-    ov.onmousedown = e => { if (e.target === ov) close(); };
+    box.querySelector('[data-close]').onclick = leave;
+    ov.onmousedown = e => { if (e.target === ov) leave(); };
     focusFirst(box, box.querySelector('input:not([readonly])'));
-    return { box, close, err(msg) { const el = box.querySelector('.m-err'); if (el) { el.textContent = msg; el.hidden = !msg; } } };
+    // body is new for every window, box is always the same: listeners belong on body, otherwise they would live on in the next window
+    return { box, body: box.querySelector('.m-body'), close, leave, dirty, err(msg) { const el = box.querySelector('.m-err'); if (el) { el.textContent = msg; el.hidden = !msg; } } };
   }
 
   $('#btnUser').addEventListener('click', e => {
     const r = e.currentTarget.getBoundingClientRect();
-    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Choose design …'), action: openDesigns }];
-    if (state.user.role === 'admin') items.push({ icon: 'i-users', label: tx('User management'), action: openUsers }, { icon: 'i-shield', label: tx('Sign-in and SSO'), action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: tx('Server settings'), action: openServer });
+    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
+    if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
+      { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
     items.push('-', { icon: 'i-logout', label: tx('Sign out'), action: logout });
-    showMenu(r.left, r.top - 8 - (items.length * 34 + 10), items);
+    showMenu(r.left, r.top - 8, items, { above: true });
   });
 
   async function logout() {
@@ -4704,49 +4722,53 @@
     const u = state.user;
     const pw = u.hasPassword;   // SSO accounts: only the administrator assigns a password
     const m = modal({
-      title: tx('My account'),
+      title: tx('My account'), ask: true,
       body: `<div class="m-err" hidden></div>
         <div class="u-name" style="margin-bottom:16px">${avatarHtml(u)}<div><b>${esc(u.username)}</b><span>${esc(ROLE_LABEL[u.role])}${u.sso ? ` ${tx('· signed in via')} ` + esc(state.auth.oidc?.name || 'SSO') : ''}</span></div></div>
         <div class="row2">
           <div class="field"><label>${tx('Display name')}</label><input id="pName" value="${esc(u.name)}"></div>
           <div class="field"><label>${tx('Email')}</label><input id="pEmail" type="email" value="${esc(u.email)}"></div>
         </div>
+        <div class="help" style="font-size:12px;color:var(--text-3)">${tx('Your name and email appear as the author in the Git versions.')}</div>
+        <div class="section-label">${tx('Language')}</div>
+        <div class="field"><select id="pLang" aria-label="${tx('Language')}">${[['auto', tx('Automatic (browser language)')], ['en', 'English'], ['de', 'Deutsch']].map(([id, label]) => `<option value="${id}"${id === (u.prefs?.lang || 'auto') ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
         ${pw ? `<div class="section-label">${tx('Change password')}</div>
         <div class="field"><label>${tx('Current password')}</label><input id="pCur" type="password" autocomplete="current-password"></div>
         <div class="row2">
           <div class="field"><label>${tx('New password')}</label><input id="pNew" type="password" autocomplete="new-password" placeholder="${tx('at least 8 characters')}"></div>
           <div class="field"><label>${tx('Repeat')}</label><input id="pNew2" type="password" autocomplete="new-password"></div>
         </div>` : ''}
-        <div class="help" style="font-size:12px;color:var(--text-3)">${tx('Your name and email appear as the author in the Git versions.')}</div>
-        <div class="section-label">${tx('Language')}</div>
-        <div class="field"><select id="pLang" aria-label="${tx('Language')}">${[['auto', tx('Automatic (browser language)')], ['en', 'English'], ['de', 'Deutsch']].map(([id, label]) => `<option value="${id}"${id === (u.prefs?.lang || 'auto') ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
         ${signInHtml(u)}
         <div class="section-label">${tx('Notices')}</div>
         <label class="pw-check pw-profile"><input type="checkbox" id="pPrivWarn" ${privWarnOn() ? 'checked' : ''}> ${tx('Show a notice before something goes into the “Private” area <small>(not encrypted, versioned)</small>')}</label>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Save')}</button>`,
     });
     m.box.querySelector('[data-cancel]').onclick = m.close;
-    const on = (sel, fn) => m.box.querySelectorAll(sel).forEach(b => { b.onclick = () => { m.close(); fn(b); }; });
+    // Saves everything in the window. Returns false if that was not possible.
+    const store = async () => {
+      m.err('');
+      const body = { name: $('#pName').value, email: $('#pEmail').value }, lang = $('#pLang').value, newLang = lang !== (u.prefs?.lang || 'auto'), warn = $('#pPrivWarn').checked, np = $('#pNew')?.value;
+      if (newLang || warn !== privWarnOn()) body.prefs = { ...(newLang ? { lang } : {}), privateWarn: warn };
+      if (np || $('#pNew2')?.value) {
+        if (np !== $('#pNew2').value) { m.err(tx('The new passwords do not match.')); return false; }
+        body.newPassword = np; body.currentPassword = $('#pCur')?.value || '';
+      }
+      try { await api('POST', '/api/me', body); } catch (e) { m.err(e.message); return false; }
+      m.close(); await loadMe();
+      if (newLang) { if (state.dirty) await save(); location.reload(); return false; }   // reload all texts
+      toast(np ? tx('Password changed') : tx('Saved'));
+      return true;
+    };
+    m.box.querySelector('[data-save]').onclick = store;
+    // These continue in a window of their own – don't lose what was entered here
+    const on = (sel, fn) => m.box.querySelectorAll(sel).forEach(b => { b.onclick = async () => {
+      if (!m.dirty()) m.close();
+      else if (!(await dialog({ title: tx('Save changes first?'), text: tx('Your changes in this window are not saved yet.'), ok: tx('Save and continue'), cancel: tx('Back') })) || !(await store())) return;
+      fn(b);
+    }; });
     on('[data-2fa-new]', totpChange); on('[data-2fa-codes]', totpCodes); on('[data-2fa-off]', totpOff);
     on('[data-pk-add]', passkeyAdd); on('[data-pk-del]', b => passkeyRemove(u.passkeyList[+b.dataset.pkDel]));
     on('[data-pw-del]', passwordRemove); on('[data-pw-set]', passwordSet);
-    $('#pPrivWarn').onchange = e => { savePrefs({ privateWarn: e.target.checked }); toast(e.target.checked ? tx('The notice about private notes will be shown again.') : tx('The notice about private notes will no longer be shown.')); };
-    m.box.querySelector('[data-save]').onclick = async () => {
-      const body = { name: $('#pName').value, email: $('#pEmail').value }, lang = $('#pLang').value, newLang = lang !== (u.prefs?.lang || 'auto');
-      if (newLang) body.prefs = { lang };
-      const np = $('#pNew')?.value;
-      if (np) {
-        if (np !== $('#pNew2').value) return m.err(tx('The new passwords do not match.'));
-        body.newPassword = np; body.currentPassword = $('#pCur')?.value || '';
-      }
-      try {
-        const r = await api('POST', '/api/me', body);
-        m.close(); await loadMe();
-        if (newLang) { if (state.dirty) await save(); return location.reload(); }   // reload all texts
-        toast(np ? tx('Password changed') : tx('Saved'));
-        void r;
-      } catch (e) { m.err(e.message); }
-    };
   }
 
   // ---------- Ways to sign in for your own account: authenticator app, passkeys, password ----------
@@ -4925,7 +4947,73 @@
       text: tx`This code is now used up, you have ${+left} left. Don’t have your phone any more? Set up a new device – you need another recovery code for that. If you have none left, an administrator can reset your 2FA.` }).then(ok => { if (ok) totpChange(); });
   }
 
-  // ---------- Configure password sign-in and SSO (administrators only) ----------
+  // ---------- Sign-in: allowed ways, 2FA, session length (administrators only) ----------
+  const LOGIN_WAYS = ['password', 'passkey', 'sso'];
+  async function openLogin() {
+    let d;
+    try { d = await api('GET', '/api/settings/login'); } catch (e) { return toast(e.message, true); }
+    const label = { password: tx('Password'), passkey: 'Passkey', sso: 'SSO' }, usable = w => w !== 'sso' || d.configured, fixed = !!d.waysEnv;
+    const f = settingFields({ env: [...(fixed ? ['methods'] : []), ...d.env], vars: { methods: d.waysEnv || 'LOGIN_METHODS', ...d.vars }, values: d.values }, 'lo');
+    const help = {
+      password: tx('With a second step, if it is set up or required.'), passkey: tx('Directly with fingerprint, face, PIN or security key, without a password.'),
+      sso: d.configured ? tx`Via “${esc(d.ssoName)}”.` : `${tx('Not set up yet.')} <button type="button" class="so-link" data-tosso>${tx('Set up SSO')}</button>`,
+    };
+    const way = w => `<label class="pw-check so-check"><input type="checkbox" data-way="${w}"${d.methods.includes(w) && usable(w) ? ' checked' : ''}${fixed || !usable(w) || d.mine === w ? ' disabled' : ''}>
+      <span><b>${label[w]}</b><small class="gi-help">${help[w]}${!fixed && d.mine === w && d.methods.length > 1 ? ` ${tx('You are signed in this way right now. To turn it off, first sign in another way.')}` : ''}</small></span></label>`;
+    const m = modal({
+      title: tx('Sign-in'), wide: true, ask: true,
+      body: `<div class="m-err" hidden></div>${f.banner}
+        ${d.waysEnv === 'PASSWORD_LOGIN' ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div>${tx('<code>PASSWORD_LOGIN</code> is deprecated, please use <code>LOGIN_METHODS</code> instead.')}</div></div>` : ''}
+        <div class="section-label${f.banner ? '' : ' so-first'}">${tx('Allowed ways to sign in')}${fixed ? ` <small>(${esc(d.waysEnv)})</small>` : ''}</div>
+        ${LOGIN_WAYS.map(way).join('')}
+        <div class="u-warn" id="lo-nopw" hidden><svg><use href="#i-passkey"/></svg><div>${tx('<b>Without passwords:</b> whoever has no passkey yet signs in with their password one last time and sets one up. After that, the password is deleted. New users get a password from you just for that.')}</div></div>
+        <div id="lo-2fa"><div class="section-label">${tx('Two-factor authentication')}</div>
+          ${f.select('require2fa', tx('Required for'), [['admin', tx('Administrators')], ['all', tx('Everyone')], ['off', tx('Nobody (not recommended)')]], tx('Applies to signing in with a password. Whoever doesn’t have it yet has to sign in again and sets it up then.'))}
+          <div class="u-warn" id="lo-no2fa"><svg><use href="#i-shield"/></svg><div>${tx`<b>Not recommended: even administrators then don’t need a second step.</b> A guessed or stolen password is enough for full access:
+          all shared notes, all users, all settings. This is especially dangerous if MD Notes can be reached from the internet. A passkey is more convenient and still secure.<br>
+          Two-factor authentication that is already set up stays active until the person removes it under “My account”.`}</div></div></div>
+        <div class="section-label">${tx('Sessions and devices')}</div>
+        <div class="row2">
+          ${f.text('sessionDays', tx('Stay signed in (days)'), { attr: 'type="number" min="1" max="365" step="1"', help: tx('A shorter time also applies to existing sessions.') })}
+          ${f.text('totpIssuer', tx('Name in the authenticator app and passkey'), { attr: 'maxlength="40"', ph: 'MD Notes', help: tx('Applies to newly set up devices.') })}
+        </div>`,
+      foot: `<span class="so-state" aria-live="polite"></span>${f.buttons}`,
+    });
+    const q = s => m.box.querySelector(s), el = k => q('#lo-' + k), say = t => { q('.so-state').textContent = t; };
+    q('[data-cancel]').onclick = m.close;
+    const toSso = q('[data-tosso]'); if (toSso) toSso.onclick = async e => { e.preventDefault(); if (await m.leave()) openSso(); };
+    // A way that can't be chosen right now keeps its setting
+    const chosen = () => LOGIN_WAYS.filter(w => (usable(w) ? q(`[data-way="${w}"]`).checked : d.methods.includes(w)));
+    const paint = () => {
+      const c = chosen();
+      q('#lo-nopw').hidden = !(c.includes('passkey') && !c.includes('password'));
+      q('#lo-2fa').hidden = !c.includes('password');
+      q('#lo-no2fa').hidden = el('require2fa').value !== 'off';
+    };
+    m.body.addEventListener('change', paint); paint();
+    const save = q('[data-save]');
+    if (save) save.onclick = async () => {
+      const now = {}, next = chosen(), has = w => next.includes(w) && usable(w), gone = d.methods.filter(w => usable(w) && !next.includes(w));
+      if (!next.some(usable)) return m.err(tx('At least one way to sign in has to stay allowed.'));
+      if (!fixed) now.methods = next;
+      for (const k of ['require2fa', 'sessionDays', 'totpIssuer']) if (!f.locked(k)) now[k] = k === 'sessionDays' ? Number(el(k).value) : el(k).value;
+      // Accounts that would have no way in after this (a password still counts as long as it can set up a passkey)
+      const stuck = d.accounts.filter(x => !(x.includes('p') && (has('password') || has('passkey')) || x.includes('k') && has('passkey') || x.includes('s') && has('sso'))).length;
+      if (gone.length && !(await dialog({ title: tx`Turn off signing in with ${gone.map(w => label[w]).join(', ')}?`, ok: tx('Turn off'), danger: true,
+        text: tx`After this, signing in is only possible with: ${next.filter(usable).map(w => label[w]).join(', ')}. Anyone who is signed in another way is signed out immediately.`
+          + (!stuck ? '' : has('sso') ? ` ${tx`${stuck === 1 ? tx('One active account is') : stuck + ` ${tx('active accounts are')}`} not linked to SSO yet. Accounts are linked at the first SSO sign-in via the email address entered by an administrator – without it, a new, empty account is created.`}`
+            : ` ${tx`${stuck === 1 ? tx('One active account') : stuck + ` ${tx('active accounts')}`} could then no longer get in until you assign a password in the user management.`}`)
+          + ` ${tx('If nobody can get in any more, only the variable LOGIN_METHODS on the server helps.')}` }))) return;
+      if (has('password') && now.require2fa === 'off' && d.values.require2fa !== 'off' && !(await dialog({ title: tx('Really turn off the two-factor requirement?'), ok: tx('Turn off anyway'), cancel: tx('Keep it required'), danger: true,
+        text: tx('This is not recommended. After this, the password alone is enough to get into administrator accounts too. Anyone who guesses or steals one can read and delete all shared notes, create users, reset passwords and change settings.') }))) return;
+      save.disabled = true; m.err(''); say(tx('Saving …'));
+      try { await api('PUT', '/api/settings/login', now); m.close(); toast(tx('Saved')); loadMe().catch(() => {}); }
+      catch (e) { say(''); m.err(e.message); q('.m-body').scrollTop = 0; } finally { save.disabled = false; }
+    };
+  }
+
+  // ---------- SSO: provider, groups and roles (administrators only) ----------
+  // Whether SSO may be used is decided in the window “Sign-in”.
   // If OIDC_… variables are set, the environment decides everything: the fields only show the values.
   async function openSso() {
     let d;
@@ -4936,18 +5024,20 @@
     const text = (k, label, { ph = '', help = '', val = v[k] } = {}) => `<div class="field"><label for="so-${k}">${label}${from(k)}</label>
       <input id="so-${k}" value="${esc(val)}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="none" spellcheck="false"${locked ? ' readonly' : ''}>${help ? `<div class="help">${help}</div>` : ''}</div>`;
     const check = (k, label, on) => `<label class="pw-check so-check"><input type="checkbox" id="so-${k}"${on ? ' checked' : ''}${dis}> <span>${label}${d.vars[k] ? from(k) : ''}</span></label>`;
+    const allowed = d.login.methods.includes('sso'), onlySso = d.login.methods.join() === 'sso', complete = !!(v.issuer && v.clientId);
+    const status = d.enabled ? ['', tx('Active'), tx`Users can sign in via “${esc(v.name)}”.`]
+      : d.secretUnreadable ? null
+      : !complete ? ['open', tx('Not set up yet'), locked ? tx('Issuer URL and client ID are required.') : allowed ? tx('Enter the data of your provider and save. After that, SSO is active right away.') : tx('Enter the data of your provider and save. Then allow SSO under “Sign-in”.')]
+      : !allowed ? ['open', tx('Turned off'), tx('SSO is set up. Allow it under “Sign-in” to use it.')]
+      : ['open', tx('Turned off'), tx('Save to turn SSO on.')];
     const m = modal({
-      title: tx('Sign-in and SSO'), wide: true,
+      title: 'SSO', wide: true, ask: !locked,
       body: `<div class="m-err" hidden></div>
-        <div class="section-label so-first">${tx('Allowed ways to sign in')}</div>
-        <div id="so-ways"></div>
-        <div class="section-label">SSO</div>
+        ${status ? `<div class="tf-status so-status ${status[0]}"><svg><use href="#i-shield"/></svg><div><b>${status[1]}</b><span>${status[2]}</span></div><button class="btn" type="button" data-tologin>${tx('Go to “Sign-in”')}</button></div>` : ''}
         ${locked ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div>${tx`<b>Set by environment variables, shown here for information only.</b> Set: ${d.env.map(x => `<code>${esc(x)}</code>`).join(', ')}.
           You can change them e.g. in <code>docker-compose.yml</code>. If you remove all <code>OIDC_…</code> variables there, SSO can be configured here.`}</div></div>` : ''}
         ${d.secretUnreadable ? `<div class="u-warn"><svg><use href="#i-key"/></svg><div>${tx('<b>SSO is off:</b> The saved client secret does not match the secret key on the server. Enter the previous key there or enter the secret again here.')}</div></div>` : ''}
-        ${locked ? '' : `<div class="u-warn" id="so-only"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is the only way into the app.</b> If something is wrong here, nobody can get in any more. Then the only fix is to set <code>LOGIN_METHODS=password,passkey,sso</code> or the correct <code>OIDC_…</code> variables on the server.')}</div></div>`}
-        <div class="u-warn" id="so-notallowed"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is set up, but not allowed.</b> It can only be used once SSO is ticked above.')}</div></div>
-        ${check('on', tx('<b>Sign-in via SSO active</b>'), v.on)}
+        ${locked || !onlySso ? '' : `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is the only way into the app.</b> If something is wrong here, nobody can get in any more. Then the only fix is to set <code>LOGIN_METHODS=password,passkey,sso</code> or the correct <code>OIDC_…</code> variables on the server.')}</div></div>`}
         <div class="section-label">${tx('Provider')}</div>
         ${text('issuer', tx('Issuer URL'), { ph: 'https://auth.example.com/application/o/mdnotes', help: d.linked && !locked ? tx`${d.linked} ${d.linked === 1 ? tx('account is') : tx('accounts are')} already linked to a provider. After a change, MD Notes only recognises linked accounts again once you remove their SSO link in the user management and an email address is entered there that the new provider confirms.` : '' })}
         <div class="row2">
@@ -4958,8 +5048,7 @@
         </div>
         <div class="field"><label for="so-redirect">${tx('Redirect URI <small>(enter it at the provider)</small>')}</label>
           <div class="so-copy"><input id="so-redirect" value="${esc(d.redirectUri)}" readonly><button class="btn" type="button" data-copyuri>${tx('Copy')}</button></div>
-          ${d.baseUrl ? '' : `<div class="help">${tx('Derived from the address you are using right now. Set <code>BASE_URL</code> on the server so that it is always the same.')}</div>`}</div>
-        ${text('name', tx('Text on the login button'), { ph: 'SSO' })}
+          ${d.baseUrl ? '' : `<div class="help">${tx('Derived from the address you are using right now. Enter the public address under “Server” so that it is always the same.')}</div>`}</div>
         <div class="section-label">${tx('Users and permissions')}</div>
         <div class="row2">
           ${text('allowedGroups', tx('Allowed groups'), { val: v.allowedGroups.join(', '), ph: tx('all'), help: tx('Separated by commas. Empty: everyone at the provider may sign in.') })}
@@ -4967,6 +5056,8 @@
         </div>
         <div class="field"><label for="so-defaultRole">${tx`Role of new users${from('defaultRole')}`}</label><select id="so-defaultRole"${dis}>${(v.defaultRole === 'admin' ? ['admin'] : ['editor', 'viewer']).map(r => `<option value="${r}"${r === v.defaultRole ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
         ${check('autoCreate', tx('Create new users automatically at their first SSO sign-in'), v.autoCreate)}
+        <div class="section-label">${tx('Login page')}</div>
+        ${text('name', tx('Text on the login button'), { ph: 'SSO' })}
         ${check('autoRedirect', tx('Skip the login page and go straight to the provider <small>(/login?local still shows it)</small>'), v.autoRedirect)}
         <details class="so-more"><summary>${tx('Advanced')}</summary>
           ${text('scopes', 'Scopes', { ph: 'openid profile email' })}
@@ -4977,47 +5068,7 @@
     const q = s => m.box.querySelector(s), val = k => q('#so-' + k).value, on = k => q('#so-' + k).checked, say = t => { q('.so-state').textContent = t; };
     const fail = e => { say(''); m.err(e.message); q('.m-body').scrollTop = 0; };
     let noSecret = false, force = false;
-    // Allowed ways: take effect on their own, independent of the form below
-    const WAYS = ['password', 'passkey', 'sso'], onlySso = () => d.login.methods.join() === 'sso';
-    const drawWays = () => {
-      const L = d.login, label = { password: tx('Password'), passkey: 'Passkey', sso: 'SSO' };
-      const help = { password: tx('With a second step, if it is set up or required.'), passkey: tx('Directly with fingerprint, face, PIN or security key, without a password.'),
-        sso: d.configured ? tx`Via “${esc(v.name)}”.` : tx('Not set up yet, see below.') };
-      const usable = w => w !== 'sso' || d.configured;
-      q('#so-ways').innerHTML = (L.env ? `<div class="u-warn"><svg><use href="#i-lock"/></svg><div>${tx`<b>Set by the environment variable <code>${esc(L.env)}</code></b>, shown here for information only.`}${L.env === 'PASSWORD_LOGIN' ? ` ${tx('It is deprecated, please use <code>LOGIN_METHODS</code> instead.')}` : ''}</div></div>` : '')
-        + WAYS.map(w => `<label class="pw-check so-check"><input type="checkbox" data-way="${w}"${L.methods.includes(w) && usable(w) ? ' checked' : ''}${L.env || !usable(w) || L.mine === w ? ' disabled' : ''}>
-          <span><b>${label[w]}</b><small class="gi-help">${help[w]}${!L.env && L.mine === w && L.methods.length > 1 ? ` ${tx('You are signed in this way right now. To turn it off, first sign in another way.')}` : ''}</small></span></label>`).join('')
-        + (L.env ? '' : `<div class="u-warn" id="so-nopw" hidden><svg><use href="#i-passkey"/></svg><div>${tx('<b>Without passwords:</b> whoever has no passkey yet signs in with their password one last time and sets one up. After that, the password is deleted. New users get a password from you just for that.')}</div></div>
-          <div class="tf-row"><button class="btn" type="button" data-ways disabled>${tx('Apply')}</button></div>`);
-      const only = q('#so-only'); if (only) only.hidden = !onlySso();
-      q('#so-notallowed').hidden = !d.configured || L.methods.includes('sso');
-      const b = q('[data-ways]');
-      if (!b) return;
-      // A way that can't be chosen right now keeps its setting
-      const chosen = () => WAYS.filter(w => (usable(w) ? q(`[data-way="${w}"]`).checked : L.methods.includes(w)));
-      const paint = () => {
-        const c = chosen();
-        b.disabled = c.join() === L.methods.join() || !c.some(usable);
-        q('#so-nopw').hidden = !(c.includes('passkey') && !c.includes('password'));
-      };
-      q('#so-ways').onchange = e => { e.stopPropagation(); paint(); }; paint();
-      b.onclick = async () => {
-        const next = chosen(), has = w => next.includes(w) && usable(w), gone = L.methods.filter(w => usable(w) && !next.includes(w));
-        // Accounts that would have no way in after this (a password still counts as long as it can set up a passkey)
-        const stuck = L.accounts.filter(x => !(x.includes('p') && (has('password') || has('passkey')) || x.includes('k') && has('passkey') || x.includes('s') && has('sso'))).length;
-        if (gone.length && !(await dialog({ title: tx`Turn off signing in with ${gone.map(w => label[w]).join(', ')}?`, ok: tx('Turn off'), danger: true,
-          text: tx`After this, signing in is only possible with: ${next.filter(usable).map(w => label[w]).join(', ')}. Anyone who is signed in another way is signed out immediately.`
-            + (!stuck ? '' : has('sso') ? ` ${tx`${stuck === 1 ? tx('One active account is') : stuck + ` ${tx('active accounts are')}`} not linked to SSO yet. Accounts are linked at the first SSO sign-in via the email address entered by an administrator – without it, a new, empty account is created.`}`
-              : ` ${tx`${stuck === 1 ? tx('One active account') : stuck + ` ${tx('active accounts')}`} could then no longer get in until you assign a password in the user management.`}`)
-            + ` ${tx('If nobody can get in any more, only the variable LOGIN_METHODS on the server helps.')}` }))) return;
-        b.disabled = true; m.err('');
-        try {
-          d = { ...d, ...await api('PUT', '/api/settings/login', { methods: next }) };
-          drawWays(); toast(tx('Saved')); loadMe().catch(() => {});
-        } catch (e) { fail(e); b.disabled = false; }
-      };
-    };
-    drawWays();
+    const toLogin = q('[data-tologin]'); if (toLogin) toLogin.onclick = async () => { if (await m.leave()) openLogin(); };
     q('[data-cancel]').onclick = m.close;
     q('[data-copyuri]').onclick = async () => toast(await copyText(d.redirectUri) ? tx('Copied') : tx('Copying is not possible'));
     q('[data-test]').onclick = async e => {
@@ -5027,21 +5078,21 @@
     };
     if (locked) return;
     const rm = q('[data-nosecret]');
-    if (rm) rm.onclick = () => { noSecret = true; q('#so-secret').placeholder = tx('will be removed on saving'); q('#so-secret').value = ''; rm.remove(); };
+    if (rm) rm.onclick = () => { noSecret = true; m.box.dataset.changed = '1'; q('#so-secret').placeholder = tx('will be removed on saving'); q('#so-secret').value = ''; rm.remove(); };
     const save = q('[data-save]');
     // After every change, the normal check applies again
-    m.box.addEventListener('input', () => { if (force) { force = false; save.textContent = tx('Save'); } });
+    m.body.addEventListener('input', () => { if (force) { force = false; save.textContent = tx('Save'); } });
     save.onclick = async () => {
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try {
-        const body = { on: on('on'), clientSecret: val('secret') || (noSecret ? null : ''), autoCreate: on('autoCreate'), autoRedirect: on('autoRedirect'), force };
+        const body = { clientSecret: val('secret') || (noSecret ? null : ''), autoCreate: on('autoCreate'), autoRedirect: on('autoRedirect'), force };
         for (const k of ['issuer', 'clientId', 'name', 'allowedGroups', 'adminGroup', 'defaultRole', 'scopes', 'usernameClaim', 'groupsClaim']) body[k] = val(k);
         const r = await api('PUT', '/api/settings/oidc', body);
         m.close(); await loadMe();
-        toast(r.enabled ? tx('SSO is active. Best test the sign-in right away in a private window.') : tx('Saved – SSO is off'));
+        toast(r.enabled ? tx('SSO is active. Best test the sign-in right away in a private window.') : r.configured ? tx('Saved. To use SSO, allow it under “Sign-in”.') : tx('Saved – SSO is off'));
       } catch (e) {
         fail(e);
-        if (e.status === 422 && !onlySso()) { force = true; save.textContent = tx('Save anyway'); }
+        if (e.status === 422 && !onlySso) { force = true; save.textContent = tx('Save anyway'); }
       } finally { save.disabled = false; }
     };
   }
@@ -5066,28 +5117,20 @@
   async function openServer() {
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
-    const f = settingFields(d, 'sv');
+    // 2FA, session length and the name in the app are in the window “Sign-in”
+    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
     const SOURCE = { env: tx('environment variable'), json: 'settings.json', default: tx('Default') };
     const row = (name, value, source) => `<tr><td><code>${esc(name)}</code></td><td class="sv-val">${esc(value)}</td><td>${source}</td></tr>`;
     const m = modal({
-      title: tx('Server settings'), wide: true,
+      title: 'Server', wide: true, ask: true,
       body: `<div class="m-err" hidden></div>${f.banner}
-        <div class="section-label${d.env.length ? '' : ' so-first'}">${tx('Address')}</div>
+        <div class="section-label${f.banner ? '' : ' so-first'}">${tx('Address')}</div>
         ${f.text('baseUrl', tx('Public address'), { ph: tx('automatic'), help: tx('Required for SSO, recommended for passkeys, e.g. <code>https://notes.example.com</code>. Both then only work at this address. Empty: the address currently in use applies.') })}
         <div class="row2">
           ${f.select('cookieSecure', tx('Sign-in cookie over HTTPS only'), [['auto', tx('Automatic')], ['true', tx('Always')], ['false', tx('Never')]], tx('Automatic is almost always right. With “Always”, signing in over http:// no longer works. “Never” is blocked over https://.'))}
           ${f.select('trustProxy', tx('Reverse proxy reports the visitors’ address'), [['false', tx('No')], ['true', tx('Yes')], ['auto', tx('Only from the local network')]], tx('Affects the lock after wrong passwords. “Yes” only if the port can be reached exclusively through the proxy.'))}
         </div>
         ${d.viaProxy && d.values.trustProxy === 'false' ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>This page is served through a reverse proxy.</b> As long as this is set to “No”, all visitors count as one address: five wrong passwords from anyone slow down new devices of all users. Choose “Yes” if the port can only be reached through the proxy.')}</div></div>` : ''}
-        <div class="section-label">${tx('Sign-in')}</div>
-        <div class="row2">
-          ${f.select('require2fa', tx('Two-factor authentication is required for'), [['admin', tx('Administrators')], ['all', tx('Everyone')], ['off', tx('Nobody (not recommended)')]], tx('Whoever doesn’t have it yet has to sign in again and sets it up then.'))}
-          ${f.text('sessionDays', tx('Stay signed in (days)'), { attr: 'type="number" min="1" max="365" step="1"', help: tx('A shorter time also applies to existing sessions.') })}
-        </div>
-        <div class="u-warn sv-no2fa" id="sv-no2fa"><svg><use href="#i-shield"/></svg><div>${tx`<b>Not recommended: even administrators then don’t need a second step.</b> A guessed or stolen password is enough for full access:
-          all shared notes, all users, all settings. This is especially dangerous if MD Notes can be reached from the internet. A passkey is more convenient and still secure.<br>
-          Two-factor authentication that is already set up stays active until the person removes it under “My account”.`}</div></div>
-        ${f.text('totpIssuer', tx('Name in the authenticator app and passkey'), { attr: 'maxlength="40"', ph: 'MD Notes', help: tx('Applies to newly set up devices.') })}
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5101,17 +5144,13 @@
     });
     const q = s => m.box.querySelector(s), el = k => q('#sv-' + k), say = t => { q('.so-state').textContent = t; };
     q('[data-cancel]').onclick = m.close;
-    const warn2fa = () => { q('#sv-no2fa').hidden = el('require2fa').value !== 'off'; };
-    el('require2fa').addEventListener('change', warn2fa); warn2fa();
     const save = q('[data-save]');
     if (!save) return;
     let force = false;
-    m.box.addEventListener('input', () => { if (force) { force = false; save.textContent = tx('Save'); } });
+    m.body.addEventListener('input', () => { if (force) { force = false; save.textContent = tx('Save'); } });
     save.onclick = async () => {
       const now = { force };
-      for (const k of f.keys) if (!f.locked(k)) now[k] = k === 'sessionDays' ? Number(el(k).value) : el(k).value;
-      if (now.require2fa === 'off' && d.values.require2fa !== 'off' && !force && !(await dialog({ title: tx('Really turn off the two-factor requirement?'), ok: tx('Turn off anyway'), cancel: tx('Keep it required'), danger: true,
-        text: tx('This is not recommended. After this, the password alone is enough to get into administrator accounts too. Anyone who guesses or steals one can read and delete all shared notes, create users, reset passwords and change settings.') }))) return;
+      for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try { await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved')); loadMe().catch(() => {}); }
       catch (e) {
@@ -5129,7 +5168,7 @@
     const status = d.error ? ['open', tx('Not active'), esc(d.error)] : d.enabled && d.commitError ? ['open', tx('No versions can be saved right now'), tx('It is tried again automatically. Git reports the error shown below.')] : !d.enabled ? ['open', tx('Off'), tx('Changes are not versioned. Existing versions are kept.')]
       : ['', tx('Active'), tx`Every change is saved as a version automatically.${d.values.push ? (d.pushError ? ` ${tx('<b>The last push failed.</b>')}` : ` ${tx('Pushing is turned on.')}`) : ''}`];
     const m = modal({
-      title: tx('Versioning (Git)'), wide: true,
+      title: tx('Versioning (Git)'), wide: true, ask: true,
       body: `<div class="m-err" hidden></div>
         ${banner}
         <div class="tf-status ${status[0]}"><svg><use href="#i-history"/></svg><div><b>${status[1]}</b><span>${status[2]}</span></div></div>
@@ -5159,7 +5198,7 @@
         : tx('<b>The history still contains older versions of private notes, and they are pushed too.</b> No new ones are added.'))
         + ` ${tx('Anyone who can read the remote repository can read them there.')}` + (d.privateHistory ? ` ${tx('The only way to avoid this completely is a new repository without the existing history.')}` : '');
     };
-    m.box.addEventListener('change', warn); warn();
+    m.body.addEventListener('change', warn); warn();
     q('[data-cancel]').onclick = m.close;
     const t = q('[data-test]');
     if (t) t.onclick = async () => {
@@ -5180,7 +5219,7 @@
   }
 
   async function openUsers() {
-    const m = modal({ title: tx('User management'), wide: true, body: `<div class="h-empty">${tx('Loading…')}</div>`,
+    const m = modal({ title: tx('Users'), wide: true, body: `<div class="h-empty">${tx('Loading…')}</div>`,
       foot: `<button class="btn primary" data-add>${tx('＋ Create user')}</button>` });
     m.box.querySelector('[data-add]').onclick = () => userForm(null, () => openUsers());
     let data;
@@ -5252,7 +5291,7 @@
   function userForm(u, done) {
     const sso = state.auth.oidc, noPw = loginAllows('passkey') && !loginAllows('password');
     const m = modal({
-      title: u ? tx('Edit user') : tx('Create user'),
+      title: u ? tx('Edit user') : tx('Create user'), ask: true,
       body: `<div class="m-err" hidden></div>
         <div class="row2">
           <div class="field"><label>${tx('Username')}</label><input id="uUser" value="${esc(u?.username || '')}" autocapitalize="none" spellcheck="false"></div>

@@ -563,8 +563,13 @@ kbd {
 
 /* ===== Code blocks with copy button ===== */
 .code-wrap { position: relative; margin: 0 0 1.05em; }
-.code-wrap pre { margin: 0; }
-.code-wrap .code-lang { position: absolute; left: 14px; top: 7px; font: 11px var(--mono); color: var(--text-3); text-transform: lowercase; pointer-events: none; }
+.code-wrap pre { position: relative; margin: 0; padding: 14px 0 0 14px; overflow: visible; }
+/* The code scrolls next to the line numbers, not together with them: “left” of the numbers refers to the <pre> */
+.code-wrap pre code { display: block; margin-left: calc(var(--digits, 1) * 1ch + 14px); padding: 0 18px 14px 0; overflow-x: auto; counter-reset: line; }
+.code-wrap .cl { counter-increment: line; }
+.code-wrap .cl::before { content: counter(line); position: absolute; left: 14px; width: calc(var(--digits, 1) * 1ch); text-align: right; color: var(--text-3); opacity: .75; user-select: none; -webkit-user-select: none; }
+[data-codewrap="on"] .code-wrap pre code, [data-codewrap="on"] .hp-src pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-wrap .code-lang { position: absolute; z-index: 1; left: 14px; top: 7px; font: 11px var(--mono); color: var(--text-3); text-transform: lowercase; pointer-events: none; }
 .code-wrap.has-lang pre { padding-top: 30px; }
 .copy-btn {
   position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
@@ -1613,6 +1618,11 @@ body.dragging-block, body.dragging-block * { cursor: grabbing !important; user-s
 /* Status bar: table of contents button */
 .sb-btn svg { width: 14px; height: 14px; }
 .sb-btn.locked { opacity: .6; }
+/* Status bar: wrap long lines in code blocks. Not in the pure text view – there are no drawn code blocks there */
+.sb-icon { padding: 0 6px; }
+.sb-icon svg { width: 15px; height: 15px; }
+.sb-icon[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.sb-icon[hidden] { display: none; }
 
 @media (max-width: 640px) {
   .dz-toc-seg { flex: 1 1 100%; flex-direction: column; height: auto; }

@@ -65,7 +65,7 @@
   die gewählte Auswahl wird als echtes Emoji eingefügt, damit es auch in jedem anderen Programm lesbar ist
 - **Diagramme mit Mermaid** (Fluss-, Sequenz-, Gantt-, Zustands-, ER-Diagramme, Mindmaps, Zeitstrahl, Torte …)
 - **Spoiler-Boxen** (aufklappbar) und **Kommentar-Boxen** mit „Erledigt“-Button
-- **Kopieren-Button** an jedem Code-Block, Zeilennummern in Text- und geteilter Ansicht
+- **Kopieren-Button und Zeilennummern** an jedem Code-Block (die Nummern werden nicht mitkopiert), Zeilennummern auch in Text- und geteilter Ansicht
 - Rückgängig/Wiederholen per Button und Tastenkürzel, Speichern-Button
 - Dateibaum mit Ordnern: anlegen, umbenennen, duplizieren, löschen, per Drag & Drop verschieben
 - **Dateien, Ordner und Archive importieren** (Knopf ⬆ im Dateien-Bereich, Rechtsklick auf einen Ordner oder einfach vom
@@ -96,7 +96,8 @@
 - Oben rechts steht, **wer die Notiz wann zuletzt bearbeitet** hat
 - Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
-  Wörter und Zeichen der Markierung
+  Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
+  (wird im Konto gespeichert, gilt auch beim Lesen)
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
 - Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
 - Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen

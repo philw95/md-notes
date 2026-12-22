@@ -267,3 +267,35 @@ ui('Offline changes are not lost when another note is opened', async open => {
   await page.waitForFunction(() => document.querySelector('#preview h1')?.textContent === 'Note b');
   assert.equal(fs.readFileSync(path.join(s.notes, 'b.md'), 'utf8'), '# Note b\n');
 });
+
+ui('Code blocks: line numbers that are not copied, long lines can be wrapped', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
+  const code = `/* two\nlines */\n\nconst long = '${'x '.repeat(200)}';\n  last();\n`;
+  fs.writeFileSync(path.join(s.notes, 'c.md'), 'Text\n\n```js\n' + code + '```\n\n```\none line\n```\n');
+  const page = await open(s, bob.cookie);
+  await page.click('.tree-item[data-path="c.md"]');
+  const block = view => page.evaluate(v => {
+    const c = document.querySelector(v + ' pre code'), sel = getSelection();
+    sel.selectAllChildren(c);
+    const selected = sel.toString(); sel.removeAllRanges();
+    const tops = [...c.querySelectorAll('.cl')].map(l => l.getClientRects()[0].top);
+    return { lines: c.querySelectorAll('.cl').length, text: c.textContent, selected, comment: c.querySelectorAll('.hljs-comment').length, sorted: tops.every((t, i) => !i || t > tops[i - 1]),
+      scrolls: c.scrollWidth > c.clientWidth, others: document.querySelectorAll(v + ' pre code')[1].querySelectorAll('.cl').length };
+  }, view);
+  const expected = { lines: 5, text: code, selected: code, comment: 2, sorted: true, others: 1 };
+  const same = async (view, scrolls) => { const b = await block(view); assert.deepEqual({ ...b, selected: b.selected.replace(/\n+$/, '') }, { ...expected, selected: code.replace(/\n+$/, ''), scrolls }, view); };
+  await page.waitForSelector('#preview .cl'); await same('#preview', true);
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.waitForSelector('#live .cl'); await same('#live', true);
+  // Switching leaves a paragraph that is being edited open
+  await page.click('#live p'); await page.waitForSelector('.lv-block.editing');
+  await page.click('#btnCodeWrap');
+  assert.equal(await page.locator('.lv-block.editing').count(), 1);
+  assert.equal(await page.getAttribute('#btnCodeWrap', 'aria-pressed'), 'true');
+  await same('#live', false);
+  await page.click('#viewSeg [data-view=edit]'); assert.equal(await page.isVisible('#btnCodeWrap'), false, 'nothing to switch in the text view');
+  await page.click('#btnRead'); await page.waitForSelector('#preview .cl'); await same('#preview', false);
+  // It is saved in the account, not only in this browser
+  await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.codeWrap === true, 'saved');
+  const other = await open(s, bob.cookie);
+  await other.waitForFunction(() => document.documentElement.dataset.codewrap === 'on');
+});

@@ -96,7 +96,8 @@ window.MDN_HELP = [
    "About 40 languages are coloured, e.g. `js`, `ts`, `python`, `bash`, `json`, `yaml`, `sql`, `html`, `css`, `go`, `rust`, `java`, `php`.",
    "Without a language: just three backticks.",
    "Three tildes `~~~` work instead of backticks too.",
-   "In Read/Live, every code block has a copy button."
+   "In Read/Live, every code block has line numbers and a copy button.",
+   "Long lines: a button in the status bar (while editing) switches between one line and wrapping."
   ],
   "insert": "```js\nfunction hello(name) {\n  return `Hello ${name}!`;\n}\n```\n\n```bash\ndocker compose up -d\n```"
  },

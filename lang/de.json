@@ -1152,5 +1152,8 @@
  "Several accounts in MD Notes have your email address. Please ask an administrator.": "Mehrere Konten in MD Notes haben deine E-Mail-Adresse. Bitte wende dich an einen Administrator.",
  "SSO: the new account “{0}” has no email address because “{1}” already has it.": "SSO: Das neue Konto „{0}“ hat keine E-Mail-Adresse, weil „{1}“ sie schon hat.",
  "WARNING: These accounts share an email address: {0}. Please change it in the user management.": "WARNUNG: Diese Konten haben dieselbe E-Mail-Adresse: {0}. Bitte in der Benutzerverwaltung ändern.",
- "<b>These accounts share an email address: {0}.</b> Every address may only belong to one account. Please edit the accounts so that signing in via SSO finds the right one.": "<b>Diese Konten haben dieselbe E-Mail-Adresse: {0}.</b> Jede Adresse darf nur zu einem Konto gehören. Bitte bearbeite die Konten, damit die Anmeldung über SSO das richtige findet."
+ "<b>These accounts share an email address: {0}.</b> Every address may only belong to one account. Please edit the accounts so that signing in via SSO finds the right one.": "<b>Diese Konten haben dieselbe E-Mail-Adresse: {0}.</b> Jede Adresse darf nur zu einem Konto gehören. Bitte bearbeite die Konten, damit die Anmeldung über SSO das richtige findet.",
+ "Wrap long lines in code blocks": "Lange Zeilen in Code-Blöcken umbrechen",
+ "Long lines in code blocks are wrapped – click to show them on one line": "Lange Zeilen in Code-Blöcken werden umbrochen – klicken, um sie einzeilig anzuzeigen",
+ "Long lines in code blocks stay on one line – click to wrap them": "Lange Zeilen in Code-Blöcken bleiben einzeilig – klicken, um sie umzubrechen"
 }

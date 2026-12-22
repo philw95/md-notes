@@ -1194,6 +1194,7 @@ async function handleApi(req, res, url, user) {
       if (b.prefs.page === 'sanft' || b.prefs.page === 'blatt') pr.page = b.prefs.page;
       if (['schmal', 'normal', 'breit', 'voll'].includes(b.prefs.width)) pr.width = b.prefs.width;
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
+      if (typeof b.prefs.codeWrap === 'boolean') pr.codeWrap = b.prefs.codeWrap;
       if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;
     }

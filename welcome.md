@@ -189,7 +189,7 @@ Type a colon and the beginning of the name, for example `:rock` or `:hea` – su
 
 ## Code
 
-Code blocks are coloured to match the language and have a copy button:
+Code blocks are coloured to match the language and have line numbers and a copy button. While editing, a button in the status bar switches whether long lines are wrapped:
 
 ```js
 function hello(name) {

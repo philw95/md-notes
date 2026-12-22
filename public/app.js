@@ -1062,18 +1062,7 @@
     renderMath(root);
     prepareMermaid(root);
     highlightCode(root);
-    // Code blocks: language + copy button
-    root.querySelectorAll('pre > code').forEach(code => {
-      const pre = code.parentNode;
-      if (pre.parentNode.classList.contains('code-wrap')) return;
-      const wrap = document.createElement('div');
-      wrap.className = 'code-wrap';
-      const lang = ([...code.classList].find(c => c.startsWith('language-')) || '').slice(9);
-      if (lang) { wrap.classList.add('has-lang'); wrap.insertAdjacentHTML('afterbegin', `<span class="code-lang">${esc(lang)}</span>`); }
-      pre.replaceWith(wrap);
-      wrap.appendChild(pre);
-      wrap.insertAdjacentHTML('beforeend', `<button class="copy-btn" type="button" title="${tx('Copy code')}"><svg><use href="#i-copy2"/></svg><span>${tx('Copy')}</span></button>`);
-    });
+    frameCode(root);
     root.querySelectorAll(':not(pre) > code').forEach(c => { c.title = tx('Click to copy'); });
     // Headings: anchor IDs
     const used = new Map();
@@ -1201,6 +1190,54 @@
         }
       }
     }).catch(e => jobs.forEach(j => { j.box.innerHTML = `<div class="mermaid-error">${esc(e.message)}</div>`; }));
+  }
+
+  // Code blocks: language, line numbers, copy button
+  function frameCode(root) {
+    root.querySelectorAll('pre > code').forEach(code => {
+      const pre = code.parentNode;
+      if (pre.parentNode.classList.contains('code-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      const lang = ([...code.classList].find(c => c.startsWith('language-')) || '').slice(9);
+      if (lang) { wrap.classList.add('has-lang'); wrap.insertAdjacentHTML('afterbegin', `<span class="code-lang">${esc(lang)}</span>`); }
+      pre.replaceWith(wrap);
+      wrap.appendChild(pre);
+      numberLines(code);
+      wrap.insertAdjacentHTML('beforeend', `<button class="copy-btn" type="button" title="${tx('Copy code')}"><svg><use href="#i-copy2"/></svg><span>${tx('Copy')}</span></button>`);
+    });
+  }
+  // Puts every line into an element of its own. The number itself is drawn by CSS, so it is never part of the text that is copied.
+  function numberLines(code) {
+    const lines = [], open = [];   // open: elements around the current place, e.g. a comment over several lines
+    let at = null;                 // where the next text goes, null = a new line starts with the next text
+    const begin = () => {
+      at = document.createElement('span');
+      at.className = 'cl';
+      lines.push(at);
+      for (const el of open) { const c = el.cloneNode(false); at.append(c); at = c; }
+    };
+    const walk = parent => {
+      for (const n of parent.childNodes) {
+        if (n.nodeType === Node.TEXT_NODE) {
+          n.data.split('\n').forEach((part, i, all) => {
+            const last = i === all.length - 1;
+            if (last && !part) return;
+            if (!at) begin();
+            at.append(last ? part : part + '\n');
+            if (!last) at = null;
+          });
+        } else if (n.nodeType === Node.ELEMENT_NODE) {
+          if (!at && !n.firstChild) begin();
+          if (at) { const c = n.cloneNode(false); at.append(c); at = c; }
+          open.push(n); walk(n); open.pop();
+          if (at) at = at.parentNode;
+        }
+      }
+    };
+    walk(code);
+    code.replaceChildren(...lines);
+    code.style.setProperty('--digits', String(lines.length).length);
   }
 
   // Syntax highlighting (highlight.js, bundled locally)
@@ -1989,7 +2026,7 @@
 
   document.addEventListener('mousedown', e => {
     if (!liveEdit) return;
-    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, .overlay, #menu, .CodeMirror-hints')) return;
+    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints')) return;
     if (e.target.closest('.lv-block, #liveAdd')) return; // handled in the click handler
     finishLiveEdit();
   });
@@ -3249,6 +3286,7 @@
     updateCursorSoon();
     updateEdStyleLabel();
     updateTocLabel();
+    $('#btnCodeWrap').hidden = v === 'edit';
     const ws = $('#workspace');
     ws.classList.remove('view-edit', 'view-split', 'view-preview', 'view-live');
     ws.classList.add('view-' + v);
@@ -3331,6 +3369,21 @@
         action: () => { if (full && x.id === 'auto') return toast(tx('With “Full width” the table of contents stays collapsed – choose another page width under “Choose design …”.')); setToc(x.id, true); } })),
     ], { above: true, alignRight: true });
   });
+  // Long lines in code blocks: on one line and scrollable (default) or wrapped as in the editor
+  const currentCodeWrap = () => document.documentElement.dataset.codewrap === 'on';
+  function setCodeWrap(on, save = false) {
+    document.documentElement.dataset.codewrap = on ? 'on' : 'off';
+    try { localStorage.setItem('mdn-codewrap', on ? 'on' : 'off'); } catch {}
+    if (save) savePrefs({ codeWrap: on });
+    const b = $('#btnCodeWrap');
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', tx('Wrap long lines in code blocks'));
+    b.title = on ? tx('Long lines in code blocks are wrapped – click to show them on one line') : tx('Long lines in code blocks stay on one line – click to wrap them');
+    requestAnimationFrame(updatePageArea);
+  }
+  $('#btnCodeWrap').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
+  $('#btnCodeWrap').addEventListener('click', () => setCodeWrap(!currentCodeWrap(), true));
+  setCodeWrap((() => { try { return localStorage.getItem('mdn-codewrap') === 'on'; } catch { return false; } })());
   function setWidth(id) {
     if (!WIDTHS.some(x => x.id === id)) id = 'normal';
     document.documentElement.dataset.width = id;
@@ -3428,6 +3481,7 @@
     if (prefs.page && prefs.page !== currentPage()) setPage(prefs.page);
     if (prefs.width && prefs.width !== currentWidth()) setWidth(prefs.width);
     if (prefs.toc && prefs.toc !== currentToc()) setToc(prefs.toc);
+    if (typeof prefs.codeWrap === 'boolean' && prefs.codeWrap !== currentCodeWrap()) setCodeWrap(prefs.codeWrap);
     if (prefs.design && prefs.design !== currentDesign()) { setDesign(prefs.design); changed = true; }
     if (prefs.theme && prefs.theme !== document.documentElement.dataset.theme) { setTheme(prefs.theme); changed = true; }
     if (changed) rerenderDiagrams();
@@ -4501,6 +4555,7 @@
         scanFootnotes(content);
         $('#hContent').innerHTML = '<article class="md">' + sanitize((fm ? renderFM(fm[0]) : '') + marked.parse(fm ? content.slice(fm[0].length) : content)) + '</article>';
         highlightCode($('#hContent'));
+        frameCode($('#hContent'));
       } else {
         const prev = i + 1 < hist.versions.length ? await versionContent(i + 1) : '';
         if (hist.sel !== i) return;

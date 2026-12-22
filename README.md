@@ -64,7 +64,7 @@
   is inserted as a real emoji so that every other app can read it
 - **Diagrams with Mermaid** (flowcharts, sequence, Gantt, state and ER diagrams, mind maps, timelines, pie charts …)
 - **Spoiler boxes** (expandable) and **comment boxes** with a “Done” button
-- **Copy button** on every code block, line numbers in the text and split views
+- **Copy button and line numbers** on every code block (the numbers are not copied), line numbers in the text and split views too
 - Undo/redo via button and shortcut, save button
 - File tree with folders: create, rename, duplicate, delete, move by drag & drop
 - **Import files, folders and archives** (⬆ button in the files panel, right-click a folder or simply drag from your computer onto the
@@ -93,7 +93,8 @@
 - The top right shows **who edited the note last and when**
 - Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
-  the words and characters of the selection
+  the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
+  (saved in your account, also applies when reading)
 - Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
 - Backlinks: below every note you can see which other notes link to it
 - Task lists `- [ ]`: tick boxes directly in the preview

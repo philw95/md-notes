@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.1.0-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.2.0-5b5bd6)](../../tags)
 [![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)

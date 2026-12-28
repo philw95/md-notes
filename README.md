@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.3.0-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.3.1-5b5bd6)](../../tags)
 [![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)
@@ -113,6 +113,8 @@
   - **Long lines in code blocks:** on one line or wrapped
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
+- **Version number** at the bottom of the icon bar (can be hidden under “Appearance”). A click, or “About MD Notes” in the account menu, shows the links to the
+  GitHub repository and to what is new in this version
 - **Toolbar ordered by origin:**
   - **Markdown** (CommonMark standard, works everywhere): headings H1–H6 as a drop-down menu, bold, italic, code, lists, quote, link, image, code block, divider
   - **GitHub** (displayed correctly on GitHub, in Obsidian and in many other apps): strikethrough, tasks, tables (official GFM) as well as callouts,

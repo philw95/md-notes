@@ -10,6 +10,7 @@ const totp = require('./totp');
 const passkey = require('./passkey');
 const vaultLib = require('./vault');
 const settings = require('./settings');
+const { version } = require('./package.json');
 const { LANGS, tx, txLog } = require('./i18n');
 const { replace } = require('./notefile');
 
@@ -1336,7 +1337,7 @@ async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
   if (p === '/api/me' && m === 'GET') {
-    json(res, 200, { user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
+    json(res, 200, { version, user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
     return true;
   }
   if (p === '/api/me' && m === 'POST') {
@@ -1374,6 +1375,7 @@ async function handleApi(req, res, url, user) {
       if (['schmal', 'normal', 'breit', 'voll'].includes(b.prefs.width)) pr.width = b.prefs.width;
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
       if (typeof b.prefs.codeWrap === 'boolean') pr.codeWrap = b.prefs.codeWrap;
+      if (typeof b.prefs.showVersion === 'boolean') pr.showVersion = b.prefs.showVersion;
       if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;
     }

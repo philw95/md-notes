@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.3.0-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.3.1-5b5bd6)](../../tags)
 [![Prüfungen](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker-Image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Plattformen](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-mit-docker-empfohlen)
@@ -118,6 +118,8 @@
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
   - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
   Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
+- **Versionsnummer** unten in der Icon-Leiste (unter „Darstellung“ ausblendbar). Ein Klick darauf oder „Über MD Notes“ im Konto-Menü zeigt die Links zum
+  GitHub-Repository und zu den Neuerungen dieser Version
 - **Toolbar nach Herkunft geordnet:**
   - **Markdown** (CommonMark-Standard, funktioniert überall): Überschriften H1–H6 als Auswahlmenü, Fett, Kursiv,
     Code, Listen, Zitat, Link, Bild, Code-Block, Trennlinie

@@ -528,9 +528,12 @@ const git = {
     });
   },
 
+  // Only complete hashes of commits. Git would also take the (shortened, so guessable) hash of a folder – and with the one of
+  // someone else's private folder, a harmless path would lead to their notes.
   async show(hash, rel) {
-    if (!/^[0-9a-f]{7,40}$/i.test(hash)) throw new HttpError(400, tx('Invalid version'));
-    return this.run(['show', `${hash}:./${rel}`]);
+    if (!/^[0-9a-f]{40}$/i.test(hash)) throw new HttpError(400, tx('Invalid version'));
+    const commit = (await this.run(['rev-parse', '--verify', '-q', `${hash}^{commit}`])).trim();
+    return this.run(['show', `${commit}:./${rel}`]);
   },
 };
 

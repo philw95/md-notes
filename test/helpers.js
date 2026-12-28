@@ -113,10 +113,12 @@ async function startServer({ env = {}, files = {}, dir = tempDir(), port, mayFai
     },
     // Confirmation with a passkey as required by “My account”
     confirmWith: async (key, cookie) => key.get((await server.post('/api/me/passkeys/ask', {}, cookie)).body, url),
-    // The complete way via the SSO provider. Returns { cookie, message }
-    async sso() {
-      let r = await fetch(url + '/auth/oidc/start', { redirect: 'manual', headers: { 'Accept-Language': 'en' } });
-      const state = (r.headers.getSetCookie()[0] || '').split(';')[0], to = r.headers.get('location');
+    // The complete way via the SSO provider, on request with a one-time link. Returns { cookie, message }
+    async sso(link) {
+      let r = link ? await fetch(url + '/auth/link/start', { method: 'POST', headers: { 'X-MDN': '1', 'Accept-Language': 'en' }, body: JSON.stringify({ token: link.split('#')[1] }) })
+        : await fetch(url + '/auth/oidc/start', { redirect: 'manual', headers: { 'Accept-Language': 'en' } });
+      if (link && !r.ok) return { message: (await r.json()).error };
+      const state = (r.headers.getSetCookie()[0] || '').split(';')[0], to = link ? (await r.json()).url : r.headers.get('location');
       if (to.startsWith('/')) return { message: decodeURIComponent((r.headers.getSetCookie().join().match(/mdn_msg=([^;]*)/) || [])[1] || '') };
       r = await fetch(to, { redirect: 'manual' });
       r = await fetch(r.headers.get('location'), { redirect: 'manual', headers: { cookie: state, 'Accept-Language': 'en' } });

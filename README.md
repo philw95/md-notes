@@ -172,7 +172,7 @@ docker compose up -d
 ```
 
 The editor is then available at `http://<server>:3000`. On your first visit you create the **first administrator** (or sign in directly via SSO –
-whoever comes first becomes the admin).
+whoever comes first becomes the admin, unless `OIDC_ADMIN_GROUP` is set: then only members of that group do).
 
 Everything is stored next to `docker-compose.yml`:
 
@@ -194,7 +194,7 @@ docker compose pull && docker compose up -d
 ```
 
 If you would rather decide yourself when a new version is installed, enter a fixed version in `docker-compose.yml` instead of `latest`, e.g. `ghcr.io/philw95/md-notes:1.0.2`.
-All versions are listed under [Releases](https://github.com/philw95/md-notes/releases).
+All versions are listed under [Releases](https://github.com/philw95/md-notes/releases), and the [changelog](CHANGELOG.md) says what changed.
 
 **Have you built the image yourself so far?** Then replace the line `build: .` in your `docker-compose.yml` with `image: ghcr.io/philw95/md-notes:latest` and run the command above.
 
@@ -388,7 +388,8 @@ Notes are never translated. The welcome note is created in the language of the f
 - **Content:** HTML in notes is sanitised (DOMPurify). Scripts, forms, `<style>`, embedded pages, elements covering the whole page and IDs of the app are not possible in notes.
   As a second layer of protection, the browser only runs scripts of this app (Content Security Policy). If a service in front of it changes the page, e.g. Cloudflare
   “Rocket Loader”, turn that feature off there.
-- **SSO:** existing accounts are only linked via an email address entered by an administrator (not one entered by the user or not confirmed by the provider). SSO accounts can’t
+- **SSO:** existing accounts are only linked via a one-time link or via an email address entered by an administrator (not one entered by the user or not confirmed by the provider).
+  If people can change their address at the provider themselves, turn off linking by email address (`OIDC_LINK_EMAIL=false`). SSO accounts can’t
   give themselves a password, only an administrator can. If you block someone at the provider, their open session in MD Notes stays valid (at most `SESSION_DAYS` after signing in).
   To make it effective immediately, also deactivate them in the user management.
 - **Initial setup:** as long as there is no user, the first visitor can create the administrator. So set `ADMIN_USER`/`ADMIN_PASS` or complete the setup right after the start,
@@ -425,7 +426,7 @@ Files and folders starting with a dot (`.git`, `.trash`, `.gitignore` …) can n
 | Editor        | create, change and delete notes, folders and images, restore versions |
 | Viewer        | only read, search, view versions, download                   |
 
-Open the user management in the bottom left via your name → **Users**. There you can create users, change roles, reset passwords, and deactivate or delete accounts.
+Open the user management in the bottom left via your name → **Users**. There you can create users, change roles, reset passwords, create [one-time links for SSO](#login-via-oidc--sso), and deactivate or delete accounts.
 Every user can change their name, email, password, language, two-factor authentication and passkeys under **My account**.
 Every email address can only belong to one account.
 
@@ -585,8 +586,12 @@ Test the sign-in in a private window afterwards while you are still signed in.
 **Allow SSO only:** see [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods). In the app this is only possible once you are signed in as an administrator with the current SSO
 settings yourself.
 
-- **Link an existing account with SSO:** an administrator enters the email address that the provider also knows and confirms in the user management (not under *My account*).
-  At the first SSO sign-in both are linked, and the role and private notes are kept. Without this address, a new account is created.
+- **Link an existing account with SSO:** in the user management, an administrator chooses **⋯ → Create one-time link** and sends the link to the person. They open it, sign in via SSO,
+  and from then on the account with its role and private notes belongs to them. The link works once and for 7 days, and a new one replaces it. For new users without a password, it appears
+  right after creating them. Whoever already got an account of their own through SSO needs that one to be deleted first.
+- **Link via the email address:** this also works without a link if an administrator has entered the address that the provider knows and confirms (not under *My account*). It relies on
+  the provider really checking addresses. If you don’t need it, turn it off under **SSO** or with `OIDC_LINK_EMAIL=false`. Authentik reports addresses as not confirmed by default since
+  version 2025.10, so only the one-time link works there. Without either of them, a new account is created.
   If another account already has the address (e.g. because its user entered it), the new account has no email address. An administrator can change that in the user management.
 - **Nobody can get in any more** (provider down, wrong SSO data): allow the other ways on the server again, see [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods).
 
@@ -599,13 +604,15 @@ settings yourself.
 | `OIDC_SCOPES`         | Default `openid profile email`                                     |
 | `OIDC_USERNAME_CLAIM` | Claim for the username (default `preferred_username`)              |
 | `OIDC_GROUPS_CLAIM`   | Claim with the groups (default `groups`, e.g. `realm_access.roles` for Keycloak) |
-| `OIDC_ADMIN_GROUP`    | Members of this group become administrators (checked at every login) |
+| `OIDC_ADMIN_GROUP`    | Members of this group become administrators (checked at every login). Without it, the first SSO user of a new installation becomes the administrator |
 | `OIDC_ALLOWED_GROUPS` | Comma-separated: only these groups may sign in                     |
 | `OIDC_DEFAULT_ROLE`   | Role for new SSO users: `editor` (default) or `viewer`             |
 | `OIDC_AUTO_CREATE`    | `false`: only users created by the admin may sign in via SSO       |
+| `OIDC_LINK_EMAIL`     | `false`: don’t link existing accounts via the email address, only with one-time links (default `true`) |
 | `OIDC_AUTO_REDIRECT`  | `true`: skip the login page and go straight to SSO (`/login?local` still shows it) |
 
-How accounts are matched: at the first SSO sign-in a user is created (or – if an admin has already created a user with the same email address, confirmed by the provider – linked to it).
+How accounts are matched: at the first SSO sign-in a user is created – or an existing one is linked if the person uses a one-time link, or if an admin has already created a user with the same
+email address, confirmed by the provider.
 After that, MD Notes permanently recognises the person by their provider ID, even if the name or email changes.
 
 Technically: authorization code flow with PKCE; the ID token is checked by JWKS signature, issuer, audience, expiry and nonce.
@@ -732,6 +739,8 @@ On a Mac, use ⌘ instead of Ctrl.
 
 The image is created as soon as a version tag such as `v1.0.1` arrives on GitHub. Normal pushes without a tag don’t build anything.
 
+Before that, replace “Unreleased” in [CHANGELOG.md](CHANGELOG.md) with the version and date. The section is also the text for the release on GitHub.
+
 **On your computer** (commit all changes first). The first command increases the version in `package.json` and creates a commit and tag:
 
 ```bash
@@ -799,6 +808,7 @@ public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and 
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
                  – all local, no CDN needed
 welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)
+CHANGELOG.md     What changed in which version
 docs/            Images for this README and the script for the version badge
 test/            Tests (npm test), test/browser/ = tests in the browser
 .github/         Checks on every push, Docker image for new versions

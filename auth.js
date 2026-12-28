@@ -25,7 +25,7 @@ const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.t
 // is set, only the environment counts, and the app only shows the values.
 const OIDC_VARS = { issuer: 'OIDC_ISSUER', clientId: 'OIDC_CLIENT_ID', clientSecret: 'OIDC_CLIENT_SECRET', name: 'OIDC_NAME', scopes: 'OIDC_SCOPES',
   usernameClaim: 'OIDC_USERNAME_CLAIM', groupsClaim: 'OIDC_GROUPS_CLAIM', adminGroup: 'OIDC_ADMIN_GROUP', allowedGroups: 'OIDC_ALLOWED_GROUPS',
-  defaultRole: 'OIDC_DEFAULT_ROLE', autoCreate: 'OIDC_AUTO_CREATE', autoRedirect: 'OIDC_AUTO_REDIRECT' };
+  defaultRole: 'OIDC_DEFAULT_ROLE', autoCreate: 'OIDC_AUTO_CREATE', linkEmail: 'OIDC_LINK_EMAIL', autoRedirect: 'OIDC_AUTO_REDIRECT' };
 const oidcFromEnv = Object.values(OIDC_VARS).filter(k => (env[k] || '').trim());
 const OIDC = {
   on: true,
@@ -40,6 +40,7 @@ const OIDC = {
   allowedGroups: (env.OIDC_ALLOWED_GROUPS || '').split(',').map(s => s.trim()).filter(Boolean),
   defaultRole: ROLES.includes(env.OIDC_DEFAULT_ROLE) ? env.OIDC_DEFAULT_ROLE : 'editor',
   autoCreate: bool(env.OIDC_AUTO_CREATE, true),
+  linkEmail: bool(env.OIDC_LINK_EMAIL, true),
   autoRedirect: bool(env.OIDC_AUTO_REDIRECT, false),
   get configured() { return !!(this.on && this.issuer && this.clientId); },
   get enabled() { return this.configured && allow('sso'); },
@@ -260,6 +261,7 @@ const publicUser = u => u && ({
   prefs: u.prefs || {},
   // only the status – keys and recovery codes never leave the server through this interface
   totp: !!u.totp, passkeys: keysOf(u).length, recoveryLeft: (u.recovery || []).length, need2fa: needs2fa(u),
+  linkUntil: linkOpen(u) ? u.link.exp : null,   // a one-time link is waiting to be used
 });
 const keysOf = u => u.passkeys || [];
 const hasSecond = u => !!u.totp || keysOf(u).length > 0;
@@ -315,6 +317,26 @@ async function createUser({ username, name, email, role, password, oidc, onlyFir
   db.users.push(user);
   try { await saveUsers(); } catch (e) { db.users = db.users.filter(u => u !== user); throw e; }
   return user;
+}
+
+// ---------- One-time links ----------
+// An administrator creates a link for an account, and whoever opens it and signs in via SSO gets this account. No email address
+// has to be trusted for that. Only the hash is stored, and a new link replaces the previous one.
+
+const LINK_MS = 7 * 864e5;
+const linkOpen = u => !!u.link && u.link.exp > Date.now() && !u.oidc && !u.disabled;
+const byLink = hash => db.users.find(u => linkOpen(u) && u.link.hash === hash);
+const linkGone = () => new HttpError(410, tx('This link is no longer valid. Please ask an administrator for a new one.'));
+async function createLink(req, target, by) {
+  if (!OIDC.enabled) throw new HttpError(400, tx('SSO is not active.'));
+  if (target.oidc) throw new HttpError(409, tx('This account is already linked to SSO.'));
+  if (target.disabled) throw new HttpError(400, tx('This account is deactivated.'));
+  const token = crypto.randomBytes(24).toString('hex'), exp = Date.now() + LINK_MS;
+  target.link = { hash: sha(token), exp };
+  await saveUsers();
+  console.log(txLog`SSO: ${by.username} created a one-time link for “${target.username}”.`);
+  // After the #, so that it never gets into the logs of servers and proxies
+  return { url: `${baseUrl(req)}/login?link=1#${token}`, exp };
 }
 
 function dropSessionsOf(uid, exceptKey) {
@@ -905,7 +927,7 @@ async function saveOidc(b, by) {
     on: !!(issuer && clientId), issuer, clientId, name: oneLine(b.name, 40) || 'SSO', scopes,
     usernameClaim: oneLine(b.usernameClaim, 100) || 'preferred_username', groupsClaim: oneLine(b.groupsClaim, 200) || 'groups',
     adminGroup: oneLine(b.adminGroup), allowedGroups: oneLine(b.allowedGroups, 2000).split(',').map(s => s.trim()).filter(Boolean),
-    defaultRole: b.defaultRole === 'viewer' ? 'viewer' : 'editor', autoCreate: b.autoCreate !== false, autoRedirect: b.autoRedirect === true,
+    defaultRole: b.defaultRole === 'viewer' ? 'viewer' : 'editor', autoCreate: b.autoCreate !== false, linkEmail: b.linkEmail !== false, autoRedirect: b.autoRedirect === true,
   };
   if (!next.on && (issuer || clientId)) throw new HttpError(400, tx('Issuer URL and client ID are required.'));
   if (!scopes.split(' ').includes('openid')) throw new HttpError(400, tx('The scopes must include “openid”.'));
@@ -991,13 +1013,24 @@ function groupsOf(claims) {
   return Array.isArray(g) ? g.map(String) : [];
 }
 
-async function oidcUser(claims) {
+// link: hash of the one-time link this sign-in was started with
+async function oidcUser(claims, link) {
   const groups = groupsOf(claims);
   if (OIDC.allowedGroups.length && !groups.some(g => OIDC.allowedGroups.includes(g)))
     throw new HttpError(403, tx('Your account is not enabled for MD Notes (missing group).'));
   const iss = claims.iss, sub = String(claims.sub);
   let user = db.users.find(u => u.oidc && u.oidc.iss === iss && u.oidc.sub === sub);
-  if (!user && claims.email && claims.email_verified === true) {
+  if (link) {
+    const target = byLink(link);
+    if (!target) throw linkGone();
+    // The link stays valid here: it works as soon as the other account is out of the way
+    if (user) throw new HttpError(409, tx`You already have the account “${user.username}” in MD Notes. Ask an administrator to delete it or to remove its SSO link, then open the link again.`);
+    user = target;
+    user.oidc = { iss, sub };
+    delete user.link;
+    console.log(txLog`SSO: “${user.username}” was linked with a one-time link.`);
+  }
+  if (!user && OIDC.linkEmail && claims.email && claims.email_verified === true) {
     // link an existing account (created by the admin) via a confirmed email address
     // only email addresses entered by an administrator – otherwise someone could put a colleague's address into their
     // own account and redirect that person's first SSO sign-in to themselves
@@ -1005,7 +1038,7 @@ async function oidcUser(claims) {
     // Only possible with accounts from earlier versions – never guess whose account it is
     if (match.length > 1) throw new HttpError(403, tx('Several accounts in MD Notes have your email address. Please ask an administrator.'));
     user = match[0];
-    if (user) user.oidc = { iss, sub };
+    if (user) { user.oidc = { iss, sub }; delete user.link; }
   }
   if (!user) {
     if (!OIDC.autoCreate) throw new HttpError(403, tx('There is no user in MD Notes for this account. Please ask an administrator.'));
@@ -1018,11 +1051,14 @@ async function oidcUser(claims) {
     // otherwise anyone could lock out others that way
     const first = !db.users.length, owner = mailOwner(cleanEmail(claims.email));
     if (owner) console.log(txLog`SSO: the new account “${name}” has no email address because “${owner.username}” already has it.`);
+    // With an administrator group only the group decides. Without one, whoever comes first becomes the administrator.
+    const admin = OIDC.adminGroup ? groups.includes(OIDC.adminGroup) : first;
     user = await createUser({
       username: name, name: claims.name || name, email: owner ? '' : claims.email || '',
-      role: first ? 'admin' : (OIDC.adminGroup && groups.includes(OIDC.adminGroup) ? 'admin' : OIDC.defaultRole),
+      role: admin ? 'admin' : OIDC.defaultRole,
       oidc: { iss, sub },
     });
+    if (first && !admin) console.warn(txLog`SSO: “${name}” is the first user but not in the group “${OIDC.adminGroup}” – there is no administrator until a member of this group signs in.`);
     if (user.email && claims.email_verified !== true) user.emailBySelf = true;   // not confirmed → never use it for linking
   }
   if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
@@ -1071,11 +1107,35 @@ async function passwordOnly(req, res, user) {
   json(res, 200, { ok: true });
 }
 
+// Prepares a sign-in at the provider and returns the address there. more: what the way back needs (next, link)
+async function startOidc(req, res, more) {
+  const d = await getDiscovery();
+  const state = crypto.randomBytes(24).toString('base64url');
+  const nonce = crypto.randomBytes(24).toString('base64url');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  for (const [k, v] of pending) { if (v.exp >= Date.now()) break; pending.delete(k); }   // oldest first
+  while (pending.size > 5000) pending.delete(pending.keys().next().value);
+  pending.set(state, { verifier, nonce, ...more, exp: Date.now() + 10 * 60e3, redirect: redirectUri(req) });
+  addCookie(res, cookieStr(req, 'mdn_oidc', state, 600));
+  const q = new URLSearchParams({
+    response_type: 'code', client_id: OIDC.clientId, redirect_uri: redirectUri(req), scope: OIDC.scopes,
+    state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
+  });
+  return d.authorization_endpoint + (d.authorization_endpoint.includes('?') ? '&' : '?') + q;
+}
+function startProblem(e) {
+  console.error('OIDC:', e.message);
+  return e.mismatch ? tx('SSO is misconfigured. Please tell an administrator.') : tx('The sign-in service can’t be reached.');
+}
+
 // Public routes: /login, /auth/*. Returns true if handled.
 async function handlePublic(req, res, url, serveStatic) {
   const p = url.pathname, m = req.method;
 
   if (p === '/login' && (m === 'GET' || m === 'HEAD')) {
+    // One-time link: always show the page, even if someone is signed in or the login page is skipped otherwise
+    if (url.searchParams.has('link')) { await serveStatic('login.html'); return true; }
     if (getUser(req)) return redirect(res, safeNext(url.searchParams.get('next'))), true;
     if (OIDC.enabled && OIDC.autoRedirect && db.users.length && !url.searchParams.has('error') && !url.searchParams.has('local')) {
       return redirect(res, '/auth/oidc/start?next=' + encodeURIComponent(safeNext(url.searchParams.get('next')))), true;
@@ -1089,7 +1149,7 @@ async function handlePublic(req, res, url, serveStatic) {
     if (passkeyOnly()) try { relyingParty(req); } catch (e) { passkeyProblem = e.message; }
     // start: a password is only accepted for setting up the first passkey
     json(res, 200, { setup: db.users.length === 0, password: allow('password'), start: passkeyOnly() && !passkeyProblem, passkeyProblem,
-      passkeys: !!passkeysHere(req), passkeyLogin: allow('passkey') && !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name } : null,
+      passkeys: !!passkeysHere(req), passkeyLogin: allow('passkey') && !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name, adminGroup: !!OIDC.adminGroup } : null,
       baseUrl: general.baseUrl || null, origin: requestOrigin(req) });
     return true;
   }
@@ -1212,24 +1272,22 @@ async function handlePublic(req, res, url, serveStatic) {
 
   if (p === '/auth/oidc/start' && m === 'GET') {
     if (!OIDC.enabled) return loginError(res, tx('OIDC is not configured.')), true;
-    try {
-      const d = await getDiscovery();
-      const state = crypto.randomBytes(24).toString('base64url');
-      const nonce = crypto.randomBytes(24).toString('base64url');
-      const verifier = crypto.randomBytes(48).toString('base64url');
-      const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-      for (const [k, v] of pending) { if (v.exp >= Date.now()) break; pending.delete(k); }   // oldest first
-      while (pending.size > 5000) pending.delete(pending.keys().next().value);
-      pending.set(state, { verifier, nonce, next: safeNext(url.searchParams.get('next')), exp: Date.now() + 10 * 60e3, redirect: redirectUri(req) });
-      addCookie(res, cookieStr(req, 'mdn_oidc', state, 600));
-      const q = new URLSearchParams({
-        response_type: 'code', client_id: OIDC.clientId, redirect_uri: redirectUri(req), scope: OIDC.scopes,
-        state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
-      });
-      redirect(res, d.authorization_endpoint + (d.authorization_endpoint.includes('?') ? '&' : '?') + q);
-    } catch (e) {
-      console.error('OIDC:', e.message);
-      loginError(res, e.mismatch ? tx('SSO is misconfigured. Please tell an administrator.') : tx('The sign-in service can’t be reached.'));
+    try { redirect(res, await startOidc(req, res, { next: safeNext(url.searchParams.get('next')) })); }
+    catch (e) { loginError(res, startProblem(e)); }
+    return true;
+  }
+
+  // One-time link: /auth/link says which account it belongs to, /auth/link/start leads to the provider.
+  // It is only used up by a completed sign-in, not by opening it.
+  if ((p === '/auth/link' || p === '/auth/link/start') && m === 'POST') {
+    if (!OIDC.enabled) throw new HttpError(400, tx('SSO is not active.'));
+    const link = sha(str((await readJson(req)).token)), u = byLink(link);
+    if (!u) throw linkGone();
+    if (p === '/auth/link') json(res, 200, { username: u.username });
+    else {
+      let to;
+      try { to = await startOidc(req, res, { next: '/', link }); } catch (e) { throw new HttpError(503, startProblem(e)); }
+      json(res, 200, { url: to });
     }
     return true;
   }
@@ -1261,7 +1319,7 @@ async function handlePublic(req, res, url, serveStatic) {
           if (ui.ok) { const info = await ui.json(); if (info.sub === claims.sub) claims = { ...info, ...claims, [OIDC.groupsClaim]: claims[OIDC.groupsClaim] ?? info[OIDC.groupsClaim] }; }
         } catch {}
       }
-      const user = await oidcUser(claims);
+      const user = await oidcUser(claims, st.link);
       startSession(req, res, user, 'sso');
       redirect(res, st.next);
     } catch (e) {
@@ -1278,7 +1336,7 @@ async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
   if (p === '/api/me' && m === 'GET') {
-    json(res, 200, { user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name } : null });
+    json(res, 200, { user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
     return true;
   }
   if (p === '/api/me' && m === 'POST') {
@@ -1485,6 +1543,16 @@ async function handleApi(req, res, url, user) {
       if (!b.password && !OIDC.enabled) throw new HttpError(400, tx('Please assign a password.'));
       const u = await createUser({ username: b.username, name: b.name, email: b.email, role: b.role || 'editor', password: b.password || null });
       json(res, 201, { ok: true, user: publicUser(u) });
+      return true;
+    }
+    const lm = /^\/api\/users\/([\w-]+)\/link$/.exec(p);
+    if (lm && (m === 'POST' || m === 'DELETE')) {
+      const target = findUser(lm[1]);
+      if (!target) throw new HttpError(404, tx('User not found.'));
+      if (m === 'POST') { json(res, 201, await createLink(req, target, user)); return true; }
+      delete target.link;
+      await saveUsers();
+      json(res, 200, { ok: true });
       return true;
     }
     const mm = /^\/api\/users\/([\w-]+)$/.exec(p);

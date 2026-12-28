@@ -1,0 +1,79 @@
+# Changelog
+
+All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
+
+## [1.3.0](https://github.com/philw95/md-notes/releases/tag/v1.3.0) – 2026-12-28
+
+Security fixes, updating is recommended.
+
+**Security**
+
+- SSO: on a new installation, the first person to sign in became administrator even if `OIDC_ADMIN_GROUP` was set and they were not in that group. Now only the group decides. If you set up MD Notes via SSO, please check who is an administrator in the user management
+- Versions: signed-in users could potentially read versioned private notes of others. This is fixed, also for versions that already exist
+
+Thanks to [DunklerPhoenix](https://github.com/DunklerPhoenix) for reporting the security issues.
+
+**New**
+
+- One-time links for SSO: administrators can create a link that connects an existing account with SSO ("⋯" in the user management). It works once and for 7 days, and no email address has to be trusted
+- `OIDC_LINK_EMAIL=false` (or the tick under "SSO") turns off linking via the email address. Recommended if people can change their address at the provider themselves
+
+## [1.2.0](https://github.com/philw95/md-notes/releases/tag/v1.2.0) – 2026-12-22
+
+**New**
+
+- `LOGIN_METHODS` (or "Sign-in" in the app) sets the allowed ways to sign in: password, passkey, sso and any combination, e.g. `LOGIN_METHODS=passkey`
+- Passkeys without passwords: the password only serves to set up the first passkey and is then deleted
+
+**Changed**
+
+- `PASSWORD_LOGIN` is deprecated. It still works, the log says what to use instead (`PASSWORD_LOGIN=false` is now `LOGIN_METHODS=sso`)
+- "Sign-in" contains everything about signing in, SSO has its own window
+- "Appearance" (formerly "Choose design") starts with the colours and also contains the wrapping of code blocks
+- Windows with unsaved changes ask before closing
+
+**Fixed**
+
+- Password sessions stayed valid after setting `PASSWORD_LOGIN=false`. Sessions now end as soon as their way to sign in is no longer allowed
+- Changes in "My account" were lost when opening a passkey or 2FA window
+
+## [1.1.0](https://github.com/philw95/md-notes/releases/tag/v1.1.0) – 2026-12-22
+
+**New**
+
+- Code blocks have line numbers. They are not copied and stay in place when scrolling sideways
+- Long lines in code blocks can be wrapped: button in the status bar while editing, "⋯" menu when reading (also for viewers and on the phone). Saved per account
+
+**Changed**
+
+- `docker-compose.yml` and the guide use the ready-made image by default
+
+## [1.0.2](https://github.com/philw95/md-notes/releases/tag/v1.0.2) – 2026-12-22
+
+Fixes from a full code review. Updating is recommended.
+
+**Fixed**
+
+- Ticking a task could tick a different one (notes with tasks in callouts, quotes or comments)
+- Files with Windows line endings: live editing put text in the wrong place
+- Changes could be lost after delete + restore, after a server restart or when switching notes while offline
+- Simultaneous uploads, deletions and task ticks no longer overwrite each other
+- Rejected account changes are no longer partly applied
+- Failed saving and failed Git versions are now shown and retried
+- Every email address can only belong to one account. Existing duplicates are shown in the user management
+
+## [1.0.1](https://github.com/philw95/md-notes/releases/tag/v1.0.1) – 2026-12-22
+
+**Security**
+
+- A crafted request could block the server for a moment, even without signing in. This is fixed
+
+## [1.0.0](https://github.com/philw95/md-notes/releases/tag/v1.0.0) – 2026-12-22
+
+First release of MD Notes, a lean, self-hosted Markdown editor. Every note is a normal .md file on your server.
+
+- Edit together live, with a formatted live view
+- Private notes, users and roles
+- Passkeys, two-factor authentication and SSO (OIDC)
+- Automatic versions with Git
+- English and German

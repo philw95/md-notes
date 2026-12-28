@@ -5039,7 +5039,7 @@
         ${d.secretUnreadable ? `<div class="u-warn"><svg><use href="#i-key"/></svg><div>${tx('<b>SSO is off:</b> The saved client secret does not match the secret key on the server. Enter the previous key there or enter the secret again here.')}</div></div>` : ''}
         ${locked || !onlySso ? '' : `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>SSO is the only way into the app.</b> If something is wrong here, nobody can get in any more. Then the only fix is to set <code>LOGIN_METHODS=password,passkey,sso</code> or the correct <code>OIDC_…</code> variables on the server.')}</div></div>`}
         <div class="section-label">${tx('Provider')}</div>
-        ${text('issuer', tx('Issuer URL'), { ph: 'https://auth.example.com/application/o/mdnotes', help: d.linked && !locked ? tx`${d.linked} ${d.linked === 1 ? tx('account is') : tx('accounts are')} already linked to a provider. After a change, MD Notes only recognises linked accounts again once you remove their SSO link in the user management and an email address is entered there that the new provider confirms.` : '' })}
+        ${text('issuer', tx('Issuer URL'), { ph: 'https://auth.example.com/application/o/mdnotes', help: d.linked && !locked ? tx`${d.linked} ${d.linked === 1 ? tx('account is') : tx('accounts are')} already linked to a provider. After a change, MD Notes only recognises linked accounts again once you remove their SSO link in the user management and create a one-time link for them there.` : '' })}
         <div class="row2">
           ${text('clientId', tx('Client ID'))}
           <div class="field"><label for="so-secret">${tx`Client secret${from('clientSecret')}`}</label>
@@ -5056,6 +5056,7 @@
         </div>
         <div class="field"><label for="so-defaultRole">${tx`Role of new users${from('defaultRole')}`}</label><select id="so-defaultRole"${dis}>${(v.defaultRole === 'admin' ? ['admin'] : ['editor', 'viewer']).map(r => `<option value="${r}"${r === v.defaultRole ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
         ${check('autoCreate', tx('Create new users automatically at their first SSO sign-in'), v.autoCreate)}
+        ${check('linkEmail', `${tx('Also link existing accounts via the email address')}<small class="gi-help">${tx('Turn this off if people can change their address at the provider themselves. One-time links from the user management always work.')}</small>`, v.linkEmail)}
         <div class="section-label">${tx('Login page')}</div>
         ${text('name', tx('Text on the login button'), { ph: 'SSO' })}
         ${check('autoRedirect', tx('Skip the login page and go straight to the provider <small>(/login?local still shows it)</small>'), v.autoRedirect)}
@@ -5085,7 +5086,7 @@
     save.onclick = async () => {
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try {
-        const body = { clientSecret: val('secret') || (noSecret ? null : ''), autoCreate: on('autoCreate'), autoRedirect: on('autoRedirect'), force };
+        const body = { clientSecret: val('secret') || (noSecret ? null : ''), autoCreate: on('autoCreate'), linkEmail: on('linkEmail'), autoRedirect: on('autoRedirect'), force };
         for (const k of ['issuer', 'clientId', 'name', 'allowedGroups', 'adminGroup', 'defaultRole', 'scopes', 'usernameClaim', 'groupsClaim']) body[k] = val(k);
         const r = await api('PUT', '/api/settings/oidc', body);
         m.close(); await loadMe();
@@ -5229,7 +5230,7 @@
         <td><div class="u-name">${avatarHtml(u)}<div><b>${esc(u.name)}${u.id === state.user.id ? ` <span class="badge">${tx('You')}</span>` : ''}</b><span>${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</span></div></div></td>
         <td><select class="u-role" data-role ${u.id === state.user.id ? tx('disabled title="You can’t change your own role"') : ''}>
           ${data.roles.map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
-        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? `<span class="badge"><svg><use href="#i-key"/></svg>${tx('Password')}</span>` + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : u.need2fa && !u.passkeys ? `<span class="badge" title="${tx('Will be set up the next time they sign in with a password')}">${tx('2FA pending')}</span>` : '') : ''}${u.startPassword ? `<span class="badge" title="${tx('The password only serves to set up the first passkey')}"><svg><use href="#i-key"/></svg>${tx('Passkey pending')}</span>` : ''}${u.passkeys ? `<span class="badge ok"><svg><use href="#i-passkey"/></svg>${u.passkeys > 1 ? u.passkeys + ' Passkeys' : 'Passkey'}</span>` : ''}${u.disabled ? `<span class="badge off">${tx('deactivated')}</span>` : ''}</div></td>
+        <td><div class="u-badges">${u.sso ? `<span class="badge sso"><svg><use href="#i-shield"/></svg>${esc(data.oidc?.name || 'SSO')}</span>` : ''}${u.hasPassword ? `<span class="badge"><svg><use href="#i-key"/></svg>${tx('Password')}</span>` + (u.totp ? '<span class="badge ok"><svg><use href="#i-shield"/></svg>2FA</span>' : u.need2fa && !u.passkeys ? `<span class="badge" title="${tx('Will be set up the next time they sign in with a password')}">${tx('2FA pending')}</span>` : '') : ''}${u.startPassword ? `<span class="badge" title="${tx('The password only serves to set up the first passkey')}"><svg><use href="#i-key"/></svg>${tx('Passkey pending')}</span>` : ''}${u.passkeys ? `<span class="badge ok"><svg><use href="#i-passkey"/></svg>${u.passkeys > 1 ? u.passkeys + ' Passkeys' : 'Passkey'}</span>` : ''}${u.linkUntil ? `<span class="badge" title="${tx`Valid until ${esc(fmtDate(u.linkUntil))}`}"><svg><use href="#i-link"/></svg>${tx('Link pending')}</span>` : ''}${u.disabled ? `<span class="badge off">${tx('deactivated')}</span>` : ''}</div></td>
         <td class="u-last">${u.lastLogin ? esc(relTime(u.lastLogin)) : tx('never')}</td>
         <td style="text-align:right"><button class="icon-btn" data-more title="${tx('Actions')}"><svg><use href="#i-dots"/></svg></button></td>
       </tr>`).join('');
@@ -5261,6 +5262,10 @@
         const ok = await dialog({ title: tx('Reset 2FA?'), text: tx`“${u.name}” is signed out everywhere. Authenticator app, passkeys and recovery codes are removed. ${u.need2fa ? tx('Two-factor authentication is set up again at the next sign-in; until then') : tx('After that')} only the password protects the account. Only do this if you are sure that the request really comes from this person.`, ok: tx('Reset'), danger: true });
         if (ok) patchUser(u, { reset2fa: true }, tx('2FA reset'));
       } });
+      if (data.oidc && !u.sso && !u.disabled) items.push({ icon: 'i-link', label: u.linkUntil ? tx('New one-time link') : tx('Create one-time link'), action: () => ssoLink(u, data.oidc.name, () => openUsers()) });
+      if (u.linkUntil) items.push({ icon: 'i-x', label: tx('Withdraw one-time link'), action: async () => {
+        try { await api('DELETE', `/api/users/${u.id}/link`); toast(tx('The link is no longer valid')); openUsers(); } catch (e) { toast(e.message, true); }
+      } });
       if (u.sso) items.push({ icon: 'i-shield', label: tx('Remove SSO link'), action: () => patchUser(u, { unlinkSso: true }, tx('SSO link removed')) });
       if (u.id !== state.user.id) {
         items.push(u.disabled
@@ -5288,6 +5293,23 @@
     if (pw) patchUser(u, { password: pw }, tx('Password set'));
   }
 
+  // One-time link: whoever opens it and signs in via SSO gets this account. The server can't show it a second time.
+  async function ssoLink(u, sso, done) {
+    let r;
+    try { r = await api('POST', `/api/users/${u.id}/link`); } catch (e) { toast(e.message, true); return done(); }
+    const m = modal({
+      title: tx`One-time link for “${u.name}”`, onClose: done,
+      body: `<div class="field"><div class="so-copy"><input id="ulUrl" value="${esc(r.url)}" readonly aria-label="${tx('One-time link')}"><button class="btn" type="button" data-copy>${tx('Copy')}</button></div>
+          <div class="help">${tx`Send this link to the person. They open it and sign in with ${esc(sso)}, and from then on the account belongs to them. It works once and until ${esc(fmtDate(r.exp))}.`}</div></div>
+        <div class="u-warn"><svg><use href="#i-key"/></svg><div>${tx('<b>Whoever uses the link first gets the account.</b> So only send it to the person directly. It is not shown again, but you can create a new one at any time.')}</div></div>`,
+      foot: `<button class="btn primary" data-ok>${tx('Close')}</button>`,
+    });
+    const q = s => m.box.querySelector(s);
+    q('#ulUrl').onfocus = e => e.target.select();
+    q('[data-copy]').onclick = async () => toast(await copyText(r.url) ? tx('Copied') : tx('Copying is not possible'));
+    q('[data-ok]').onclick = m.close;
+  }
+
   function userForm(u, done) {
     const sso = state.auth.oidc, noPw = loginAllows('passkey') && !loginAllows('password');
     const m = modal({
@@ -5299,10 +5321,10 @@
         </div>
         <div class="row2">
           <div class="field"><label>${tx('Email')}</label><input id="uEmail" type="email" value="${esc(u?.email || '')}">
-            ${sso && !u ? `<div class="help">${tx`If the person signs in via ${esc(sso.name)} with this (confirmed) email, the account is linked automatically.`}</div>` : ''}</div>
+            ${sso?.linkEmail && !u ? `<div class="help">${tx`If the person signs in via ${esc(sso.name)} with this (confirmed) email, the account is linked automatically.`}</div>` : ''}</div>
           <div class="field"><label>${tx('Role')}</label><select id="uRole">${['editor', 'viewer', 'admin'].map(r => `<option value="${r}" ${(u?.role || 'editor') === r ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></div>
         </div>
-        ${u ? '' : `<div class="field"><label>${noPw ? tx('Password for the first sign-in') : tx('Password')}${sso ? ` ${tx`(optional if only ${esc(sso.name)} is used)`}` : ''}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="${tx('at least 8 characters')}"><div class="help">${noPw ? tx('The person sets up their first passkey with it. After that, it is deleted.') : state.auth.require2fa === 'all' ? tx('The person sets up two-factor authentication at their first sign-in.') : state.auth.require2fa === 'off' ? tx('Two-factor authentication is optional for everyone, including administrators.') : tx('Administrators set up two-factor authentication at their first sign-in; for others it is optional.')}</div></div>`}`,
+        ${u ? '' : `<div class="field"><label>${noPw ? tx('Password for the first sign-in') : tx('Password')}${sso ? ` ${tx`(optional – otherwise you get a one-time link for ${esc(sso.name)})`}` : ''}</label><input id="uPass" type="password" autocomplete="new-password" placeholder="${tx('at least 8 characters')}"><div class="help">${noPw ? tx('The person sets up their first passkey with it. After that, it is deleted.') : state.auth.require2fa === 'all' ? tx('The person sets up two-factor authentication at their first sign-in.') : state.auth.require2fa === 'off' ? tx('Two-factor authentication is optional for everyone, including administrators.') : tx('Administrators set up two-factor authentication at their first sign-in; for others it is optional.')}</div></div>`}`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${u ? tx('Save') : tx('Create')}</button>`,
     });
     if (u && u.id === state.user.id) $('#uRole').disabled = true;
@@ -5312,7 +5334,10 @@
       if (!(u && u.id === state.user.id)) body.role = $('#uRole').value;
       try {
         if (u) await api('PATCH', '/api/users/' + u.id, body);
-        else await api('POST', '/api/users', { ...body, password: $('#uPass').value });
+        else {
+          const password = $('#uPass').value, r = await api('POST', '/api/users', { ...body, password });
+          if (sso && !password) { m.close(); toast(tx('User created')); return ssoLink(r.user, sso.name, done); }   // otherwise there is no way in yet
+        }
         m.close(); toast(u ? tx('Saved') : tx('User created')); done();
         if (u && u.id === state.user.id) loadMe();
       } catch (e) { m.err(e.message); }

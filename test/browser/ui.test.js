@@ -395,3 +395,30 @@ ui('Appearance: also contains the wrapping of code blocks, Cancel takes everythi
   await menu(page, 'Appearance'); await page.click('[data-wrap=on]'); await page.click('.m-foot [data-save]');
   await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.codeWrap === true, 'saved');
 });
+
+ui('One-time link: create a user without a password, the person gets the account via SSO', async open => {
+  const [s, idp] = await Promise.all([startServer(), startIdp()]), admin = await s.setupAdmin();
+  const sso = more => s.put('/api/settings/oidc', { issuer: idp.url, clientId: idp.clientId, clientSecret: idp.secret, name: 'Company', ...more }, admin.cookie);
+  await sso();
+  const page = await open(s, admin.cookie);
+  await menu(page, 'Users');
+  await page.click('[data-add]');
+  await page.fill('#uUser', 'bob'); await page.fill('#uName', 'Bob');
+  await page.click('[data-save]');
+  const url = await page.inputValue('#ulUrl');
+  await page.click('[data-ok]');
+  await page.waitForSelector('.u-badges >> text=Link pending');
+
+  const other = await open(s);
+  await sso({ autoRedirect: true });   // skips the login page, but not with a link
+  await other.goto(url);
+  await other.waitForSelector('text=Link your account');
+  assert.match(await other.textContent('#sub'), /“bob”/);
+  await other.click('#ssoBtn');
+  await other.waitForSelector('#dashboard h1');
+  assert.equal(await other.evaluate(async () => (await (await fetch('/api/me')).json()).user.username), 'bob');
+
+  await other.goto(url);   // used up: says so and shows the normal page
+  await other.waitForSelector('#err >> text=no longer valid');
+  await other.waitForSelector('#form:not([hidden])');
+});

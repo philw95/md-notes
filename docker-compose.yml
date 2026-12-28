@@ -63,6 +63,7 @@ services:
       # - OIDC_ADMIN_GROUP=notes-admins  # members become administrators
       # - OIDC_ALLOWED_GROUPS=notes      # only these groups may sign in
       # - OIDC_DEFAULT_ROLE=editor       # role of new SSO users: editor | viewer
+      # - OIDC_LINK_EMAIL=false         # link existing accounts only with one-time links, not via the email address
       # - OIDC_AUTO_REDIRECT=true        # skip the login page, go straight to SSO
 
       # --- File permissions ---

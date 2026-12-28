@@ -29,6 +29,23 @@ test('Allowed groups are enforced', async () => {
   assert.match(r.message, /missing group/);
 });
 
+test('First SSO sign-in: with an administrator group only its members become administrators', async () => {
+  const idp = await startIdp(), env = { OIDC_ISSUER: idp.url, OIDC_CLIENT_ID: idp.clientId, OIDC_CLIENT_SECRET: idp.secret, LOGIN_METHODS: 'sso' };
+  const role = async (s, sub, groups) => { idp.claims = { sub, preferred_username: sub, email: sub + '@example.com', groups }; return (await s.get('/api/me', (await s.sso()).cookie)).body.user.role; };
+  const s = await startServer({ env: { ...env, OIDC_ADMIN_GROUP: 'bosses' } });
+  assert.equal((await s.get('/auth/config')).body.oidc.adminGroup, true);
+  assert.equal(await role(s, 'early', ['team']), 'editor');
+  assert.match(s.log(), /no administrator until/);
+  assert.equal(await role(s, 'boss', ['team', 'bosses']), 'admin');
+  assert.equal(await role(s, 'early', ['team']), 'editor');
+  const member = await startServer({ env: { ...env, OIDC_ADMIN_GROUP: 'bosses' } });
+  assert.equal(await role(member, 'boss', ['bosses']), 'admin', 'a member can also be the first');
+  const none = await startServer({ env });
+  assert.equal((await none.get('/auth/config')).body.oidc.adminGroup, false);
+  assert.equal(await role(none, 'early', ['team']), 'admin', 'without a group the first one, as before');
+  assert.equal(await role(none, 'later', ['team']), 'editor');
+});
+
 test('A provider can not pretend to be another one', async () => {
   const [s, idp] = await Promise.all([startServer(), startIdp({ issuer: 'https://real-provider.example' })]), admin = await s.setupAdmin();
   for (const force of [false, true]) assert.equal((await save(s, admin, settingsFor(idp, { force }))).status, 400);
@@ -64,6 +81,93 @@ test('Accounts are only linked via an email address entered by the administrator
   idp.claims = { sub: 'sub-2', email: 'bob@example.com' };
   await s.patch('/api/users/' + bob.id, { email: 'bob@example.com' }, admin.cookie);
   assert.equal((await s.get('/api/me', (await s.sso()).cookie)).body.user.id, bob.id);
+});
+
+test('Linking via the email address can be turned off', async () => {
+  const idp = await startIdp(), s = await startServer({ env: { OIDC_ISSUER: idp.url, OIDC_CLIENT_ID: idp.clientId, OIDC_CLIENT_SECRET: idp.secret, OIDC_LINK_EMAIL: 'false' } });
+  const admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
+  await s.patch('/api/users/' + bob.id, { email: 'sso@example.com' }, admin.cookie);
+  assert.notEqual((await s.get('/api/me', (await s.sso()).cookie)).body.user.id, bob.id);
+  const app = await startServer(), boss = await app.setupAdmin();
+  await save(app, boss, settingsFor(idp));
+  assert.equal((await app.get('/api/settings/oidc', boss.cookie)).body.values.linkEmail, true, 'on by default');
+  await save(app, boss, settingsFor(idp, { linkEmail: false }));
+  assert.equal((await app.get('/api/settings/oidc', boss.cookie)).body.values.linkEmail, false);
+});
+
+test('One-time link: the account goes to whoever signs in with it, exactly once', async () => {
+  const [s, idp] = await Promise.all([startServer(), startIdp()]), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
+  const create = (id = bob.id, who = admin) => s.post(`/api/users/${id}/link`, undefined, who.cookie), me = async c => (await s.get('/api/me', c)).body.user;
+  const listed = async () => (await s.get('/api/users', admin.cookie)).body.users.find(u => u.id === bob.id);
+  assert.equal((await create()).status, 400, 'not without SSO');
+  await save(s, admin, settingsFor(idp));
+  assert.equal((await create(bob.id, bob)).status, 403, 'administrators only');
+  assert.equal((await create('nobody')).status, 404);
+
+  const old = (await create()).body.url, { url, exp } = (await create()).body, token = url.split('#')[1];
+  assert.match(url, /\/login\?link=1#[0-9a-f]{48}$/);
+  assert.ok(Math.abs(exp - Date.now() - 7 * 864e5) < 60e3);
+  assert.equal((await listed()).linkUntil, exp);
+  assert.ok(!fs.readFileSync(path.join(s.data, 'users.json'), 'utf8').includes(token) && !s.log().includes(token), 'only the hash is stored');
+  assert.match((await s.sso(old)).message, /no longer valid/, 'a new link replaces the previous one');
+  assert.match((await s.sso('x#')).message, /no longer valid/);
+  // Opening it (e.g. a preview in a chat) doesn't use it up
+  assert.equal((await s.get('/login?link=1', admin.cookie)).status, 200, 'the page also appears for people who are signed in');
+  for (let i = 0; i < 2; i++) assert.deepEqual((await s.post('/auth/link', { token })).body, { username: 'bob' });
+
+  idp.claims = { sub: 'bob-sub', email: 'other@example.com', email_verified: false };
+  assert.equal((await me((await s.sso(url)).cookie)).id, bob.id, 'without a confirmed address');
+  assert.equal((await me((await s.sso()).cookie)).id, bob.id, 'from now on also without the link');
+  assert.equal((await listed()).linkUntil, null);
+  idp.claims = { sub: 'eva-sub' };
+  assert.match((await s.sso(url)).message, /no longer valid/, 'only once');
+  assert.equal((await create()).status, 409, 'already linked');
+});
+
+test('One-time link: withdrawn, expired, deactivated, wrong group, account of their own', async () => {
+  let s = await startServer();
+  const idp = await startIdp(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), id = async r => (await s.get('/api/me', r.cookie)).body.user.id;
+  const create = async () => (await s.post(`/api/users/${bob.id}/link`, undefined, admin.cookie)).body.url;
+  await save(s, admin, settingsFor(idp, { allowedGroups: 'team' }));
+  let url = await create();
+  assert.equal((await s.request('DELETE', `/api/users/${bob.id}/link`, { cookie: admin.cookie })).status, 200);
+  assert.match((await s.sso(url)).message, /no longer valid/);
+
+  url = await create();
+  await s.patch('/api/users/' + bob.id, { disabled: true }, admin.cookie);
+  assert.match((await s.sso(url)).message, /no longer valid/);
+  assert.equal(await create(), undefined, 'not for deactivated accounts');
+  await s.patch('/api/users/' + bob.id, { disabled: false }, admin.cookie);
+
+  idp.claims = { sub: 'stranger', groups: ['others'] };
+  assert.match((await s.sso(url)).message, /missing group/, 'the link does not replace the group');
+
+  idp.claims = { sub: 'bob-sub', preferred_username: 'bob.sso' };
+  const own = await id(await s.sso());
+  assert.match((await s.sso(url)).message, /already have the account “bob\.sso”/);
+  await s.request('DELETE', '/api/users/' + own, { cookie: admin.cookie });
+
+  await s.stop();   // the link survives a restart, but not its date
+  const db = s.read('users.json'), entry = db.users.find(u => u.id === bob.id), exp = entry.link.exp;
+  entry.link.exp = Date.now() - 1000;
+  s = await startServer({ dir: s.dir, files: { 'users.json': db }, env: { SECRET_KEY: s.key } });
+  assert.match((await s.sso(url)).message, /no longer valid/, 'expired');
+  await s.stop();
+  entry.link.exp = exp;
+  s = await startServer({ dir: s.dir, files: { 'users.json': db }, env: { SECRET_KEY: s.key } });
+  assert.equal(await id(await s.sso(url)), bob.id);
+});
+
+test('One-time link: withdrawn while someone is signing in', async () => {
+  const [s, idp] = await Promise.all([startServer(), startIdp()]), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');
+  await save(s, admin, settingsFor(idp));
+  const { url } = (await s.post(`/api/users/${bob.id}/link`, undefined, admin.cookie)).body;
+  const start = await s.post('/auth/link/start', { token: url.split('#')[1] }), state = start.headers.getSetCookie()[0].split(';')[0];
+  const back = (await fetch(start.body.url, { redirect: 'manual' })).headers.get('location');
+  await s.request('DELETE', `/api/users/${bob.id}/link`, { cookie: admin.cookie });
+  const r = await fetch(back, { redirect: 'manual', headers: { cookie: state, 'Accept-Language': 'en' } });
+  assert.ok(!r.headers.getSetCookie().some(c => /^mdn_session=[^;]/.test(c)));
+  assert.equal((await s.get('/api/users', admin.cookie)).body.users.length, 2, 'no other account is created instead');
 });
 
 test('Accounts from earlier versions with the same address: shown to the administrator, SSO does not guess', async () => {

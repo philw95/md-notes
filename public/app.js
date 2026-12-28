@@ -3547,7 +3547,7 @@
           </span>
           <span><strong>${esc(w.name)}</strong><br><small>${esc(w.desc)}</small></span>
           <span class="dz-check"><svg><use href="#i-check"/></svg></span></button>`).join('')}</div>
-        <div class="dz-toc"><span class="dz-toc-lbl"><svg><use href="#i-toc"/></svg>${tx('Table of contents')}</span>
+        <div class="dz-toc dz-tocrow"><span class="dz-toc-lbl"><svg><use href="#i-toc"/></svg>${tx('Table of contents')}</span>
           <div class="seg dz-toc-seg">${TOCS.map(t => `<button type="button" data-toc="${t.id}">${esc(t.name)}</button>`).join('')}</div>
           <small class="dz-toc-note">${tx('Applies to Narrow, Normal and Wide – with “Full width” it is always collapsed.</small>')}</div>
         <div class="dz-sec">${tx('Appearance while editing')}</div>
@@ -3577,10 +3577,10 @@
     const paintToc = () => {
       const full = currentWidth() === 'voll';
       m.box.querySelectorAll('[data-toc]').forEach(b => { b.classList.toggle('on', full ? b.dataset.toc === 'collapsed' : b.dataset.toc === currentToc()); b.disabled = full; });
-      m.box.querySelector('.dz-toc').classList.toggle('locked', full);
+      m.box.querySelector('.dz-tocrow').classList.toggle('locked', full);
     };
     paintToc();
-    m.box.querySelector('.dz-toc-seg').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; setToc(b.dataset.toc); paintToc(); };
+    m.box.querySelector('.dz-tocrow .dz-toc-seg').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; setToc(b.dataset.toc); paintToc(); };
     const paintWrap = () => m.box.querySelectorAll('[data-wrap]').forEach(b => b.classList.toggle('on', b.dataset.wrap === (currentCodeWrap() ? 'on' : 'off')));
     paintWrap();
     m.box.querySelector('.dz-wrap-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCodeWrap(b.dataset.wrap === 'on'); paintWrap(); };

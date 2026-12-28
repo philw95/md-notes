@@ -327,6 +327,13 @@ ui('Version number in the icon bar, “About MD Notes” with links, can be hidd
     await page.click('#modalBox ' + button); await shown(on);
   }
   await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.showVersion === false, 'saved');
+  // The other switches in this window still do their own job
+  await menu(page, 'Appearance');
+  await page.click('[data-toc="collapsed"]'); await page.waitForSelector('[data-toc="collapsed"].on');
+  await page.click('[data-width-id="voll"]');
+  assert.deepEqual(await page.$$eval('#modalBox .dz-toc.locked', l => l.map(x => !!x.querySelector('[data-toc]'))), [true], 'only the table of contents is locked');
+  await page.click('#modalBox [data-save]');
+  await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.toc === 'collapsed', 'saved');
   const other = await open(s, bob.cookie);
   await other.waitForSelector('#dashboard h1'); await shown(false, other);
   await menu(other, 'About MD Notes');   // still there without the number

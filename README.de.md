@@ -414,8 +414,6 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   `ADMIN_USER`/`ADMIN_PASS` setzen oder die Einrichtung direkt nach dem Start erledigen, bevor die Seite öffentlich ist.
   Ist `users.json` beschädigt oder nicht lesbar, startet der Server nicht, statt die Einrichtung erneut zu öffnen.
 
-Danke an [DunklerPhoenix](https://github.com/DunklerPhoenix) für das Melden der Sicherheitslücken in Version 1.2.0.
-
 ## Private Notizen
 
 Jeder Benutzer hat oben im Dateibaum einen Bereich **🔒 Privat**. Notizen, Ordner und Bilder darin sieht **nur dieser Benutzer** –

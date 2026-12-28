@@ -406,8 +406,9 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   über die ganze Seite gelegte Elemente und IDs der App sind in Notizen nicht möglich. Als zweite Schutzschicht führt der Browser
   nur Skripte dieser App aus (Content Security Policy). Verändert ein vorgeschalteter Dienst die Seite, z. B. Cloudflare
   „Rocket Loader“, schalte diese Funktion dort ab.
-- **SSO:** Bestehende Konten werden nur über eine E-Mail-Adresse verknüpft, die ein Administrator eingetragen hat
-  (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). SSO-Konten können sich nicht selbst ein Passwort geben,
+- **SSO:** Bestehende Konten werden nur über einen Einmal-Link verknüpft oder über eine E-Mail-Adresse, die ein Administrator eingetragen hat
+  (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). Kann man seine Adresse beim Anbieter selbst ändern, schalte die
+  Verknüpfung per E-Mail aus (`OIDC_LINK_EMAIL=false`). SSO-Konten können sich nicht selbst ein Passwort geben,
   das kann nur ein Administrator. Sperrst du jemanden beim Anbieter, bleibt seine offene Sitzung in MD Notes noch gültig (höchstens
   `SESSION_DAYS` nach der Anmeldung). Damit es sofort wirkt, deaktiviere ihn zusätzlich in der Benutzerverwaltung.
 - **Ersteinrichtung:** Solange es keinen Benutzer gibt, kann der erste Besucher den Administrator anlegen. Darum
@@ -619,8 +620,12 @@ Teste die Anmeldung danach in einem privaten Fenster, solange du noch angemeldet
 **Nur noch SSO erlauben:** siehe [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods). In der App geht das erst, wenn du selbst mit den aktuellen SSO-Einstellungen als
 Administrator angemeldet bist.
 
-- **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator trägt in der Benutzerverwaltung (nicht unter *Mein Konto*) die E-Mail-Adresse ein, die auch der Anbieter
-  kennt und bestätigt. Beim ersten SSO-Login werden beide verbunden, Rolle und private Notizen bleiben. Ohne diese Adresse entsteht ein neues Konto.
+- **Bestehendes Konto mit SSO verknüpfen:** Ein Administrator wählt in der Benutzerverwaltung **⋯ → Einmal-Link erstellen** und schickt der Person den Link. Sie öffnet ihn, meldet
+  sich per SSO an, und ab dann gehört ihr das Konto samt Rolle und privaten Notizen. Der Link gilt einmal und 7 Tage lang, ein neuer ersetzt ihn. Bei neuen Benutzern ohne Passwort
+  erscheint er direkt nach dem Anlegen. Hat jemand per SSO schon ein eigenes Konto bekommen, muss das vorher gelöscht werden.
+- **Über die E-Mail-Adresse verknüpfen:** Das geht auch ohne Link, wenn ein Administrator die Adresse eingetragen hat, die der Anbieter kennt und bestätigt (nicht unter *Mein Konto*).
+  Dabei verlässt sich MD Notes darauf, dass der Anbieter Adressen wirklich prüft. Brauchst du das nicht, schalte es unter **SSO** oder mit `OIDC_LINK_EMAIL=false` aus. Authentik meldet
+  Adressen seit Version 2025.10 standardmäßig als nicht bestätigt, dort klappt also nur der Einmal-Link. Ohne beides entsteht ein neues Konto.
   Hat ein anderes Konto die Adresse schon (z. B. weil dessen Benutzer sie eingetragen hat), bekommt das neue Konto keine E-Mail-Adresse. Ein Administrator kann das in der
   Benutzerverwaltung ändern.
 - **Niemand kommt mehr hinein** (Anbieter ausgefallen, falsche SSO-Daten): Erlaube auf dem Server wieder die anderen Wege, siehe
@@ -639,10 +644,11 @@ Administrator angemeldet bist.
 | `OIDC_ALLOWED_GROUPS` | Kommagetrennt: nur diese Gruppen dürfen sich anmelden              |
 | `OIDC_DEFAULT_ROLE`   | Rolle für neue SSO-Benutzer: `editor` (Standard) oder `viewer`     |
 | `OIDC_AUTO_CREATE`    | `false`: nur vom Admin angelegte Benutzer dürfen sich per SSO anmelden |
+| `OIDC_LINK_EMAIL`     | `false`: bestehende Konten nicht über die E-Mail-Adresse verknüpfen, nur per Einmal-Link (Standard `true`) |
 | `OIDC_AUTO_REDIRECT`  | `true`: Login-Seite überspringen und direkt zum SSO weiterleiten (`/login?local` zeigt sie trotzdem) |
 
-Wie Konten zugeordnet werden: Beim ersten SSO-Login wird ein Benutzer angelegt (oder – falls ein Admin
-vorher einen Benutzer mit derselben, vom Provider bestätigten E-Mail angelegt hat – mit diesem verknüpft).
+Wie Konten zugeordnet werden: Beim ersten SSO-Login wird ein Benutzer angelegt. Ein bestehender wird verknüpft, wenn die
+Person einen Einmal-Link benutzt oder ein Admin vorher einen Benutzer mit derselben, vom Provider bestätigten E-Mail angelegt hat.
 Danach erkennt MD Notes die Person dauerhaft an ihrer Provider-ID, auch wenn sich Name oder E-Mail ändern.
 
 Technisch: Authorization Code Flow mit PKCE; das ID-Token wird per JWKS-Signatur, Issuer, Audience,

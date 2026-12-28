@@ -30,6 +30,22 @@
     $('#ssoBtn').href = '/auth/oidc/start?next=' + encodeURIComponent(next);
   }
 
+  // One-time link from an administrator: say which account it is for, then continue at the provider. If it doesn't work, the normal page follows.
+  if (params.has('link')) {
+    const token = location.hash.slice(1);
+    try {
+      const { username } = await post('/auth/link', { token });
+      $('#title').textContent = tx('Link your account');
+      $('#sub').textContent = tx`Sign in with ${cfg.oidc.name} once. After that, the account “${username}” in MD Notes belongs to you.`;
+      $('#orLine').hidden = true;
+      $('#ssoBtn').onclick = async e => {
+        e.preventDefault(); showErr('');
+        try { location.href = (await post('/auth/link/start', { token })).url; } catch (x) { showErr(x.message); }
+      };
+      return;
+    } catch (e) { showErr(e.message); }
+  }
+
   // passkeys: as the second step or to set one up · passkeyLogin: sign in directly, without username and password
   // start: passwords are turned off, yours only serves to set up the first passkey
   const K = window.Passkey, passkeys = cfg.passkeys && K.supported();

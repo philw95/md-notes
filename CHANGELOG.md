@@ -2,6 +2,13 @@
 
 All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
 
+## Unreleased
+
+**New**
+
+- The version number is shown at the bottom of the icon bar. It can be hidden under "Appearance"
+- "About MD Notes" in the account menu links to the GitHub repository and to what is new in the installed version
+
 ## [1.3.0](https://github.com/philw95/md-notes/releases/tag/v1.3.0) – 2026-12-28
 
 Security fixes, updating is recommended.

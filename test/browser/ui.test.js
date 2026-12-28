@@ -311,6 +311,28 @@ ui('Code blocks: line numbers that are not copied, long lines can be wrapped', a
   await entry('Don’t wrap long lines'); await wraps(false);
 });
 
+ui('Version number in the icon bar, “About MD Notes” with links, can be hidden', async open => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), page = await open(s, bob.cookie), { version } = require('../../package.json');
+  const shown = async (on, p = page) => p.waitForSelector('#btnVersion', { state: on ? 'visible' : 'hidden' });
+  await shown(true);
+  assert.equal(await page.textContent('#btnVersion'), 'v' + version);
+  await page.click('#btnVersion');
+  assert.match(await page.textContent('.ab-head'), new RegExp('Version ' + version.replace(/\./g, '\\.')));
+  assert.deepEqual(await page.$$eval('#modalBox a', l => l.map(a => [a.href, a.target])), ['', `/releases/tag/v${version}`].map(x => ['https://github.com/philw95/md-notes' + x, '_blank']));
+  await page.keyboard.press('Escape');
+  // Hiding: visible right away, “Cancel” takes it back, “Apply” saves it in the account
+  for (const [button, on] of [['[data-cancel]', true], ['[data-save]', false]]) {
+    await menu(page, 'Appearance');
+    await page.click('[data-version="off"]'); await shown(false);
+    await page.click('#modalBox ' + button); await shown(on);
+  }
+  await until(async () => (await s.get('/api/me', bob.cookie)).body.user.prefs.showVersion === false, 'saved');
+  const other = await open(s, bob.cookie);
+  await other.waitForSelector('#dashboard h1'); await shown(false, other);
+  await menu(other, 'About MD Notes');   // still there without the number
+  await other.waitForSelector('.ab-head');
+});
+
 ui('Passkeys only: set up the first one with the password, then choose the ways to sign in', async open => {
   let s = await startServer();
   const admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob');

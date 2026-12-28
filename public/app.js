@@ -3384,6 +3384,15 @@
   $('#btnCodeWrap').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
   $('#btnCodeWrap').addEventListener('click', () => setCodeWrap(!currentCodeWrap(), true));
   setCodeWrap((() => { try { return localStorage.getItem('mdn-codewrap') === 'on'; } catch { return false; } })());
+  // Version number in the icon bar (on by default). The number itself comes from the server with /api/me
+  let versionOn = true;
+  function setVersionShown(on) {
+    const b = $('#btnVersion'), v = state.auth?.version;
+    versionOn = on;
+    b.hidden = !on || !v;
+    b.textContent = v ? 'v' + v : '';
+  }
+  $('#btnVersion').addEventListener('click', () => openAbout());
   function setWidth(id) {
     if (!WIDTHS.some(x => x.id === id)) id = 'normal';
     document.documentElement.dataset.width = id;
@@ -3498,7 +3507,7 @@
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap() };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), version: versionOn };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -3516,6 +3525,8 @@
         <div class="dz-grid"></div>
         <div class="dz-sec">${tx('Layout')}</div>
         <div class="dz-lays">${LAYOUTS.map(layoutCard).join('')}</div>
+        <div class="dz-toc"><span class="dz-toc-lbl"><svg><use href="#i-info"/></svg>${tx('Version number in the icon bar')}</span>
+          <div class="seg dz-toc-seg dz-version-seg"><button type="button" data-version="on">${tx('Show')}</button><button type="button" data-version="off">${tx('Hide')}</button></div></div>
         <div class="dz-sec">${tx('Writing surface')}</div>
         <div class="dz-lays dz-pages">${PAGES.map(pg => `<button class="dz-lay${pg.id === currentPage() ? ' on' : ''}" data-page-id="${pg.id}" type="button">
           <span class="dz-lay-pic dz-page-${pg.id}"><i class="m"><b></b><b></b><b class="s"></b><b></b></i></span>
@@ -3544,7 +3555,7 @@
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
           <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setVersionShown(before.version); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -3573,6 +3584,9 @@
     const paintWrap = () => m.box.querySelectorAll('[data-wrap]').forEach(b => b.classList.toggle('on', b.dataset.wrap === (currentCodeWrap() ? 'on' : 'off')));
     paintWrap();
     m.box.querySelector('.dz-wrap-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCodeWrap(b.dataset.wrap === 'on'); paintWrap(); };
+    const paintVersion = () => m.box.querySelectorAll('[data-version]').forEach(b => b.classList.toggle('on', b.dataset.version === (versionOn ? 'on' : 'off')));
+    paintVersion();
+    m.box.querySelector('.dz-version-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setVersionShown(b.dataset.version === 'on'); paintVersion(); };
     m.box.querySelector('.dz-widths').onclick = e => {
       const c = e.target.closest('.dz-w'); if (!c) return;
       setWidth(c.dataset.widthId);
@@ -3598,7 +3612,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap() });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), showVersion: versionOn });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };
@@ -4662,6 +4676,7 @@
     state.user = r.user;
     state.auth = r;
     applyUserPrefs(r.user.prefs);
+    setVersionShown(r.user.prefs?.showVersion !== false);
     // The login page doesn't know the account: store the chosen language as a cookie for it
     const own = r.user.prefs?.lang;
     document.cookie = `mdn_lang=${own || ''}; Path=/; Max-Age=${own ? 31536000 : 0}; SameSite=Lax`;
@@ -4706,9 +4721,23 @@
     const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
     if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
       { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
-    items.push('-', { icon: 'i-logout', label: tx('Sign out'), action: logout });
+    items.push('-', { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
     showMenu(r.left, r.top - 8, items, { above: true });
   });
+
+  const REPO = 'https://github.com/philw95/md-notes';
+  function openAbout() {
+    const v = state.auth.version;
+    const link = (icon, url, title) => `<a class="pk-row" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><svg><use href="#${icon}"/></svg><div><b>${title}</b><span>${esc(url.replace('https://', ''))}</span></div></a>`;
+    modal({
+      title: tx('About MD Notes'),
+      body: `<div class="ab-head">${$('#railLogo').innerHTML}<div><b>MD Notes</b><span>${tx`Version ${esc(v)}`}</span></div></div>
+        <p class="tf-text">${tx('A lean, self-hosted Markdown editor. Every note is a normal .md file on your server.')}</p>
+        ${link('i-code', REPO, tx('GitHub repository'))}
+        ${link('i-tag', `${REPO}/releases/tag/v${v}`, tx('What’s new in this version'))}
+        <p class="ab-note">${tx('Free software under the MIT License')}</p>`,
+    });
+  }
 
   async function logout() {
     if (state.dirty) await save();

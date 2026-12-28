@@ -118,6 +118,8 @@
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
   - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
   Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
+- **Versionsnummer** unten in der Icon-Leiste (unter „Darstellung“ ausblendbar). Ein Klick darauf oder „Über MD Notes“ im Konto-Menü zeigt die Links zum
+  GitHub-Repository und zu den Neuerungen dieser Version
 - **Toolbar nach Herkunft geordnet:**
   - **Markdown** (CommonMark-Standard, funktioniert überall): Überschriften H1–H6 als Auswahlmenü, Fett, Kursiv,
     Code, Listen, Zitat, Link, Bild, Code-Block, Trennlinie

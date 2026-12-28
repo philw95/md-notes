@@ -1210,5 +1210,14 @@
  "Derived from the address you are using right now. Enter the public address under “Server” so that it is always the same.": "Abgeleitet von der Adresse, die du gerade benutzt. Trag unter „Server“ die öffentliche Adresse ein, damit sie immer gleich ist.",
  "Login page": "Login-Seite",
  "Sessions and devices": "Sitzungen und Geräte",
- "Saved. To use SSO, allow it under “Sign-in”.": "Gespeichert. Erlaube SSO unter „Anmeldung“, um es zu nutzen."
+ "Saved. To use SSO, allow it under “Sign-in”.": "Gespeichert. Erlaube SSO unter „Anmeldung“, um es zu nutzen.",
+ "About MD Notes": "Über MD Notes",
+ "Version {0}": "Version {0}",
+ "Version number in the icon bar": "Versionsnummer in der Icon-Leiste",
+ "Show": "Anzeigen",
+ "Hide": "Ausblenden",
+ "A lean, self-hosted Markdown editor. Every note is a normal .md file on your server.": "Ein schlanker, selbst gehosteter Markdown-Editor. Jede Notiz ist eine normale .md-Datei auf deinem Server.",
+ "GitHub repository": "GitHub-Repository",
+ "What’s new in this version": "Neu in dieser Version",
+ "Free software under the MIT License": "Freie Software unter der MIT-Lizenz"
 }

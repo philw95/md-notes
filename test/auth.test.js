@@ -18,7 +18,8 @@ test('Initial setup requires 2FA and is closed afterwards', async () => {
   assert.equal((await s.get('/auth/config')).body.setup, true);
   const admin = await s.setupAdmin();
   assert.equal(admin.recovery.length, 10);
-  assert.equal((await s.get('/api/me', admin.cookie)).body.user.role, 'admin');
+  const me = await s.get('/api/me', admin.cookie);
+  assert.deepEqual([me.body.user.role, me.body.version], ['admin', require('../package.json').version]);
   assert.equal((await s.post('/auth/setup', { username: 'x', password: 'password-123' })).status, 403);
   assert.ok(!fs.readFileSync(path.join(s.data, 'users.json'), 'utf8').includes(admin.secret), 'the 2FA key must not be stored in plain text');
 });

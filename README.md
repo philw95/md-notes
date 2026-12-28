@@ -113,6 +113,8 @@
   - **Long lines in code blocks:** on one line or wrapped
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
+- **Version number** at the bottom of the icon bar (can be hidden under “Appearance”). A click, or “About MD Notes” in the account menu, shows the links to the
+  GitHub repository and to what is new in this version
 - **Toolbar ordered by origin:**
   - **Markdown** (CommonMark standard, works everywhere): headings H1–H6 as a drop-down menu, bold, italic, code, lists, quote, link, image, code block, divider
   - **GitHub** (displayed correctly on GitHub, in Obsidian and in many other apps): strikethrough, tasks, tables (official GFM) as well as callouts,

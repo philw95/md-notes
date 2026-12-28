@@ -204,7 +204,8 @@ docker compose pull && docker compose up -d
 ```
 
 Willst du selbst entscheiden, wann eine neue Version installiert wird, trag in der `docker-compose.yml` statt `latest` eine feste Version ein,
-z. B. `ghcr.io/philw95/md-notes:1.0.2`. Alle Versionen stehen unter [Releases](https://github.com/philw95/md-notes/releases).
+z. B. `ghcr.io/philw95/md-notes:1.0.2`. Alle Versionen stehen unter [Releases](https://github.com/philw95/md-notes/releases),
+und was sich geändert hat, steht im [Changelog](CHANGELOG.md) (auf Englisch).
 
 **Hast du das Image bisher selbst gebaut?** Dann ersetze in deiner `docker-compose.yml` die Zeile `build: .` durch `image: ghcr.io/philw95/md-notes:latest` und führe
 den Befehl oben aus.
@@ -788,6 +789,8 @@ Auf dem Mac gilt jeweils ⌘ statt Strg.
 
 Das Image entsteht, sobald ein Versions-Tag wie `v1.0.1` auf GitHub ankommt. Normale Pushes ohne Tag bauen nichts.
 
+Ersetze vorher in der [CHANGELOG.md](CHANGELOG.md) „Unreleased“ durch Version und Datum. Der Abschnitt ist auch gleich der Text für das Release auf GitHub.
+
 **Am Rechner** (alle Änderungen vorher committen). Der erste Befehl erhöht die Version in der `package.json` und legt Commit und Tag an:
 
 ```bash
@@ -856,6 +859,7 @@ public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js un
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.de.md = Deutsch)
+CHANGELOG.md     Was sich in welcher Version geändert hat (auf Englisch)
 docs/            Bilder für diese README und das Skript für das Versions-Badge
 test/            Tests (npm test), test/browser/ = Tests im Browser
 .github/         Prüfungen bei jedem Push, Docker-Image bei neuen Versionen

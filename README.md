@@ -194,7 +194,7 @@ docker compose pull && docker compose up -d
 ```
 
 If you would rather decide yourself when a new version is installed, enter a fixed version in `docker-compose.yml` instead of `latest`, e.g. `ghcr.io/philw95/md-notes:1.0.2`.
-All versions are listed under [Releases](https://github.com/philw95/md-notes/releases).
+All versions are listed under [Releases](https://github.com/philw95/md-notes/releases), and the [changelog](CHANGELOG.md) says what changed.
 
 **Have you built the image yourself so far?** Then replace the line `build: .` in your `docker-compose.yml` with `image: ghcr.io/philw95/md-notes:latest` and run the command above.
 
@@ -739,6 +739,8 @@ On a Mac, use ⌘ instead of Ctrl.
 
 The image is created as soon as a version tag such as `v1.0.1` arrives on GitHub. Normal pushes without a tag don’t build anything.
 
+Before that, replace “Unreleased” in [CHANGELOG.md](CHANGELOG.md) with the version and date. The section is also the text for the release on GitHub.
+
 **On your computer** (commit all changes first). The first command increases the version in `package.json` and creates a commit and tag:
 
 ```bash
@@ -806,6 +808,7 @@ public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and 
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
                  – all local, no CDN needed
 welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)
+CHANGELOG.md     What changed in which version
 docs/            Images for this README and the script for the version badge
 test/            Tests (npm test), test/browser/ = tests in the browser
 .github/         Checks on every push, Docker image for new versions

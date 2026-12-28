@@ -1018,11 +1018,14 @@ async function oidcUser(claims) {
     // otherwise anyone could lock out others that way
     const first = !db.users.length, owner = mailOwner(cleanEmail(claims.email));
     if (owner) console.log(txLog`SSO: the new account “${name}” has no email address because “${owner.username}” already has it.`);
+    // With an administrator group only the group decides. Without one, whoever comes first becomes the administrator.
+    const admin = OIDC.adminGroup ? groups.includes(OIDC.adminGroup) : first;
     user = await createUser({
       username: name, name: claims.name || name, email: owner ? '' : claims.email || '',
-      role: first ? 'admin' : (OIDC.adminGroup && groups.includes(OIDC.adminGroup) ? 'admin' : OIDC.defaultRole),
+      role: admin ? 'admin' : OIDC.defaultRole,
       oidc: { iss, sub },
     });
+    if (first && !admin) console.warn(txLog`SSO: “${name}” is the first user but not in the group “${OIDC.adminGroup}” – there is no administrator until a member of this group signs in.`);
     if (user.email && claims.email_verified !== true) user.emailBySelf = true;   // not confirmed → never use it for linking
   }
   if (user.disabled) throw new HttpError(403, tx('This account is deactivated.'));
@@ -1089,7 +1092,7 @@ async function handlePublic(req, res, url, serveStatic) {
     if (passkeyOnly()) try { relyingParty(req); } catch (e) { passkeyProblem = e.message; }
     // start: a password is only accepted for setting up the first passkey
     json(res, 200, { setup: db.users.length === 0, password: allow('password'), start: passkeyOnly() && !passkeyProblem, passkeyProblem,
-      passkeys: !!passkeysHere(req), passkeyLogin: allow('passkey') && !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name } : null,
+      passkeys: !!passkeysHere(req), passkeyLogin: allow('passkey') && !!passkeysHere(req), oidc: OIDC.enabled ? { name: OIDC.name, adminGroup: !!OIDC.adminGroup } : null,
       baseUrl: general.baseUrl || null, origin: requestOrigin(req) });
     return true;
   }

@@ -172,7 +172,7 @@ docker compose up -d
 ```
 
 The editor is then available at `http://<server>:3000`. On your first visit you create the **first administrator** (or sign in directly via SSO –
-whoever comes first becomes the admin).
+whoever comes first becomes the admin, unless `OIDC_ADMIN_GROUP` is set: then only members of that group do).
 
 Everything is stored next to `docker-compose.yml`:
 
@@ -394,6 +394,8 @@ Notes are never translated. The welcome note is created in the language of the f
 - **Initial setup:** as long as there is no user, the first visitor can create the administrator. So set `ADMIN_USER`/`ADMIN_PASS` or complete the setup right after the start,
   before the page is public. If `users.json` is damaged or unreadable, the server does not start instead of opening the setup again.
 
+Thanks to [DunklerPhoenix](https://github.com/DunklerPhoenix) for reporting the security issues in version 1.2.0.
+
 ## Private notes
 
 Every user has a **🔒 Private** area at the top of the file tree. **Only this user** can see the notes, folders and images in it – no other users, not even administrators.
@@ -599,7 +601,7 @@ settings yourself.
 | `OIDC_SCOPES`         | Default `openid profile email`                                     |
 | `OIDC_USERNAME_CLAIM` | Claim for the username (default `preferred_username`)              |
 | `OIDC_GROUPS_CLAIM`   | Claim with the groups (default `groups`, e.g. `realm_access.roles` for Keycloak) |
-| `OIDC_ADMIN_GROUP`    | Members of this group become administrators (checked at every login) |
+| `OIDC_ADMIN_GROUP`    | Members of this group become administrators (checked at every login). Without it, the first SSO user of a new installation becomes the administrator |
 | `OIDC_ALLOWED_GROUPS` | Comma-separated: only these groups may sign in                     |
 | `OIDC_DEFAULT_ROLE`   | Role for new SSO users: `editor` (default) or `viewer`             |
 | `OIDC_AUTO_CREATE`    | `false`: only users created by the admin may sign in via SSO       |

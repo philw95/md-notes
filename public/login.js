@@ -45,8 +45,10 @@
     };
   }
 
+  const firstAdmin = () => (cfg.oidc.adminGroup ? tx`With ${cfg.oidc.name}, only members of the administrator group become administrators.`
+    : tx`Whoever signs in with ${cfg.oidc.name} first becomes the administrator.`);
   if (cfg.setup && !(cfg.password || cfg.start && !passkeyError)) {
-    if (cfg.oidc) $('#sub').textContent = tx`Whoever signs in with ${cfg.oidc.name} first becomes the administrator.`;
+    if (cfg.oidc) $('#sub').textContent = firstAdmin();
     else if (!passkeyError) showErr(tx('Only SSO is allowed here, but it is not set up. Please check the settings on the server.'));
     $('#orLine').hidden = true;
   } else if (cfg.setup) {
@@ -63,7 +65,7 @@
     if (cfg.oidc) {
       $('#orLine').textContent = tx('or directly via SSO');
       $('#hint').hidden = false;
-      $('#hint').textContent = tx`Whoever signs in with ${cfg.oidc.name} first becomes the administrator.`;
+      $('#hint').textContent = firstAdmin();
     }
   } else if (cfg.password) {
     $('#form').hidden = false;

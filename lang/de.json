@@ -918,6 +918,8 @@
  "Create administrator": "Administrator anlegen",
  "or directly via SSO": "oder direkt per SSO",
  "Whoever signs in with {0} first becomes the administrator.": "Wer sich zuerst mit {0} anmeldet, wird Administrator.",
+ "With {0}, only members of the administrator group become administrators.": "Mit {0} werden nur Mitglieder der Administrator-Gruppe Administrator.",
+ "SSO: “{0}” is the first user but not in the group “{1}” – there is no administrator until a member of this group signs in.": "SSO: „{0}“ ist der erste Benutzer, aber nicht in der Gruppe „{1}“ – einen Administrator gibt es erst, wenn sich ein Mitglied dieser Gruppe anmeldet.",
  "Sign in with your {0} account.": "Melde dich mit deinem {0}-Konto an.",
  "Sign-in failed": "Anmeldung fehlgeschlagen",
  "Enter a code from the app": "Code aus der App eingeben",

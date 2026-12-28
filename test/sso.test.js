@@ -29,6 +29,23 @@ test('Allowed groups are enforced', async () => {
   assert.match(r.message, /missing group/);
 });
 
+test('First SSO sign-in: with an administrator group only its members become administrators', async () => {
+  const idp = await startIdp(), env = { OIDC_ISSUER: idp.url, OIDC_CLIENT_ID: idp.clientId, OIDC_CLIENT_SECRET: idp.secret, LOGIN_METHODS: 'sso' };
+  const role = async (s, sub, groups) => { idp.claims = { sub, preferred_username: sub, email: sub + '@example.com', groups }; return (await s.get('/api/me', (await s.sso()).cookie)).body.user.role; };
+  const s = await startServer({ env: { ...env, OIDC_ADMIN_GROUP: 'bosses' } });
+  assert.equal((await s.get('/auth/config')).body.oidc.adminGroup, true);
+  assert.equal(await role(s, 'early', ['team']), 'editor');
+  assert.match(s.log(), /no administrator until/);
+  assert.equal(await role(s, 'boss', ['team', 'bosses']), 'admin');
+  assert.equal(await role(s, 'early', ['team']), 'editor');
+  const member = await startServer({ env: { ...env, OIDC_ADMIN_GROUP: 'bosses' } });
+  assert.equal(await role(member, 'boss', ['bosses']), 'admin', 'a member can also be the first');
+  const none = await startServer({ env });
+  assert.equal((await none.get('/auth/config')).body.oidc.adminGroup, false);
+  assert.equal(await role(none, 'early', ['team']), 'admin', 'without a group the first one, as before');
+  assert.equal(await role(none, 'later', ['team']), 'editor');
+});
+
 test('A provider can not pretend to be another one', async () => {
   const [s, idp] = await Promise.all([startServer(), startIdp({ issuer: 'https://real-provider.example' })]), admin = await s.setupAdmin();
   for (const force of [false, true]) assert.equal((await save(s, admin, settingsFor(idp, { force }))).status, 400);

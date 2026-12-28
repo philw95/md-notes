@@ -2,6 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('./helpers');
@@ -54,6 +55,19 @@ test('Shared note: others do not see the private history', async () => {
   assert.equal(all.length, 3);
   assert.equal((await versions(bob)).length, 1);
   for (const v of all) assert.ok(!JSON.stringify((await s.get(`/api/version?rev=${v.hash}&path=plan.md`, bob.cookie)).body).includes('CONFIDENTIAL'));
+});
+
+test('Versions: the hash of a private folder does not lead to the notes in it', async () => {
+  const s = await startServer({ env: { GIT: 'auto' } }), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob');
+  await write(s, alice, `.private/${alice.id}/plan.md`, 'CONFIDENTIAL'); await write(s, alice, 'open.md', 'for everyone');
+  await s.post('/api/git/commit', {}, alice.cookie);
+  const hash = what => execFileSync('git', ['-c', 'safe.directory=*', 'rev-parse', what], { cwd: s.notes, encoding: 'utf8' }).trim();
+  const version = (rev, p) => s.get(`/api/version?rev=${rev}&path=${enc(p)}`, bob.cookie);
+  const folder = hash(`HEAD:.private/${alice.id}`), all = hash('HEAD:.private'), commit = hash('HEAD');
+  for (const [rev, p] of [[folder, 'plan.md'], [folder, ''], [all, `${alice.id}/plan.md`], [all, '']])
+    for (const [r, status] of [[rev, 404], [rev.slice(0, 7), 400]]) assert.equal((await version(r, p)).status, status, `${r}:${p}`);
+  assert.equal((await version(commit, 'open.md')).body.content, 'for everyone');
+  assert.equal((await version(commit.slice(0, 7), 'open.md')).status, 400, 'only complete hashes');
 });
 
 test('Simultaneous requests do not overwrite each other', async () => {

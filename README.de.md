@@ -180,7 +180,8 @@ docker compose up -d
 ```
 
 Danach ist der Editor unter `http://<server>:3000` erreichbar. Beim ersten Aufruf legst du den
-**ersten Administrator** an (oder meldest dich direkt per SSO an – wer zuerst kommt, wird Admin).
+**ersten Administrator** an (oder meldest dich direkt per SSO an – wer zuerst kommt, wird Admin,
+außer `OIDC_ADMIN_GROUP` ist gesetzt: dann nur Mitglieder dieser Gruppe).
 
 Alles liegt neben der `docker-compose.yml`:
 
@@ -413,6 +414,8 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   `ADMIN_USER`/`ADMIN_PASS` setzen oder die Einrichtung direkt nach dem Start erledigen, bevor die Seite öffentlich ist.
   Ist `users.json` beschädigt oder nicht lesbar, startet der Server nicht, statt die Einrichtung erneut zu öffnen.
 
+Danke an [DunklerPhoenix](https://github.com/DunklerPhoenix) für das Melden der Sicherheitslücken in Version 1.2.0.
+
 ## Private Notizen
 
 Jeder Benutzer hat oben im Dateibaum einen Bereich **🔒 Privat**. Notizen, Ordner und Bilder darin sieht **nur dieser Benutzer** –
@@ -634,7 +637,7 @@ Administrator angemeldet bist.
 | `OIDC_SCOPES`         | Standard `openid profile email`                                    |
 | `OIDC_USERNAME_CLAIM` | Claim für den Benutzernamen (Standard `preferred_username`)         |
 | `OIDC_GROUPS_CLAIM`   | Claim mit den Gruppen (Standard `groups`, z. B. `realm_access.roles` bei Keycloak) |
-| `OIDC_ADMIN_GROUP`    | Mitglieder dieser Gruppe werden Administrator (wird bei jedem Login abgeglichen) |
+| `OIDC_ADMIN_GROUP`    | Mitglieder dieser Gruppe werden Administrator (wird bei jedem Login abgeglichen). Ohne sie wird bei einer neuen Installation der erste SSO-Benutzer Administrator |
 | `OIDC_ALLOWED_GROUPS` | Kommagetrennt: nur diese Gruppen dürfen sich anmelden              |
 | `OIDC_DEFAULT_ROLE`   | Rolle für neue SSO-Benutzer: `editor` (Standard) oder `viewer`     |
 | `OIDC_AUTO_CREATE`    | `false`: nur vom Admin angelegte Benutzer dürfen sich per SSO anmelden |

@@ -4968,16 +4968,21 @@
   });
 
   // ---------- Installing as an app ----------
-  // Chrome, Edge and similar browsers say when it is possible. On iPhone and iPad it only works by hand
+  // Chrome, Edge and similar browsers offer it with an event, but hold it back for a while, e.g. after the app was removed or the offer
+  // was dismissed. iPhone and iPad never offer it. On phones, the entry is therefore always there and explains how to do it by hand
   let installPrompt = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
   window.addEventListener('appinstalled', () => { installPrompt = null; });
   const isApple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(navigator.userAgent);
   function installItems() {
     const label = tx('Install as an app'), icon = 'i-download';
     if (installPrompt) return [{ icon, label, action: () => { const p = installPrompt; installPrompt = null; p.prompt(); } }];
-    if (!isApple || !isSecureContext || navigator.standalone) return [];
-    return [{ icon, label, action: () => dialog({ title: label, text: tx('Tap the share button in Safari and choose “Add to Home Screen”.'), cancel: tx('Close') }) }];
+    if (!isApple && !isAndroid || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return [];
+    const how = !isSecureContext ? tx`This is only possible if MD Notes is opened over <b>https://</b>. You are using <code>${esc(location.origin)}</code>.`
+      : isApple ? tx('Tap the share button in Safari and choose “Add to Home Screen”.')
+        : tx('Open the browser menu (⋮) and choose “Add to Home screen” or “Install app”. If it says “Open MD Notes” there, the app is still installed.');
+    return [{ icon, label, action: () => modal({ title: label, body: `<p class="tf-text">${how}</p>` }) }];
   }
 
   const REPO = 'https://github.com/philw95/md-notes';

@@ -386,6 +386,33 @@ ui('Can be installed as an app, already on the login page', async open => {
   }
 });
 
+ui('Install as an app: on a phone, the entry is there even if the browser does not offer it', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  const entry = '#menu >> text=Install as an app', phone = 'Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36';
+  await page.waitForSelector('#dashboard h1'); await page.click('#btnUser');
+  assert.equal(await page.locator(entry).count(), 0, 'computer: only if the browser offers it');
+  const as = async (secure, standalone) => {
+    await page.addInitScript(([ua, secure, standalone]) => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => ua, configurable: true });
+      Object.defineProperty(window, 'isSecureContext', { get: () => secure, configurable: true });
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = q => (q.includes('display-mode') ? { matches: standalone } : real(q));
+    }, [phone, secure, standalone]);
+    await page.reload(); await page.waitForSelector('#dashboard h1'); await page.click('#btnUser');
+  };
+  await as(true, false); await page.click(entry);
+  assert.match(await page.textContent('#modal .m-body'), /browser menu.*Add to Home screen/);
+  await as(false, false); await page.click(entry);
+  assert.match(await page.textContent('#modal .m-body'), /only possible.*https:\/\/.*http:\/\/localhost/);
+  await as(true, true);
+  assert.equal(await page.locator(entry).count(), 0, 'already running as an app');
+  // If the browser offers it, its own window opens
+  await as(true, false); await page.keyboard.press('Escape');
+  await page.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.asked = true; }; window.dispatchEvent(e); document.querySelector('#menu').hidden = true; });
+  await page.click('#btnUser'); await page.click(entry);
+  assert.equal(await page.evaluate(() => window.asked), true);
+});
+
 ui('Installed app: the bar of the phone gets the colour of the chosen design', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
   await page.setViewportSize({ width: 412, height: 915 });

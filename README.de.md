@@ -814,7 +814,8 @@ Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, 
 MD Notes bekommt dann ein eigenes Symbol und ein eigenes Fenster. Sonst ändert sich nichts: Du benutzt weiterhin deinen Server, eine Verbindung dorthin
 ist also nötig.
 
-- **Android, Windows, macOS, Linux** (Chrome, Edge und ähnliche): Konto-Menü → *Als App installieren* oder das Installieren-Symbol in der Adressleiste
+- **Android, Windows, macOS, Linux** (Chrome, Edge und ähnliche): Konto-Menü → *Als App installieren* oder das Installieren-Symbol in der Adressleiste.
+  Chrome hält sein Angebot manchmal zurück, z. B. nachdem die App entfernt wurde. Über das Browser-Menü (⋮ → *Zum Startbildschirm hinzufügen*) geht es dann trotzdem
 - **iPhone, iPad** (Safari): Teilen-Knopf → *Zum Home-Bildschirm*
 - **macOS** (Safari): *Ablage → Zum Dock hinzufügen*
 

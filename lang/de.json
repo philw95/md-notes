@@ -1257,5 +1257,7 @@
  "You can have at most {0} favourites.": "Du kannst höchstens {0} Favoriten haben.",
  "Print or save as PDF": "Drucken oder als PDF speichern",
  "Install as an app": "Als App installieren",
- "Tap the share button in Safari and choose “Add to Home Screen”.": "Tippe in Safari auf den Teilen-Knopf und wähle „Zum Home-Bildschirm“."
+ "Tap the share button in Safari and choose “Add to Home Screen”.": "Tippe in Safari auf den Teilen-Knopf und wähle „Zum Home-Bildschirm“.",
+ "This is only possible if MD Notes is opened over <b>https://</b>. You are using <code>{0}</code>.": "Das geht nur, wenn MD Notes über <b>https://</b> geöffnet ist. Du benutzt gerade <code>{0}</code>.",
+ "Open the browser menu (⋮) and choose “Add to Home screen” or “Install app”. If it says “Open MD Notes” there, the app is still installed.": "Öffne das Browser-Menü (⋮) und wähle „Zum Startbildschirm hinzufügen“ oder „App installieren“. Steht dort „MD Notes öffnen“, ist die App noch installiert."
 }

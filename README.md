@@ -756,7 +756,8 @@ Open tasks and comments in templates don’t appear on the home page, only those
 
 MD Notes then has its own icon and window. Nothing changes otherwise: you are still using your server, so a connection to it is required.
 
-- **Android, Windows, macOS, Linux** (Chrome, Edge and similar): account menu → *Install as an app*, or the install icon in the address bar
+- **Android, Windows, macOS, Linux** (Chrome, Edge and similar): account menu → *Install as an app*, or the install icon in the address bar.
+  Chrome sometimes holds back its offer, e.g. after the app was removed. The browser menu (⋮ → *Add to Home screen*) still works then
 - **iPhone, iPad** (Safari): share button → *Add to Home Screen*
 - **macOS** (Safari): *File → Add to Dock*
 

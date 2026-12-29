@@ -22,7 +22,7 @@ test('The Dockerfile copies every server module into the image', () => {
 
 test('The pages only refer to existing files', () => {
   for (const page of ['index.html', 'login.html'])
-    for (const [, src] of read('public/' + page).matchAll(/(?:src|href)="([\w/.-]+\.(?:js|css|svg))"/g))
+    for (const [, src] of read('public/' + page).matchAll(/(?:src|href)="([\w/.-]+\.(?:js|css|svg|png|webmanifest))"/g))
       assert.ok(src.endsWith('lang.js') || fs.existsSync(path.join(APP, 'public', src)), `${page}: ${src}`);   // the server provides lang.js
 });
 

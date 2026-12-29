@@ -21,12 +21,15 @@ const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
 };
+
+// Needed to install MD Notes as an app – phones and computers fetch them without being signed in
+const APP_ICONS = ['icon-192', 'icon-512', 'icon-maskable-512', 'apple-touch-icon'].map(n => `/icons/${n}.png`);
 
 const IGNORED = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
 
@@ -1209,7 +1212,7 @@ async function handle(req, res) {
     // Public: login page and sign-in routes
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;
     if (url.pathname === '/lang.js') return serveLang(req, res);
-    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg'].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
+    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg', '/manifest.webmanifest', ...APP_ICONS].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
 
     const user = auth.getUser(req);
     if (!user) {

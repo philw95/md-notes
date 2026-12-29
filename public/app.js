@@ -3540,6 +3540,12 @@
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('mdn-theme', t); } catch {}
     $('#btnTheme use').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon');
+    paintTitleBar();
+  }
+  // Title bar of the installed app (and of some phone browsers) in the colour of the page
+  function paintTitleBar() {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    $$('meta[name=theme-color]').forEach(m => { m.content = bg; });
   }
   const rerenderDiagrams = () => { if (state.current && document.querySelector('.mermaid-box') && !liveEdit) renderView(); };
   const toggleTheme = () => {
@@ -3644,6 +3650,7 @@
   function setDesign(id) {
     if (!DESIGNS.some(d => d.id === id)) id = 'standard';
     document.documentElement.dataset.design = id;
+    paintTitleBar();
     try { localStorage.setItem('mdn-design', id); } catch {}
     requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea());
     // the editor measures font widths again (Terminal/Paper use other fonts)
@@ -4956,9 +4963,22 @@
     const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
     if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
       { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
-    items.push('-', { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
+    items.push('-', ...installItems(), { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
     showMenu(r.left, r.top - 8, items, { above: true });
   });
+
+  // ---------- Installing as an app ----------
+  // Chrome, Edge and similar browsers say when it is possible. On iPhone and iPad it only works by hand
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+  window.addEventListener('appinstalled', () => { installPrompt = null; });
+  const isApple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function installItems() {
+    const label = tx('Install as an app'), icon = 'i-download';
+    if (installPrompt) return [{ icon, label, action: () => { const p = installPrompt; installPrompt = null; p.prompt(); } }];
+    if (!isApple || !isSecureContext || navigator.standalone) return [];
+    return [{ icon, label, action: () => dialog({ title: label, text: tx('Tap the share button in Safari and choose “Add to Home Screen”.'), cancel: tx('Close') }) }];
+  }
 
   const REPO = 'https://github.com/philw95/md-notes';
   function openAbout() {
@@ -5627,6 +5647,7 @@
   // ---------- Start ----------
   (async () => {
     try { await loadMe(); } catch { return; }
+    paintTitleBar();
     setView('preview');
     $('#app').classList.add('no-file');
     $('#workspace').classList.add('no-file');

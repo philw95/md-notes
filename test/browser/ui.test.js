@@ -370,6 +370,22 @@ ui('Printing: a light sheet with the whole note, afterwards everything is as bef
   assert.ok((pdf.match(/\/Type\s*\/Page\b/g) || []).length > 2);
 });
 
+ui('Can be installed as an app, already on the login page', async open => {
+  const s = await startServer(), admin = await s.setupAdmin();
+  for (const cookie of [undefined, admin.cookie]) {
+    const page = await open(s, cookie), cdp = await page.context().newCDPSession(page);
+    await page.waitForSelector(cookie ? '#dashboard h1' : '#submit');
+    const m = await cdp.send('Page.getAppManifest');
+    assert.deepEqual([m.url, m.errors], [s.url + '/manifest.webmanifest', []]);
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    assert.deepEqual(installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);   // tests always run in private windows
+    for (const i of JSON.parse(m.data).icons) {
+      const size = await page.evaluate(src => new Promise(r => { const x = new Image(); x.onload = () => r(`${x.naturalWidth}x${x.naturalHeight}`); x.onerror = () => r('missing'); x.src = src; }), i.src);
+      assert.equal(size, i.sizes);
+    }
+  }
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

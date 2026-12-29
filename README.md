@@ -39,6 +39,7 @@
   open comments and tags
 - **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
 - **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
+- **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
 - **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click
@@ -750,6 +751,16 @@ The names of the placeholders and formats are the same as in Obsidian. Everythin
 **Daily note:** if there is a template called `Daily note` (or `Tagesnotiz`), new daily notes are made from it. Your own private one goes before a shared one.
 
 Open tasks and comments in templates don’t appear on the home page, only those in the notes made from them.
+
+## Installing as an app
+
+MD Notes then has its own icon and window. Nothing changes otherwise: you are still using your server, so a connection to it is required.
+
+- **Android, Windows, macOS, Linux** (Chrome, Edge and similar): account menu → *Install as an app*, or the install icon in the address bar
+- **iPhone, iPad** (Safari): share button → *Add to Home Screen*
+- **macOS** (Safari): *File → Add to Dock*
+
+This only works if MD Notes is opened over **https://** (or on the same computer via `http://localhost`).
 
 ## Spoilers and comments
 

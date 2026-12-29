@@ -41,6 +41,7 @@
   niemand sonst kann sie sehen
 - **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
   Kommentare und Knöpfe fehlen
+- **Als App installieren** auf Handy und Computer, mit eigenem Symbol und ohne Browserleiste (siehe [Als App installieren](#als-app-installieren))
 - **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
@@ -807,6 +808,17 @@ Platzhalter und Formate heißen wie in Obsidian. Alles andere in geschweiften Kl
 **Tagesnotiz:** Gibt es eine Vorlage namens `Tagesnotiz` (oder `Daily note`), entstehen neue Tagesnotizen daraus. Deine eigene private geht einer gemeinsamen vor.
 
 Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, nur die in den daraus angelegten Notizen.
+
+## Als App installieren
+
+MD Notes bekommt dann ein eigenes Symbol und ein eigenes Fenster. Sonst ändert sich nichts: Du benutzt weiterhin deinen Server, eine Verbindung dorthin
+ist also nötig.
+
+- **Android, Windows, macOS, Linux** (Chrome, Edge und ähnliche): Konto-Menü → *Als App installieren* oder das Installieren-Symbol in der Adressleiste
+- **iPhone, iPad** (Safari): Teilen-Knopf → *Zum Home-Bildschirm*
+- **macOS** (Safari): *Ablage → Zum Dock hinzufügen*
+
+Das geht nur, wenn MD Notes über **https://** geöffnet ist (oder auf demselben Computer über `http://localhost`).
 
 ## Spoiler und Kommentare
 

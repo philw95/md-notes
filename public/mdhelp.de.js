@@ -319,10 +319,10 @@ window.MDN_HELP = [
   "group": "Extras",
   "id": "videos",
   "title": "Videos",
-  "desc": "Wie ein Bild, mit der Adresse eines Videos auf YouTube oder Vimeo. Von dort wird nichts geladen, bis jemand darauf klickt.",
+  "desc": "Wie ein Bild, mit der Adresse eines Videos auf YouTube oder Vimeo. Daraus wird ein Link mit Abspielzeichen. Von dort wird nichts geladen, bis jemand darauf klickt.",
   "md": "![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)",
   "tips": [
-   "Das Video läuft in einem kleinen Fenster, du kannst also weiterlesen und weiterschreiben. Hier in der Hilfe öffnet es sich in einem neuen Tab.",
+   "Das Video läuft in einem kleinen Fenster, du kannst also weiterlesen und weiterschreiben. Per Rechtsklick auf den Link öffnest du es auch direkt auf der Plattform. Hier in der Hilfe öffnet es sich in einem neuen Tab.",
    "Später beginnen: `&t=1m30s` am Ende bei YouTube, `#t=90s` bei Vimeo.",
    "Funktioniert auch in Obsidian (YouTube). Ein Administrator kann Videos unter „Server“ ausschalten, dann erscheint ein Link."
   ],

@@ -989,15 +989,15 @@
   }
 
   // ---------- Videos from other platforms: ![Title](https://youtu.be/…) ----------
-  // The note only contains a normal link that looks like a player. Nothing is loaded from the platform before someone clicks it.
+  // The note only contains a normal link with a play sign. Nothing is loaded from the platform before someone clicks it.
   const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform);
   const clock = s => [s / 3600, s / 60 % 60, s % 60].map(Math.floor).filter((n, i) => i || n).map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
   // title is already escaped HTML
-  function videoCard(v, title) {
+  function videoLink(v, title) {
     title ||= tx`Video on ${v.name}`;
     if (!videoAllowed(v)) return `<a href="${esc(v.page)}">${title}</a>`;
     const info = v.start ? tx`${v.name} · from ${clock(v.start)}` : v.name;
-    return `<a class="video-card" href="${esc(v.page)}" title="${tx`Play – only then is the video loaded from ${v.name}`}"><span class="vc-play"><svg><use href="#i-play"/></svg></span><span class="vc-text"><b>${title}</b><small>${info}</small></span></a>`;
+    return `<a class="video-link" href="${esc(v.page)}" title="${tx`${info} – only loaded after a click`}"><svg><use href="#i-play"/></svg>${title}</a>`;
   }
   // The player has a small window of its own outside the note: it keeps playing while the note is edited or another one is opened,
   // and pages from outside stay impossible inside notes.
@@ -1022,13 +1022,27 @@
     document.body.append(box);
     close.focus();
   }
-  // What is played is decided by the checked address, no matter which HTML is in the note. In windows
-  // (help, versions), which would cover the player, and with Ctrl etc. it stays a normal link
+  // Which video belongs to a clicked place? This is decided by the checked address, no matter which HTML is in the note.
+  // In windows (help, versions), which would cover the player, it stays a normal link
+  function videoAt(el) {
+    const a = el.closest?.('a.video-link'), v = a && !a.closest('.overlay') && MDN_VIDEO.parse(a.href);
+    return v && videoAllowed(v) ? { v, title: a.textContent.trim() || v.name } : null;
+  }
   document.addEventListener('click', e => {
-    const a = e.target.closest?.('a.video-card'), v = a && MDN_VIDEO.parse(a.href);
-    if (!v || !videoAllowed(v) || a.closest('.overlay') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const x = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && videoAt(e.target);
+    if (!x) return;
     e.preventDefault();
-    openVideo(v, a.querySelector('b')?.textContent.trim() || v.name);
+    openVideo(x.v, x.title);
+  });
+  const videoCtxItems = ({ v, title }) => [
+    { icon: 'i-play', label: tx('Open in the player'), kbd: tx('Click'), action: () => openVideo(v, title) },
+    { icon: 'i-link', label: tx`Open on ${v.name}`, action: () => window.open(v.page, '_blank', 'noopener,noreferrer') },
+    { icon: 'i-copy', label: tx('Copy address'), action: async () => { if (await copyText(v.page)) toast(tx('Copied')); } },
+  ];
+  // In the live view, the menu of the paragraph is added (see there). Shift + right-click: browser menu
+  document.addEventListener('contextmenu', e => {
+    const x = !e.defaultPrevented && !e.shiftKey && videoAt(e.target);
+    if (x) { e.preventDefault(); openCtx(e.clientX, e.clientY, videoCtxItems(x)); }
   });
   // A page from outside could take the cursor away: nobody should type a password or code while one is open
   document.addEventListener('focusin', e => { if (e.target.matches?.('input[type=password], input[autocomplete=one-time-code]')) closeVideo(); });
@@ -1038,7 +1052,7 @@
     renderer: {
       image(href, title, text) {
         const v = MDN_VIDEO.parse(href);
-        return v ? videoCard(v, text) : false;   // false: a normal image
+        return v ? videoLink(v, text) : false;   // false: a normal image
       },
       checkbox(checked) {
         const line = taskQueue.shift();
@@ -1556,13 +1570,14 @@
   $('#live').addEventListener('contextmenu', e => {
     if (e.defaultPrevented || e.shiftKey || !canWrite()) return;
     if (e.target.closest('.lv-block.editing')) return;      // the editor menu applies there
-    if (e.target.closest('a[href]:not(.wikilink):not(.hashtag):not(.video-card), img')) return; // Links/images: browser menu
+    const video = videoAt(e.target);
+    if (!video && e.target.closest('a[href]:not(.wikilink):not(.hashtag), img')) return; // Links/images: browser menu
     const bl = e.target.closest('.lv-block');
     if (!bl || !liveBlocks[+bl.dataset.i]) return;
     e.preventDefault();
     if (liveEdit) finishLiveEdit(true);
     const i = +bl.dataset.i;
-    openCtx(e.clientX, e.clientY, blockCtxItems(i));
+    openCtx(e.clientX, e.clientY, [...(video ? [...videoCtxItems(video), '-'] : []), ...blockCtxItems(i)]);
   });
 
   // ---------- Right-click on the toolbar: help for that item ----------

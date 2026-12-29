@@ -100,7 +100,7 @@
 - Task lists `- [ ]`: tick boxes directly in the preview
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
   and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
-- **Videos from YouTube and Vimeo:** `![Title](https://youtu.be/…)` shows a player. Nothing is loaded from the platform before a click, then the video runs in a small window
+- **Videos from YouTube and Vimeo:** `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video runs in a small window
   while you go on reading and writing (see [Videos](#videos))
 - Quick search **Ctrl+K** across file names and full text, including “create new note”
 - **Choose your own look** (account menu → “Appearance”):
@@ -714,7 +714,7 @@ Syntax reference: https://mermaid.js.org/intro/
 ![Title](https://vimeo.com/1084537#t=90s)
 ```
 
-Written like an image, as in Obsidian. The note shows a placeholder with the title. Only when someone clicks it is the video loaded, on YouTube via the variant with fewer cookies
+Written like an image, as in Obsidian. The note shows a link with a play sign, right-clicking it also offers to open the video on the platform. Only when someone clicks it is the video loaded, on YouTube via the variant with fewer cookies
 (`youtube-nocookie.com`), on Vimeo with “Do not track”. It plays in a small window that stays open while you edit or open another note.
 
 After the click, the platform learns the visitor’s IP address, which video it is and the address of your server (without the name of the note, YouTube requires it). If you don’t want

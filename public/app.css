@@ -293,17 +293,8 @@ kbd {
 .md input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; border: 2px solid var(--on-accent, #fff); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
 .md hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }
 .md img { max-width: 100%; border-radius: 8px; }
-/* Videos: placeholder in the note, player in a small window (below all dialogs, so that it never covers them) */
-.md a.video-card {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; width: min(100%, 560px); aspect-ratio: 16 / 9; padding: 14px 16px;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--hover); color: var(--text); text-decoration: none; overflow: hidden;
-}
-.md a.video-card:hover { border-color: var(--accent); }
-.vc-play { flex: 1; display: grid; place-items: center; min-height: 0; }
-.vc-play svg { width: 56px; height: 56px; padding: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); fill: currentColor; }
-.vc-text { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; line-height: 1.4; }
-.vc-text b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vc-text small { flex: none; color: var(--text-3); }
+/* Videos: link with a play sign in the note, player in a small window (below all dialogs, so that it never covers them) */
+.md a.video-link svg { width: 1.15em; height: 1.15em; margin-right: .3em; vertical-align: -.22em; fill: currentColor; }
 .video-box {
   position: fixed; z-index: 46; right: 18px; bottom: 56px; width: min(520px, calc(100vw - 24px)); overflow: hidden;
   border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow-lg);

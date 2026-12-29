@@ -104,7 +104,7 @@
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
-- **Videos von YouTube und Vimeo:** `![Titel](https://youtu.be/…)` zeigt einen Player. Vor einem Klick wird nichts von der Plattform geladen,
+- **Videos von YouTube und Vimeo:** `![Titel](https://youtu.be/…)` wird zu einem Link mit Play-Zeichen. Vor einem Klick wird nichts von der Plattform geladen,
   danach läuft das Video in einem kleinen Fenster, während du weiterliest und weiterschreibst (siehe [Videos](#videos))
 - Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
 - **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
@@ -762,7 +762,8 @@ Syntax-Referenz: https://mermaid.js.org/intro/
 ![Titel](https://vimeo.com/1084537#t=90s)
 ```
 
-Geschrieben wie ein Bild, so wie in Obsidian. Die Notiz zeigt einen Platzhalter mit dem Titel. Erst wenn jemand darauf klickt, wird das Video geladen,
+Geschrieben wie ein Bild, so wie in Obsidian. Die Notiz zeigt einen Link mit Play-Zeichen, per Rechtsklick lässt sich das Video auch
+direkt auf der Plattform öffnen. Erst wenn jemand auf den Link klickt, wird das Video geladen,
 bei YouTube über die Variante mit weniger Cookies (`youtube-nocookie.com`), bei Vimeo mit „Do not track“. Es läuft in einem kleinen Fenster, das offen
 bleibt, während du schreibst oder eine andere Notiz öffnest.
 

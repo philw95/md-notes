@@ -104,7 +104,7 @@
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
-- **Videos von YouTube und Vimeo:** `![Titel](https://youtu.be/…)` wird zu einem Link mit Play-Zeichen. Vor einem Klick wird nichts von der Plattform geladen,
+- **Videos von YouTube, Vimeo und PeerTube:** `![Titel](https://youtu.be/…)` wird zu einem Link mit Play-Zeichen. Vor einem Klick wird nichts von der Plattform geladen,
   danach läuft das Video in einem kleinen Fenster, während du weiterliest und weiterschreibst (siehe [Videos](#videos))
 - Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
 - **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
@@ -326,7 +326,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Anmeldung |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
-| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Plattformen, deren [Videos](#videos) in Notizen abgespielt werden können: `youtube,vimeo`, nur eine davon oder `off` | Server |
+| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Woher [Videos](#videos) in Notizen kommen dürfen: `youtube`, `vimeo` und die Namen von PeerTube-Servern, z. B. `youtube,video.example.org`, oder `off` | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
@@ -413,7 +413,7 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   nur Skripte dieser App aus (Content Security Policy). Verändert ein vorgeschalteter Dienst die Seite, z. B. Cloudflare
   „Rocket Loader“, schalte diese Funktion dort ab.
 - **Videos:** Der Player gehört nicht zur Notiz. Die App prüft die Adresse, übernimmt daraus nur die ID des Videos und die Startzeit und setzt
-  die Adresse des Players selbst zusammen. Der Browser darf nur die Player der erlaubten Plattformen laden, und zwar so eingesperrt, dass sie
+  die Adresse des Players selbst zusammen. Der Browser darf nur die Player der erlaubten Plattformen und PeerTube-Server laden, und zwar so eingesperrt, dass sie
   weder an Notizen noch an die Sitzung kommen und die Seite nicht austauschen können. Er schließt sich, sobald jemand in ein Passwortfeld geht.
 - **SSO:** Bestehende Konten werden nur über einen Einmal-Link verknüpft oder über eine E-Mail-Adresse, die ein Administrator eingetragen hat
   (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). Kann man seine Adresse beim Anbieter selbst ändern, schalte die
@@ -760,16 +760,22 @@ Syntax-Referenz: https://mermaid.js.org/intro/
 ```markdown
 ![Titel](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m30s)
 ![Titel](https://vimeo.com/1084537#t=90s)
+![Titel](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv?start=1m30s)
 ```
 
 Geschrieben wie ein Bild, so wie in Obsidian. Die Notiz zeigt einen Link mit Play-Zeichen, per Rechtsklick lässt sich das Video auch
 direkt auf der Plattform öffnen. Erst wenn jemand auf den Link klickt, wird das Video geladen,
-bei YouTube über die Variante mit weniger Cookies (`youtube-nocookie.com`), bei Vimeo mit „Do not track“. Es läuft in einem kleinen Fenster, das offen
+bei YouTube über die Variante mit weniger Cookies (`youtube-nocookie.com`), bei Vimeo mit „Do not track“ und bei PeerTube ohne
+Peer-to-Peer (Zuschauer sähen sonst gegenseitig ihre IP-Adressen). Es läuft in einem kleinen Fenster, das offen
 bleibt, während du schreibst oder eine andere Notiz öffnest.
 
 Nach dem Klick erfährt die Plattform die IP-Adresse des Besuchers, um welches Video es geht und die Adresse deines Servers (ohne den Namen der Notiz,
 YouTube verlangt das). Willst du das nicht, schalte Videos unter *Server* oder mit `VIDEO_EMBEDS=off` aus. Notizen zeigen dann einen normalen Link.
 Schon geöffnete Seiten bemerken die Änderung nach dem Neuladen.
+
+**PeerTube:** Jeder kann einen Server betreiben. Darum trägt ein Administrator die Server ein, deren Videos abgespielt werden dürfen, unter *Server*
+oder als `VIDEO_EMBEDS=youtube,vimeo,video.example.org`. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.
+Videos von allen anderen erscheinen als normaler Link.
 
 ## Spoiler und Kommentare
 

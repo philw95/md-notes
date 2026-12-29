@@ -138,11 +138,13 @@ const PLAYER = `<!DOCTYPE html><body>player<script>
 </script>`;
 ui('Videos: nothing before the click, locked-in player outside the note, keeps playing while writing', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), ID = 'aqz-KE-bpKQ', bad = 'window.attacked=1';
+  const SHORT = 'kkGMgK9ZtnKfYAgnEtQxbv';
+  await s.put('/api/settings/general', { videoEmbeds: 'youtube,vimeo,video.example.org' }, admin.cookie);
   await s.put('/api/file', { path: 'secret-name.md', content: [
     'Start', `![My <b>film</b> "x" onx=1](https://youtu.be/${ID}?t=90)`, `![](https://vimeo.com/123456789)`, `![x"><img src=x onerror=${bad}>](https://youtu.be/${ID})`,
     `![Channel](https://youtube.com.evil.example/watch?v=${ID})`,
     `<a class="video-link" id="fake" href="https://evil.example/embed"><b>Fake</b></a>`, `<a class="video-link" href="javascript:${bad}">Script</a>`,
-    `<iframe src="https://www.youtube-nocookie.com/embed/${ID}"></iframe>`, `<div id="videoBox" class="video-box">Imitation</div>`, 'End',
+    `<iframe src="https://www.youtube-nocookie.com/embed/${ID}"></iframe>`, `<div id="videoBox" class="video-box">Imitation</div>`, `![Peer](https://video.example.org/w/${SHORT}?start=5)`, `![Foreign](https://tube.example.com/w/${SHORT})`, 'End',
   ].join('\n\n') }, admin.cookie);
   const page = await open(s, admin.cookie), asked = [], players = [];
   await page.context().route(u => u.origin !== s.url, r => {
@@ -181,6 +183,12 @@ ui('Videos: nothing before the click, locked-in player outside the note, keeps p
   assert.equal(players[1].url, 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
   assert.equal(await page.locator('#videoBox').count(), 1, 'only one at a time');
 
+  await page.click('#live a.video-link >> text=Peer');
+  await until(() => players.length === 3, 'PeerTube player');
+  assert.equal(players[2].url, `https://video.example.org/videos/embed/${SHORT}?autoplay=1&p2p=0&warningTitle=0&start=5`);
+  assert.deepEqual(players[2].blocked, players[0].blocked);
+  assert.equal(await page.getAttribute('#live a:not(.video-link) >> text=Foreign', 'href'), `https://tube.example.com/w/${SHORT}`, 'other servers: only a link');
+
   // Windows of the app are above the player, and it is gone as soon as someone goes to a password field
   await menu(page, 'My account');
   const covered = () => page.evaluate(() => { const r = document.querySelector('#videoBox iframe').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('.overlay'); });
@@ -206,11 +214,11 @@ ui('Videos: nothing before the click, locked-in player outside the note, keeps p
     const out = []; document.addEventListener('securitypolicyviolation', e => out.push(e.violatedDirective));
     for (const src of list) { const f = document.createElement('iframe'); f.src = src; document.body.append(f); await new Promise(r => setTimeout(r, 100)); f.remove(); }
     return out;
-  }, ['https://evil.example/', 'https://www.youtube-nocookie.com/redirect?q=x', 'https://www.youtube.com/embed/x', 'https://vimeo.com/1', 'data:text/html,x', s.url + '/login']);
-  assert.deepEqual(refused, Array(6).fill('frame-src'));
+  }, ['https://evil.example/', 'https://www.youtube-nocookie.com/redirect?q=x', 'https://www.youtube.com/embed/x', 'https://vimeo.com/1', 'data:text/html,x', s.url + '/login', `https://tube.example.com/videos/embed/${SHORT}`, 'https://video.example.org/login', `http://video.example.org/x`]);
+  assert.deepEqual(refused, Array(9).fill('frame-src'));
   assert.equal(await page.evaluate(() => window.attacked), undefined);
   assert.equal(page.url(), s.url + '/#/secret-name.md');
-  assert.equal(players.length, 2);
+  assert.equal(players.length, 3);
 });
 
 ui('Videos turned off: only a link, the open page is reloaded', async open => {
@@ -220,12 +228,22 @@ ui('Videos turned off: only a link, the open page is reloaded', async open => {
   await page.goto(s.url + '/#/v.md'); await page.reload();
   await page.waitForSelector('#preview a.video-link');
   await menu(page, 'Server');
-  await page.selectOption('#sv-videoEmbeds', 'vimeo');
+  await page.uncheck('[data-video=youtube]');
+  await page.fill('#sv-videoEmbeds', 'video.example.org, nonsense');
+  await page.click('[data-save]');
+  await page.waitForSelector('.m-err:not([hidden]) >> text=nonsense');
+  await page.fill('#sv-videoEmbeds', 'https://video.example.org/');
   await page.click('[data-save]');
   await page.waitForSelector('#preview a:not(.video-link) >> text=Film');
   assert.equal(await page.locator('#preview img, #preview a.video-link').count(), 0);
   assert.equal(await page.getAttribute('#preview a', 'href'), 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
   assert.deepEqual(asked, []);
+  await menu(page, 'Server');
+  assert.equal(await page.inputValue('#sv-videoEmbeds'), 'video.example.org');
+  assert.deepEqual([await page.isChecked('[data-video=youtube]'), await page.isChecked('[data-video=vimeo]')], [false, true]);
+  await page.uncheck('[data-video=vimeo]'); await page.fill('#sv-videoEmbeds', '');
+  await page.click('[data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.videoEmbeds === 'off', 'everything off');
 });
 
 ui('Writing in the editor ends up in the file', async open => {

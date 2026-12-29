@@ -726,7 +726,7 @@
           <div class="img-empty"${images.length ? ' hidden' : ''}>${images.length ? tx('No image found.') : tx('No images in your notes yet – upload one in the “Upload” tab.')}</div>
         </section>
         <section class="img-pane" data-pane="link">
-          <div class="field"><label for="imgUrl">${tx('Address of the image or of a video on YouTube or Vimeo')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
+          <div class="field"><label for="imgUrl">${tx('Address of the image or of a video (YouTube, Vimeo, PeerTube)')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
           <div class="row2">
             <div class="field"><label for="imgAlt">${tx('Description')}</label><input id="imgAlt" placeholder="${tx('What does it show?')}" value="${esc(selText.split('\n')[0])}"></div>
             <div class="field"><label for="imgTitle">${tx('Title <small>(optional, shown on hover)</small>')}</label><input id="imgTitle"></div>
@@ -990,7 +990,8 @@
 
   // ---------- Videos from other platforms: ![Title](https://youtu.be/…) ----------
   // The note only contains a normal link with a play sign. Nothing is loaded from the platform before someone clicks it.
-  const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform);
+  // Never from our own address: the player is only locked in because it is another website
+  const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform) && new URL(v.embed).hostname !== location.hostname;
   const clock = s => [s / 3600, s / 60 % 60, s % 60].map(Math.floor).filter((n, i) => i || n).map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
   // title is already escaped HTML
   function videoLink(v, title) {
@@ -5216,6 +5217,9 @@
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
     const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    // One value for all platforms: “youtube,vimeo,video.example.org”
+    const videos = d.values.videoEmbeds.split(','), videoLocked = f.locked('videoEmbeds'), dis = videoLocked ? ' disabled' : '';
+    const videoCheck = (k, p) => `<label class="pw-check so-check"><input type="checkbox" data-video="${k}"${videos.includes(k) ? ' checked' : ''}${dis}> <span>${p.name}</span></label>`;
     const SOURCE = { env: tx('environment variable'), json: 'settings.json', default: tx('Default') };
     const row = (name, value, source) => `<tr><td><code>${esc(name)}</code></td><td class="sv-val">${esc(value)}</td><td>${source}</td></tr>`;
     const m = modal({
@@ -5228,8 +5232,12 @@
           ${f.select('trustProxy', tx('Reverse proxy reports the visitors’ address'), [['false', tx('No')], ['true', tx('Yes')], ['auto', tx('Only from the local network')]], tx('Affects the lock after wrong passwords. “Yes” only if the port can be reached exclusively through the proxy.'))}
         </div>
         ${d.viaProxy && d.values.trustProxy === 'false' ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>This page is served through a reverse proxy.</b> As long as this is set to “No”, all visitors count as one address: five wrong passwords from anyone slow down new devices of all users. Choose “Yes” if the port can only be reached through the proxy.')}</div></div>` : ''}
-        <div class="section-label">${tx('Notes')}</div>
-        ${f.select('videoEmbeds', tx('Play videos in notes'), [['youtube,vimeo', tx('YouTube and Vimeo')], ['youtube', tx('YouTube only')], ['vimeo', tx('Vimeo only')], ['off', tx('Off')]], tx('For <code>![Title](address)</code>. A video is only loaded after a click. The platform then learns the IP address of the visitor and the address of this server. If turned off, notes only show a link.'))}
+        <div class="section-label">${tx('Videos in notes')}</div>
+        <p class="tf-text">${tx('For <code>![Title](address)</code>. A video is only loaded after a click. Its server then learns the IP address of the visitor and the address of MD Notes. Notes only show a link to anything that is not allowed here.')}</p>
+        ${Object.entries(MDN_VIDEO.PLATFORMS).map(([k, p]) => videoCheck(k, p)).join('')}
+        <div class="field"><label for="sv-videoEmbeds">${tx('PeerTube servers')}${videoLocked ? ` <small>(${esc(d.vars.videoEmbeds)})</small>` : ''}</label>
+          <input id="sv-videoEmbeds" value="${esc(videos.filter(k => k !== 'off' && !MDN_VIDEO.PLATFORMS[k]).join(', '))}" placeholder="video.example.org, tube.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"${videoLocked ? ' readonly' : ''}>
+          <div class="help">${tx('Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.')}</div></div>
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5250,6 +5258,7 @@
     save.onclick = async () => {
       const now = { force };
       for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
+      if (!videoLocked) now.videoEmbeds = [...m.box.querySelectorAll('[data-video]:checked')].map(x => x.dataset.video).concat(el('videoEmbeds').value).filter(x => x.trim()).join() || 'off';
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try {
         await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved'));

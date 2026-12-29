@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const settings = require('./settings');
-const { PLATFORMS } = require('./public/video');
+const { platformOf } = require('./public/video');
 const i18n = require('./i18n');
 const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
@@ -1024,7 +1024,7 @@ const zlib = require('zlib');
 const staticCache = new Map(); // abs (with the language for pages) -> { key, etag, raw, gz, csp, vary }
 // Second layer of protection for the interface: the browser only runs scripts of this app. Even if something in a note
 // slips through sanitising, it doesn't run. Images may still come from anywhere, embedded pages only from the video platforms
-// that are allowed in the settings (and there only the player, see public/video.js).
+// and PeerTube servers that are allowed in the settings (and there only the player, see public/video.js).
 const htmlCsp = (raw, frames) => ["default-src 'self'",
   `script-src 'self' ${[...raw.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join(' ')}`.trim(),
   "style-src 'self' 'unsafe-inline'", 'img-src * data: blob:', 'media-src * data: blob:', "font-src 'self' data:",
@@ -1044,14 +1044,14 @@ async function serveStatic(req, res, abs) {
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Forbidden'));
   let st;
   try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Not found')); }
-  const videos = abs === path.join(PUBLIC_DIR, 'index.html') ? settings.general.videoEmbeds.split(',').filter(k => PLATFORMS[k]) : [];   // never on the login page
+  const videos = abs === path.join(PUBLIC_DIR, 'index.html') ? settings.general.videoEmbeds.split(',').map(k => platformOf(k)?.frame).filter(Boolean) : [];   // never on the login page
   const key = [st.mtimeMs, st.size, ...videos].join(':');
   const id = page ? `${l}:${abs}` : abs;
   let c = staticCache.get(id);
   if (!c || c.key !== key) {
     let raw = await fsp.readFile(abs);
     if (page) raw = Buffer.from(i18n.html(raw.toString('utf8'), l));
-    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw, videos.map(k => PLATFORMS[k].frame)) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
+    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw, videos) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
     staticCache.set(id, c);
   }
   deliver(req, res, c, path.extname(abs).toLowerCase());

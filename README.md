@@ -100,7 +100,7 @@
 - Task lists `- [ ]`: tick boxes directly in the preview
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
   and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
-- **Videos from YouTube and Vimeo:** `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video runs in a small window
+- **Videos from YouTube, Vimeo and PeerTube:** `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video runs in a small window
   while you go on reading and writing (see [Videos](#videos))
 - Quick search **Ctrl+K** across file names and full text, including “create new note”
 - **Choose your own look** (account menu → “Appearance”):
@@ -314,7 +314,7 @@ As long as the variable is **not set**, you change these values in the app, and 
 | `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Sign-in |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Sign-in |
 | `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server |
-| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Platforms whose [videos](#videos) can be played in notes: `youtube,vimeo`, only one of them or `off` | Server |
+| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Where [videos](#videos) in notes may come from: `youtube`, `vimeo` and the names of PeerTube servers, e.g. `youtube,video.example.org`, or `off` | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in |
 | `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
@@ -394,7 +394,7 @@ Notes are never translated. The welcome note is created in the language of the f
   As a second layer of protection, the browser only runs scripts of this app (Content Security Policy). If a service in front of it changes the page, e.g. Cloudflare
   “Rocket Loader”, turn that feature off there.
 - **Videos:** the player is not part of the note. The app checks the address, takes only the ID of the video and the start time from it and puts the address of the player together itself.
-  The browser may only load the players of the allowed platforms, locked in so that they can’t access notes or the session and can’t replace the page. It closes as soon as someone
+  The browser may only load the players of the allowed platforms and PeerTube servers, locked in so that they can’t access notes or the session and can’t replace the page. It closes as soon as someone
   goes to a password field.
 - **SSO:** existing accounts are only linked via a one-time link or via an email address entered by an administrator (not one entered by the user or not confirmed by the provider).
   If people can change their address at the provider themselves, turn off linking by email address (`OIDC_LINK_EMAIL=false`). SSO accounts can’t
@@ -712,13 +712,17 @@ Syntax reference: https://mermaid.js.org/intro/
 ```markdown
 ![Title](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m30s)
 ![Title](https://vimeo.com/1084537#t=90s)
+![Title](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv?start=1m30s)
 ```
 
 Written like an image, as in Obsidian. The note shows a link with a play sign, right-clicking it also offers to open the video on the platform. Only when someone clicks it is the video loaded, on YouTube via the variant with fewer cookies
-(`youtube-nocookie.com`), on Vimeo with “Do not track”. It plays in a small window that stays open while you edit or open another note.
+(`youtube-nocookie.com`), on Vimeo with “Do not track” and on PeerTube without peer-to-peer (viewers would otherwise see each other’s IP address). It plays in a small window that stays open while you edit or open another note.
 
 After the click, the platform learns the visitor’s IP address, which video it is and the address of your server (without the name of the note, YouTube requires it). If you don’t want
 that, turn videos off under *Server* or with `VIDEO_EMBEDS=off`. Notes then show a normal link. Pages that are already open notice the change after reloading.
+
+**PeerTube:** anyone can run a server, so an administrator has to enter the servers whose videos may be played, under *Server* or as `VIDEO_EMBEDS=youtube,vimeo,video.example.org`.
+Only enter servers you trust: whoever runs one decides what the player shows. Videos from all others appear as a normal link.
 
 ## Spoilers and comments
 

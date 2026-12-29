@@ -1232,5 +1232,7 @@
  "For <code>![Title](address)</code>. A video is only loaded after a click. Its server then learns the IP address of the visitor and the address of MD Notes. Notes only show a link to anything that is not allowed here.": "Für <code>![Titel](Adresse)</code>. Ein Video wird erst nach einem Klick geladen. Dessen Server erfährt dann die IP-Adresse des Besuchers und die Adresse von MD Notes. Auf alles, was hier nicht erlaubt ist, zeigen Notizen nur einen Link.",
  "PeerTube servers": "PeerTube-Server",
  "Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.": "Mit Komma getrennt. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.",
- "“{0}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.": "„{0}“ ist kein PeerTube-Server. Bitte gib Namen wie video.example.org ein, mit Komma getrennt."
+ "“{0}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.": "„{0}“ ist kein PeerTube-Server. Bitte gib Namen wie video.example.org ein, mit Komma getrennt.",
+ "Open the server settings": "Server-Einstellungen öffnen",
+ "{0} is not allowed": "{0} nicht freigegeben"
 }

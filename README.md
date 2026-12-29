@@ -722,7 +722,7 @@ After the click, the platform learns the visitor’s IP address, which video it 
 that, turn videos off under *Server* or with `VIDEO_EMBEDS=off`. Notes then show a normal link. Pages that are already open notice the change after reloading.
 
 **PeerTube:** anyone can run a server, so an administrator has to enter the servers whose videos may be played, under *Server* or as `VIDEO_EMBEDS=youtube,vimeo,video.example.org`.
-Only enter servers you trust: whoever runs one decides what the player shows. Videos from all others appear as a normal link.
+Only enter servers you trust: whoever runs one decides what the player shows. Videos from all others appear as a normal link. Administrators see a hint behind it that leads to the setting.
 
 ## Spoilers and comments
 

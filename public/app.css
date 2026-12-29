@@ -295,6 +295,9 @@ kbd {
 .md img { max-width: 100%; border-radius: 8px; }
 /* Videos: link with a play sign in the note, player in a small window (below all dialogs, so that it never covers them) */
 .md a.video-link svg { width: 1.15em; height: 1.15em; margin-right: .3em; vertical-align: -.22em; fill: currentColor; }
+.md a.video-hint { margin-left: .3em; border: 0; color: var(--text-3); font-size: .82em; }
+.md a.video-hint:hover { color: var(--text); text-decoration: underline; }
+.overlay .video-hint { display: none; }
 .video-box {
   position: fixed; z-index: 46; right: 18px; bottom: 56px; width: min(520px, calc(100vw - 24px)); overflow: hidden;
   border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow-lg);

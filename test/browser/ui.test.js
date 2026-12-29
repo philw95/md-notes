@@ -246,6 +246,35 @@ ui('Videos turned off: only a link, the open page is reloaded', async open => {
   await until(async () => (await s.get('/api/me', admin.cookie)).body.videoEmbeds === 'off', 'everything off');
 });
 
+ui('PeerTube server that is not allowed: only administrators get a hint, it leads to the setting', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), asked = [];
+  await s.put('/api/settings/general', { videoEmbeds: 'vimeo' }, admin.cookie);
+  await s.put('/api/file', { path: 'v.md', content: '![Peer](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv)\n\n![Tube](https://youtu.be/aqz-KE-bpKQ)\n\n<a class="video-hint" href="https://evil.example/">Imitation</a>' }, admin.cookie);
+  const show = async cookie => {
+    const page = await open(s, cookie);
+    await page.context().route(u => u.origin !== s.url, r => { asked.push(r.request().url()); return r.abort(); });
+    await page.goto(s.url + '/#/v.md'); await page.reload();
+    await page.waitForSelector('#preview >> text=Imitation');
+    return page;
+  };
+  const other = await show(bob.cookie);
+  assert.deepEqual(await other.locator('#preview a').allTextContents(), ['Peer', 'Tube', 'Imitation']);
+  await other.click('#preview >> text=Imitation');
+  await other.waitForTimeout(300);
+  assert.equal(await other.isVisible('#modal'), false);
+
+  const page = await show(admin.cookie);
+  assert.deepEqual(await page.locator('#preview a').allTextContents(), ['Peer', 'video.example.org is not allowed', 'Tube', 'Imitation'], 'none for YouTube, which was turned off on purpose');
+  await page.click('#preview >> text=video.example.org is not allowed');
+  await page.waitForSelector('#sv-videoEmbeds');
+  await page.waitForTimeout(100);
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.value, location.hash]), ['sv-videoEmbeds', '', '#/v.md'], 'nothing is filled in');
+  await page.keyboard.type('video.example.org'); await page.click('[data-save]');
+  await page.waitForSelector('#preview a.video-link >> text=Peer');
+  assert.deepEqual(await page.locator('#preview a').allTextContents(), ['Peer', 'Tube', 'Imitation']);
+  assert.deepEqual(asked, []);
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

@@ -993,10 +993,15 @@
   // Never from our own address: the player is only locked in because it is another website
   const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform) && new URL(v.embed).hostname !== location.hostname;
   const clock = s => [s / 3600, s / 60 % 60, s % 60].map(Math.floor).filter((n, i) => i || n).map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
+  const isAdmin = () => state.user?.role === 'admin';
   // title is already escaped HTML
   function videoLink(v, title) {
     title ||= tx`Video on ${v.name}`;
-    if (!videoAllowed(v)) return `<a href="${esc(v.page)}">${title}</a>`;
+    if (!videoAllowed(v)) {
+      // PeerTube servers have to be entered first, which is easy to overlook. YouTube and Vimeo are only off on purpose
+      const hint = isAdmin() && !MDN_VIDEO.PLATFORMS[v.platform] ? ` <a class="video-hint" href="#" title="${tx('Open the server settings')}">${tx`${v.name} is not allowed`}</a>` : '';
+      return `<a href="${esc(v.page)}">${title}</a>${hint}`;
+    }
     const info = v.start ? tx`${v.name} · from ${clock(v.start)}` : v.name;
     return `<a class="video-link" href="${esc(v.page)}" title="${tx`${info} – only loaded after a click`}"><svg><use href="#i-play"/></svg>${title}</a>`;
   }
@@ -1030,6 +1035,8 @@
     return v && videoAllowed(v) ? { v, title: a.textContent.trim() || v.name } : null;
   }
   document.addEventListener('click', e => {
+    // Only opens the settings: which server is allowed is typed in there, a note can't suggest anything
+    if (e.target.closest?.('a.video-hint')) { e.preventDefault(); if (isAdmin()) openServer('videoEmbeds'); return; }
     const x = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && videoAt(e.target);
     if (!x) return;
     e.preventDefault();
@@ -5212,7 +5219,8 @@
 
   // ---------- Server settings (administrators only) ----------
   async function reloadApp() { if (state.dirty) await save(); location.reload(); }
-  async function openServer() {
+  // field: gets the cursor
+  async function openServer(field) {
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
@@ -5250,6 +5258,7 @@
       foot: `<span class="so-state" aria-live="polite"></span>${f.buttons}`,
     });
     const q = s => m.box.querySelector(s), el = k => q('#sv-' + k), say = t => { q('.so-state').textContent = t; };
+    if (field) el(field).focus();
     q('[data-cancel]').onclick = m.close;
     const save = q('[data-save]');
     if (!save) return;

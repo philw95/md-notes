@@ -775,7 +775,7 @@ Schon geöffnete Seiten bemerken die Änderung nach dem Neuladen.
 
 **PeerTube:** Jeder kann einen Server betreiben. Darum trägt ein Administrator die Server ein, deren Videos abgespielt werden dürfen, unter *Server*
 oder als `VIDEO_EMBEDS=youtube,vimeo,video.example.org`. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.
-Videos von allen anderen erscheinen als normaler Link.
+Videos von allen anderen erscheinen als normaler Link. Administratoren sehen dahinter einen Hinweis, der zur Einstellung führt.
 
 ## Spoiler und Kommentare
 

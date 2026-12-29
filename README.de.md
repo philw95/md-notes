@@ -39,6 +39,8 @@
   (direkt abhakbar), offene Kommentare und Tags
 - **Favoriten:** Der Stern oben rechts (oder im Menü einer Notiz) heftet eine Notiz oben im Dateibaum und auf der Startseite an. Jeder hat seine eigenen,
   niemand sonst kann sie sehen
+- **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
+  Kommentare und Knöpfe fehlen
 - **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert

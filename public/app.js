@@ -1225,12 +1225,12 @@
     });
     return mermaidLoad;
   }
-  function mermaidConfig(dark) {
+  function mermaidConfig(dark, at) {
     const v = dark
       ? { primaryColor: '#2a2a40', primaryBorderColor: '#8b8bff', primaryTextColor: '#e8e6e3', lineColor: '#9a98a6', secondaryColor: '#23302b', tertiaryColor: '#24242a', textColor: '#e8e6e3', mainBkg: '#2a2a40', noteBkgColor: '#3a3420', noteTextColor: '#e8e6e3', edgeLabelBackground: '#1e1e22' }
       : { primaryColor: '#eeeefc', primaryBorderColor: '#5b5bd6', primaryTextColor: '#24221f', lineColor: '#8a857c', secondaryColor: '#e8f5ee', tertiaryColor: '#f6f4f0', textColor: '#24221f', mainBkg: '#eeeefc', noteBkgColor: '#fff6d6', noteTextColor: '#24221f', edgeLabelBackground: '#ffffff' };
     // Use the colours of the chosen design (opaque colours only – Mermaid calculates with them)
-    const cs = getComputedStyle(document.documentElement), solid = k => { const x = cs.getPropertyValue(k).trim(); return /^#[0-9a-f]{3,8}$/i.test(x) ? x : null; };
+    const cs = getComputedStyle(at), solid = k => { const x = cs.getPropertyValue(k).trim(); return /^#[0-9a-f]{3,8}$/i.test(x) ? x : null; };
     const pick = (key, cssVar) => { const c = solid(cssVar); if (c) v[key] = c; };
     pick('primaryBorderColor', '--accent'); pick('primaryTextColor', '--text'); pick('textColor', '--text'); pick('noteTextColor', '--text');
     pick('lineColor', '--text-3'); pick('primaryColor', '--code-bg'); pick('mainBkg', '--code-bg'); pick('tertiaryColor', '--sidebar'); pick('edgeLabelBackground', '--bg-elev');
@@ -1242,7 +1242,8 @@
   function prepareMermaid(root) {
     const codes = [...root.querySelectorAll('pre > code.language-mermaid')];
     if (!codes.length) return;
-    const theme = (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + ':' + (document.documentElement.dataset.design || 'standard');
+    const at = root.closest('[data-theme]') || document.documentElement;   // printing is always light
+    const theme = (at.dataset.theme === 'dark' ? 'dark' : 'light') + ':' + (document.documentElement.dataset.design || 'standard');
     const jobs = [];
     for (const code of codes) {
       const src = code.textContent.replace(/\n$/, '');
@@ -1255,7 +1256,7 @@
     }
     if (!jobs.length) return;
     loadMermaid().then(async mm => {
-      if (mermaidTheme !== theme) { mm.initialize(mermaidConfig(theme.startsWith('dark'))); mermaidTheme = theme; }
+      if (mermaidTheme !== theme) { mm.initialize(mermaidConfig(theme.startsWith('dark'), at)); mermaidTheme = theme; }
       for (const { box, src } of jobs) {
         try {
           const { svg } = await mm.render('mmd-' + (++mermaidSeq), src);
@@ -1661,6 +1662,50 @@
     if (i === null || !liveBlocks[i]) return;
     startLiveEdit(-1, { afterBlock: i });
   });
+
+  // ---------- Printing and saving as PDF ----------
+  // Prints a separate sheet with the whole note, always light and without anything of the interface. What is on the screen stays as it is.
+  let sheet = null;
+  function makeSheet() {
+    const text = cm.getValue(), html = document.documentElement;
+    sheet?.el.remove();
+    const el = document.createElement('article');
+    el.id = 'printSheet'; el.className = 'md'; el.dataset.theme = 'light'; el.dataset.design = html.dataset.design || 'standard';
+    document.body.append(el);
+    renderSnippet(text, el);
+    el.querySelectorAll('img').forEach(i => { i.loading = 'eager'; });
+    el.querySelectorAll('details').forEach(d => { d.open = true; });   // nothing can be opened on paper
+    sheet = { el, theme: null, title: null };
+  }
+  async function printNote() {
+    if (!state.current) return;
+    if (liveEdit) finishLiveEdit(false);
+    makeSheet();
+    const { el } = sheet;
+    const busy = () => el.querySelector('.mermaid-loading, .math[data-tex]:not(.math-done):not(.math-error)') || [...el.querySelectorAll('img')].some(i => !i.complete);
+    for (const end = Date.now() + 10000; el.isConnected && busy() && Date.now() < end;) await new Promise(r => setTimeout(r, 50));
+    if (el.isConnected) window.print();
+  }
+  // The browser's own menu leads here too. There is no time to wait then: diagrams come from the screen if they aren't drawn yet
+  window.addEventListener('beforeprint', () => {
+    if (!state.current) return;
+    if (!sheet) {
+      makeSheet();
+      const shown = activeRoot().querySelectorAll('.mermaid-box');
+      sheet.el.querySelectorAll('.mermaid-box').forEach((b, i) => { if (b.querySelector('.mermaid-loading') && shown[i]) b.replaceChildren(...[...shown[i].childNodes].map(n => n.cloneNode(true))); });
+    }
+    const html = document.documentElement;
+    sheet.theme = html.dataset.theme; sheet.title = document.title;
+    html.dataset.theme = 'light';
+    document.title = stripMd(basename(state.current.path));   // suggested as the file name
+  });
+  const endPrint = () => {
+    if (!sheet || sheet.theme === null) return;
+    document.documentElement.dataset.theme = sheet.theme; document.title = sheet.title;
+    sheet.el.remove(); sheet = null;
+  };
+  window.addEventListener('afterprint', endPrint);
+  window.addEventListener('pointerdown', endPrint, true);   // in case a browser doesn't report the end
 
   // ---------- Markdown help: examples of all features ----------
   function renderSnippet(md, el) {
@@ -3811,6 +3856,7 @@
     // Without the status bar (reading, viewers, phone) its switch is here
     if (state.current && state.view !== 'edit' && !$('#statusbar').offsetParent)
       items.push({ icon: 'i-wrap', label: currentCodeWrap() ? tx('Don’t wrap long lines in code blocks') : tx('Wrap long lines in code blocks'), action: () => setCodeWrap(!currentCodeWrap(), true) });
+    if (state.current) items.push({ icon: 'i-print', label: tx('Print or save as PDF'), action: printNote });
     if (state.current && !canWrite()) {
       const p = state.current.path;
       items.push('-', { icon: 'i-download', label: tx('Download as .md'), action: () => download(p) });

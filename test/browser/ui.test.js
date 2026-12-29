@@ -345,6 +345,31 @@ ui('Favourites: star in the header, file tree and home page', async open => {
   await viewer.waitForSelector('.tree-favs .fav >> text=c');
 });
 
+ui('Printing: a light sheet with the whole note, afterwards everything is as before', async open => {
+  const s = await startServer(), admin = await s.setupAdmin();
+  await s.put('/api/file', { path: 'dir/Report.md', content: '# Report\n\n<!-- @Anna\ninternal\n-->\n\n:::spoiler More\nhidden text\n:::\n\n<img src=x onerror="window.attacked=1">\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n' + 'Text '.repeat(3000) + '\n\nThe end' }, admin.cookie);
+  const page = await open(s, admin.cookie);
+  await page.evaluate(() => localStorage.setItem('mdn-theme', 'dark'));
+  await page.goto(s.url + '/#/dir/Report.md'); await page.reload();
+  await page.waitForSelector('#preview >> text=The end');
+  await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=edit]');
+  await page.click('#btnMore'); await page.click('#menu >> text=Print or save as PDF');
+  await page.waitForFunction(() => window.printed);
+  assert.ok(await page.locator('#printSheet .mermaid-box svg').count(), 'diagrams are finished before printing');
+  assert.equal(await page.isVisible('#printSheet'), false, 'nothing of it on the screen');
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await page.emulateMedia({ media: 'print' });
+  assert.deepEqual(await page.evaluate(() => [document.title, document.documentElement.dataset.theme]), ['Report', 'light']);
+  assert.deepEqual([await page.isVisible('#app'), await page.isVisible('#printSheet h1'), await page.isVisible('#printSheet >> text=hidden text'), await page.isVisible('#printSheet .cmt-box')], [false, true, true, false]);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  assert.deepEqual(await page.evaluate(() => [document.title, document.documentElement.dataset.theme, !!document.querySelector('#printSheet'), window.attacked]), ['Report – MD Notes', 'dark', false, undefined]);
+  // The browser's own menu: several pages, not just what fits on the screen
+  const pdf = (await page.pdf({ format: 'A4' })).toString('latin1');
+  assert.ok((pdf.match(/\/Type\s*\/Page\b/g) || []).length > 2);
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

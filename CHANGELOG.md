@@ -11,6 +11,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Links stay intact when notes, images or folders are renamed or moved: wiki links and Markdown links in all notes are adapted, also in notes that are open right now
 - Templates: notes in the folder "Templates" can be chosen when creating a new note, with placeholders for title, date, time and name. A template called "Daily note" is used for the daily note
 - Favourites: the star puts a note at the top of the file tree and on the home page, separately for every account
+- "Print or save as PDF" in the ⋯ menu: the note without the interface, always light
 
 ## [1.3.1](https://github.com/philw95/md-notes/releases/tag/v1.3.1) – 2026-12-28
 

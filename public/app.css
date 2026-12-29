@@ -1745,3 +1745,24 @@ a.pk-row span { display: block; overflow: hidden; text-overflow: ellipsis; white
 /* Nothing from a note may extend beyond it: this way “position: fixed” (e.g. via classes of the app) also only refers
    to the note and can't cover the interface. Only per paragraph, because dragging needs a floating copy. */
 #preview, #live > .lv-block:not(.lv-ghost), #hContent > .md { contain: layout; }
+
+/* ===== Printing and PDF: only the sheet with the note (see printNote) ===== */
+#printSheet { display: none; }
+@media print {
+  @page { margin: 18mm 16mm; }
+  html:has(#printSheet), body:has(> #printSheet) { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body:has(> #printSheet) { display: block !important; padding: 0 !important; }
+  body:has(> #printSheet) > :not(#printSheet) { display: none !important; }
+  #printSheet { display: block; max-width: none; min-height: 0; margin: 0; padding: 0; background: none; font-size: 11pt; }
+  #printSheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printSheet > :first-child { margin-top: 0; }
+  /* Remarks within the team and buttons don't belong on paper */
+  #printSheet :is(.cmt-box, .copy-btn, .fn-back, .video-hint, .sp-hint) { display: none; }
+  #printSheet :is(h1, h2, h3, h4, h5, h6, summary, .co-title) { break-after: avoid; }
+  #printSheet :is(img, tr, .mermaid-box, .math-block, li.task) { break-inside: avoid; }
+  #printSheet :is(p, li) { orphans: 3; widows: 3; }
+  /* Nothing can be scrolled on paper */
+  #printSheet table { display: table; width: calc(100% - 1px); overflow: visible; }
+  #printSheet thead { display: table-header-group; }
+  #printSheet :is(pre, pre code, .code-wrap) { overflow: visible !important; white-space: pre-wrap !important; overflow-wrap: anywhere; }
+}

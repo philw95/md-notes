@@ -319,12 +319,12 @@ window.MDN_HELP = [
   "group": "Extras",
   "id": "videos",
   "title": "Videos",
-  "desc": "Like an image, with the address of a video on YouTube, Vimeo or PeerTube. It becomes a link with a play sign. Nothing is loaded from there until someone clicks it.",
+  "desc": "Like an image, with the address of a video on YouTube or Vimeo. It becomes a link with a play sign. Nothing is loaded from there until someone clicks it.",
   "md": "![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)",
   "tips": [
    "The video plays in a small window, so you can go on reading and writing. Right-clicking the link also offers to open it on the platform. Here in the help it opens in a new tab.",
-   "Starting later: `&t=1m30s` at the end on YouTube, `#t=90s` on Vimeo, `?start=1m30s` on PeerTube.",
-   "Also works in Obsidian (YouTube). Under “Server”, an administrator enters the allowed PeerTube servers and can turn videos off. If something is not allowed, a normal link is shown."
+   "Starting later: `&t=1m30s` at the end on YouTube, `#t=90s` on Vimeo.",
+   "Also works in Obsidian (YouTube). An administrator can turn videos off under “Server”, then a link is shown."
   ],
   "insert": "![Title](https://www.youtube.com/watch?v=aqz-KE-bpKQ)"
  },

@@ -10,7 +10,6 @@ const totp = require('./totp');
 const passkey = require('./passkey');
 const vaultLib = require('./vault');
 const settings = require('./settings');
-const { readAllowed } = require('./public/video');
 const { version } = require('./package.json');
 const { LANGS, tx, txLog } = require('./i18n');
 const { replace } = require('./notefile');
@@ -810,7 +809,7 @@ function generalView(req) {
     viaProxy: !!req.headers['x-forwarded-for'],
   };
 }
-const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
+const ONE_OF = { serverLang: LANGS, videoEmbeds: ['youtube,vimeo', 'youtube', 'vimeo', 'off'], require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
 // Checks what the app sends and returns what really changes
 function cleanGeneral(req, b) {
   const next = {}, origin = str(req.headers.origin);   // address shown in the browser – regardless of what a proxy reports
@@ -823,12 +822,6 @@ function cleanGeneral(req, b) {
       if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 365) throw new HttpError(400, tx('The session length must be between 1 and 365 days.'));
       next[k] = b[k];
     } else if (k === 'totpIssuer') next[k] = oneLine(b[k], 40);
-    else if (k === 'videoEmbeds') {
-      if (typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 1000) throw new HttpError(400, tx('Invalid setting.'));
-      const { allowed, bad } = b[k] === 'off' ? { allowed: [], bad: [] } : readAllowed(b[k]);
-      if (bad.length) throw new HttpError(400, tx`“${oneLine(bad[0], 80)}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.`);
-      next[k] = allowed.join() || 'off';
-    }
     else if (k === 'baseUrl') {
       const v = oneLine(b[k], 300);
       let u; if (v) try { u = new URL(v); } catch {}

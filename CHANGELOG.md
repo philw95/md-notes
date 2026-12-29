@@ -6,8 +6,8 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 
 **New**
 
-- Videos from YouTube, Vimeo and PeerTube in notes: `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video plays in a small window while you go on writing
-- `VIDEO_EMBEDS` (or "Server" in the app) sets where videos may come from: `youtube`, `vimeo`, names of PeerTube servers (none by default) or `off`
+- Videos from YouTube and Vimeo in notes: `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video plays in a small window while you go on writing
+- `VIDEO_EMBEDS` (or "Server" in the app) sets the allowed platforms: `youtube,vimeo`, only one of them or `off`
 
 ## [1.3.1](https://github.com/philw95/md-notes/releases/tag/v1.3.1) – 2026-12-28
 

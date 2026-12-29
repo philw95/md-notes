@@ -413,6 +413,46 @@ ui('Install as an app: on a phone, the entry is there even if the browser does n
   assert.equal(await page.evaluate(() => window.asked), true);
 });
 
+ui('Phone: pulling down at the very top reloads, not while scrolling, editing or without a connection', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await s.put('/api/file', { path: 'long.md', content: '# Long\n\n' + 'Text\n\n'.repeat(200) }, admin.cookie);
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const drag = async (dy, dx = 0) => { await touch('touchStart', 200, 300); for (let i = 1; i <= 10; i++) await touch('touchMove', 200 + dx * i / 10, 300 + dy * i / 10); };
+  const mark = () => page.evaluate(() => { window.old = true; }), same = () => page.evaluate(() => window.old === true);
+  // Returns whether the page was reloaded
+  const pull = async (...by) => { await mark(); await drag(...by); await touch('touchEnd'); await page.waitForTimeout(700); return !(await same().catch(() => false)); };
+  const load = async hash => { await page.goto(s.url + hash); await page.reload(); await page.waitForSelector(hash ? '#preview h1' : '#dashboard h1'); };
+
+  await load('');
+  assert.equal(await pull(90), false, 'too short');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.pull-hint')).opacity), '0');
+  assert.equal(await pull(30, 250), false, 'sideways');
+  await mark(); await drag(260); await page.waitForSelector('.pull-hint.ready');
+  assert.equal(await same(), true, 'only when the finger is lifted');
+  await touch('touchEnd'); await page.waitForFunction(() => !window.old);
+  await page.waitForSelector('#dashboard h1');
+
+  await load('/#/long.md');
+  assert.equal(await pull(260), true, 'when reading');
+  await page.waitForSelector('#preview h1');
+  assert.equal(page.url(), s.url + '/#/long.md', 'the same note is open again');
+  await page.evaluate(() => { document.querySelector('#previewPane').scrollTop = 500; });
+  assert.equal(await pull(260), false, 'in the middle of the note, it only scrolls');
+  await page.click('#btnEdit'); await page.waitForSelector('#live h1');
+  assert.equal(await pull(260), false, 'not while editing');
+
+  await load('');
+  await page.route('**/api/me', r => r.abort());
+  assert.equal(await pull(260), false, 'without a connection');
+  await page.waitForSelector('text=The server can’t be reached right now.');
+  await page.unroute('**/api/me');
+  assert.equal(await pull(260), true, 'and later it works again');
+  await page.waitForSelector('#dashboard h1');
+});
+
 ui('Installed app: the bar of the phone gets the colour of the chosen design', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
   await page.setViewportSize({ width: 412, height: 915 });

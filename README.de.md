@@ -42,6 +42,7 @@
 - **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
   Kommentare und Knöpfe fehlen
 - **Als App installieren** auf Handy und Computer, mit eigenem Symbol und ohne Browserleiste (siehe [Als App installieren](#als-app-installieren))
+- **Zum Neuladen herunterziehen** auf dem Handy: ganz oben auf der Startseite oder in einer Notiz, die du gerade liest
 - **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert

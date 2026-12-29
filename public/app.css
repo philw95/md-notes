@@ -1746,6 +1746,18 @@ a.pk-row span { display: block; overflow: hidden; text-overflow: ellipsis; white
    to the note and can't cover the interface. Only per paragraph, because dragging needs a floating copy. */
 #preview, #live > .lv-block:not(.lv-ghost), #hContent > .md { contain: layout; }
 
+/* Pull down to reload (touch): the browser must not do the same on its own */
+.dashboard, .preview-pane { overscroll-behavior-y: contain; }
+.pull-hint {
+  position: fixed; z-index: 48; left: 50%; top: -44px; width: 40px; height: 40px; margin-left: -20px; display: grid; place-items: center; pointer-events: none;
+  border: 1px solid var(--border); border-radius: 50%; background: var(--bg-elev); color: var(--text-3); box-shadow: var(--shadow);
+  transform: translateY(var(--pull, 0)); opacity: calc(var(--pull, 0px) / 40px);
+}
+.pull-hint svg { width: 20px; height: 20px; transform: rotate(var(--turn, 0deg)); }
+.pull-hint.ready { color: var(--accent-text); border-color: var(--accent); }
+.pull-hint.busy svg { animation: pullTurn .8s linear infinite; }
+@keyframes pullTurn { to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
+
 /* ===== Printing and PDF: only the sheet with the note (see printNote) ===== */
 #printSheet { display: none; }
 @media print {

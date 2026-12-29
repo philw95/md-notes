@@ -40,6 +40,7 @@
 - **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
 - **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
 - **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
+- **Pull down to reload** on the phone: at the very top of the home page or of a note you are reading
 - **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click

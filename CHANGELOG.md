@@ -13,6 +13,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Favourites: the star puts a note at the top of the file tree and on the home page, separately for every account
 - "Print or save as PDF" in the ⋯ menu: the note without the interface, always light
 - MD Notes can be installed as an app on phones and computers (requires HTTPS)
+- Pull down to reload on the phone, on the home page and when reading
 
 ## [1.3.1](https://github.com/philw95/md-notes/releases/tag/v1.3.1) – 2026-12-28
 

@@ -5649,6 +5649,50 @@
     };
   }
 
+  // ---------- Pull down to reload (touch) ----------
+  // Browsers only offer this if the page itself scrolls, here it is the areas in it. Works on the home page and when reading –
+  // not while editing, where a finger selects text or moves paragraphs
+  {
+    const PULL = 80;   // px the hint has to come down
+    const hint = document.createElement('div');
+    hint.className = 'pull-hint'; hint.innerHTML = '<svg><use href="#i-refresh"/></svg>';
+    let from = null, pulled = 0, busy = false;
+    const show = px => {
+      pulled = px;
+      if (px && !hint.isConnected) document.body.append(hint);
+      hint.classList.toggle('ready', px >= PULL);
+      hint.style.setProperty('--pull', px + 'px'); hint.style.setProperty('--turn', px * 3 + 'deg');
+    };
+    const stop = () => { from = null; hint.classList.remove('busy'); show(0); };
+    const reload = async () => {
+      busy = true; hint.classList.add('busy');
+      // Without a connection, an installed app would only show an error page afterwards
+      try { await fetch('/api/me', { cache: 'no-store' }); await reloadApp(); }
+      catch { busy = false; stop(); toast(tx('The server can’t be reached right now.'), true); }
+    };
+    // Something inside that is scrolled itself (e.g. a long box) goes first
+    const atTop = (el, pane) => { for (; el && el !== pane; el = el.parentElement) if (el.scrollTop > 0) return false; return pane.scrollTop <= 0; };
+    for (const pane of [$('#dashboard'), $('#previewPane')]) {
+      pane.addEventListener('touchstart', e => {
+        const t = e.touches[0], free = !busy && e.touches.length === 1 && (!state.current || state.view === 'preview') && !(window.visualViewport?.scale > 1.01) && !String(getSelection());
+        from = free && atTop(e.target, pane) ? { x: t.clientX, y: t.clientY, on: false } : null;
+      }, { passive: true });
+      pane.addEventListener('touchmove', e => {
+        if (!from) return;
+        const dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
+        if (!from.on) {
+          if (e.touches.length > 1 || dy < 0 || Math.abs(dx) > Math.abs(dy)) { from = null; return; }   // scrolling, swiping, zooming
+          if (dy < 8) return;
+          from.on = true;
+        }
+        if (e.cancelable) e.preventDefault();
+        show(Math.min(PULL * 1.4, Math.max(0, dy - 8) * .5));   // slower than the finger, so that it doesn't happen by accident
+      }, { passive: false });
+      pane.addEventListener('touchend', () => { if (!from || busy) return; from = null; if (pulled >= PULL) reload(); else stop(); });
+      pane.addEventListener('touchcancel', () => { if (!busy) stop(); });
+    }
+  }
+
   // ---------- Start ----------
   (async () => {
     try { await loadMe(); } catch { return; }

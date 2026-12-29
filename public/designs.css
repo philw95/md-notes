@@ -192,6 +192,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
 
 /* ---- Glass ---- */
 [data-design="glas"] {
+  --system-bar: #e9fbf7;   /* what the see-through bar at the bottom looks like on a phone (for the installed app, see server.js) */
   --bg: rgba(255,255,255,.42);
   --bg-elev: rgba(255,255,255,.78);
   --sidebar: rgba(255,255,255,.5);
@@ -219,6 +220,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
   --frame-bg: transparent;
 }
 [data-design="glas"][data-theme="dark"] {
+  --system-bar: #230e30;   /* what the see-through bar at the bottom looks like on a phone (for the installed app, see server.js) */
   --bg: rgba(20,18,38,.45);
   --bg-elev: rgba(34,30,58,.82);
   --sidebar: rgba(18,16,34,.55);

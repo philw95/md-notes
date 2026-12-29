@@ -317,6 +317,19 @@ window.MDN_HELP = [
  },
  {
   "group": "Extras",
+  "id": "videos",
+  "title": "Videos",
+  "desc": "Like an image, with the address of a video on YouTube, Vimeo or PeerTube. It becomes a link with a play sign. Nothing is loaded from there until someone clicks it.",
+  "md": "![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)",
+  "tips": [
+   "The video plays in a small window, so you can go on reading and writing. Right-clicking the link also offers to open it on the platform. Here in the help it opens in a new tab.",
+   "Starting later: `&t=1m30s` at the end on YouTube, `#t=90s` on Vimeo, `?start=1m30s` on PeerTube.",
+   "Also works in Obsidian (YouTube). Under “Server”, an administrator enters the allowed PeerTube servers and can turn videos off. If something is not allowed, a normal link is shown."
+  ],
+  "insert": "![Title](https://www.youtube.com/watch?v=aqz-KE-bpKQ)"
+ },
+ {
+  "group": "Extras",
   "id": "spoiler",
   "title": "Spoiler box",
   "desc": "An expandable section between `:::spoiler Title` and `:::`.",
@@ -339,6 +352,20 @@ window.MDN_HELP = [
    "Comments are invisible in other apps."
   ],
   "insert": "<!-- @Anna · 21 Dec 2026\nPlease add the figures here.\n-->"
+ },
+ {
+  "group": "Extras",
+  "id": "templates",
+  "title": "Templates",
+  "desc": "Every note in the folder `Templates` can be chosen when you create a new note. These placeholders are filled in then:",
+  "md": "# {{title}}\n\n{{date:DD/MM/YYYY}} at {{time}}, written by {{user}}\n\n- [ ] First task",
+  "tips": [
+   "Shared templates are in the folder `Templates`, your own in `Private/Templates`. The easiest way: right-click a note → “Save as template”.",
+   "Dates as you like: `{{date:dddd, D MMMM YYYY}}`, `{{date:YYYY-MM-DD}}` or the week with `{{date:[Week] WW}}`. Text in square brackets stays as it is.",
+   "A template called `Daily note` is used for the daily note.",
+   "Open tasks in templates don’t appear on the home page."
+  ],
+  "insert": "# {{title}}\n\n{{date:DD/MM/YYYY}} at {{time}}, written by {{user}}\n\n- [ ] First task"
  },
  {
   "group": "Extras",

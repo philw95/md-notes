@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MD Notes</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%235b5bd6'/><path d='M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17171a" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="vendor/codemirror.css">
   <link rel="stylesheet" href="vendor/foldgutter.css">
   <link rel="stylesheet" href="app.css">
@@ -77,6 +81,7 @@
       <div class="topbar-right">
         <span class="presence" id="presence" hidden></span>
         <span class="last-edit" id="lastEdit"></span>
+        <button class="icon-btn" id="btnFav" title="Add to favourites" hidden><svg><use href="#i-star"/></svg></button>
         <button class="icon-btn" id="btnHistory" title="Versions (Git)" hidden><svg><use href="#i-history"/></svg></button>
         <button class="icon-btn write-only edit-only save-btn" id="btnSave" title="Save (Ctrl+S)"><svg><use href="#i-save"/></svg><span class="save-dot" id="saveDot"></span></button>
         <div class="seg edit-only" id="viewSeg" role="tablist" aria-label="Editing mode">
@@ -181,6 +186,7 @@
     <div class="seg dlg-choice" id="dialogChoice" role="radiogroup" hidden></div>
     <p id="dialogText"></p>
     <input id="dialogInput" autocomplete="off" spellcheck="false">
+    <label class="dlg-list" id="dialogList" hidden><span></span><select></select></label>
     <div class="dialog-actions">
       <button type="button" class="btn" id="dialogCancel">Cancel</button>
       <button type="submit" class="btn primary" id="dialogOk">OK</button>
@@ -236,7 +242,11 @@
     <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-template" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" stroke-dasharray="3 2.4"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6H7z"/></symbol>
     <symbol id="i-attach" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m20 15-5-5L5 20"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 1 0 18 17M20 5v6h-6"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/><circle cx="17" cy="10.5" r="1.2"/></symbol>
@@ -354,6 +364,7 @@
 <script src="totp-ui.js"></script>
 <script src="passkey-ui.js"></script>
 <script src="vendor/collab.js"></script>
+<script src="video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

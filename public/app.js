@@ -66,8 +66,9 @@
 
   // ---------- Dialog ----------
   // choice: optional selection above the input field – { options: [{ id, label, icon }], value, text: id => hint text }
-  // With choice, the dialog returns { value, choice } instead of just the text.
-  function dialog({ title, text = '', value, ok = 'OK', danger = false, cancel = tx('Cancel'), select, type = 'text', choice = null }) {
+  // list: optional drop-down menu below it – { label, options: [{ id, label }], value }
+  // With choice or list, the dialog returns { value, choice, list } instead of just the text.
+  function dialog({ title, text = '', value, ok = 'OK', danger = false, cancel = tx('Cancel'), select, type = 'text', choice = null, list = null }) {
     return new Promise(resolve => {
       const ov = $('#dialog'), form = $('#dialogForm'), input = $('#dialogInput');
       $('#dialogTitle').textContent = title;
@@ -81,6 +82,10 @@
         if (choice && choice.text) $('#dialogText').textContent = choice.text(picked);
       };
       if (choice) { paint(); ch.onclick = e => { const b = e.target.closest('button'); if (!b) return; picked = b.dataset.id; paint(); input.focus(); }; }
+      const li = $('#dialogList'), sel = li.querySelector('select');
+      li.hidden = !list;
+      sel.innerHTML = list ? list.options.map(o => `<option value="${esc(o.id)}"${o.id === list.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('') : '';
+      li.querySelector('span').textContent = list ? list.label : '';
       $('#dialogOk').textContent = ok;
       $('#dialogOk').className = 'btn ' + (danger ? 'danger' : 'primary');
       $('#dialogCancel').textContent = cancel;
@@ -102,7 +107,7 @@
       };
       const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
       document.addEventListener('keydown', onKey, true);
-      form.onsubmit = e => { e.preventDefault(); const v = !hasInput || (type === 'password' ? input.value : input.value.trim()); done(choice ? (v ? { value: v, choice: picked } : null) : v); };
+      form.onsubmit = e => { e.preventDefault(); const v = !hasInput || (type === 'password' ? input.value : input.value.trim()); done(choice || list ? (v ? { value: v, choice: picked, list: sel.value } : null) : v); };
       $('#dialogCancel').onclick = () => done(null);
       ov.onmousedown = e => { if (e.target === ov) done(null); };
     });
@@ -137,6 +142,7 @@
   const state = {
     tree: [],
     files: [],          // flat list of all files
+    favorites: [],      // paths of the own favourites
     current: null,      // { path, mtime }
     dirty: false,
     saving: false,
@@ -726,7 +732,7 @@
           <div class="img-empty"${images.length ? ' hidden' : ''}>${images.length ? tx('No image found.') : tx('No images in your notes yet – upload one in the “Upload” tab.')}</div>
         </section>
         <section class="img-pane" data-pane="link">
-          <div class="field"><label for="imgUrl">${tx('Image address')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
+          <div class="field"><label for="imgUrl">${tx('Address of the image or of a video (YouTube, Vimeo, PeerTube)')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
           <div class="row2">
             <div class="field"><label for="imgAlt">${tx('Description')}</label><input id="imgAlt" placeholder="${tx('What does it show?')}" value="${esc(selText.split('\n')[0])}"></div>
             <div class="field"><label for="imgTitle">${tx('Title <small>(optional, shown on hover)</small>')}</label><input id="imgTitle"></div>
@@ -794,6 +800,8 @@
       const u = $('#imgUrl').value.trim(); m.err('');
       if (!u) { pv.innerHTML = `<span>${tx('The preview appears as soon as you enter an address.')}</span>`; return; }
       if (!urlOk(u)) { pv.innerHTML = `<span>${tx('The address must start with https:// or http://.')}</span>`; return; }
+      const v = MDN_VIDEO.parse(u);
+      if (v) { pv.innerHTML = `<span>${videoAllowed(v) ? tx`Video on ${v.name}. In the note, it is only loaded after a click.` : tx`Videos from ${v.name} are turned off on this server. The note will show a link.`}</span>`; return; }
       pv.innerHTML = `<span>${tx('Loading preview …')}</span>`;
       const img = new Image();
       img.onload = () => { pv.innerHTML = ''; pv.appendChild(img); };
@@ -804,7 +812,7 @@
     const doLink = () => {
       const u = $('#imgUrl').value.trim();
       if (!urlOk(u)) { m.err(tx('Please enter a full address starting with https://.')); return $('#imgUrl').focus(); }
-      const alt = $('#imgAlt').value.trim().replace(/[\[\]]/g, '') || tx('Image');
+      const alt = $('#imgAlt').value.trim().replace(/[\[\]]/g, '') || (MDN_VIDEO.parse(u) ? 'Video' : tx('Image'));
       const title = $('#imgTitle').value.trim().replace(/"/g, '“');
       insert(`![${alt}](${u.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')}${title ? ` "${title}"` : ''})`);
     };
@@ -986,9 +994,80 @@
     fn = { map, defs, seen: new Set() };
   }
 
+  // ---------- Videos from other platforms: ![Title](https://youtu.be/…) ----------
+  // The note only contains a normal link with a play sign. Nothing is loaded from the platform before someone clicks it.
+  // Never from our own address: the player is only locked in because it is another website
+  const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform) && new URL(v.embed).hostname !== location.hostname;
+  const clock = s => [s / 3600, s / 60 % 60, s % 60].map(Math.floor).filter((n, i) => i || n).map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
+  const isAdmin = () => state.user?.role === 'admin';
+  // title is already escaped HTML
+  function videoLink(v, title) {
+    title ||= tx`Video on ${v.name}`;
+    if (!videoAllowed(v)) {
+      // PeerTube servers have to be entered first, which is easy to overlook. YouTube and Vimeo are only off on purpose
+      const hint = isAdmin() && !MDN_VIDEO.PLATFORMS[v.platform] ? ` <a class="video-hint" href="#" title="${tx('Open the server settings')}">${tx`${v.name} is not allowed`}</a>` : '';
+      return `<a href="${esc(v.page)}">${title}</a>${hint}`;
+    }
+    const info = v.start ? tx`${v.name} · from ${clock(v.start)}` : v.name;
+    return `<a class="video-link" href="${esc(v.page)}" title="${tx`${info} – only loaded after a click`}"><svg><use href="#i-play"/></svg>${title}</a>`;
+  }
+  // The player has a small window of its own outside the note: it keeps playing while the note is edited or another one is opened,
+  // and pages from outside stay impossible inside notes.
+  const closeVideo = () => $('#videoBox')?.remove();
+  function openVideo(v, title) {
+    closeVideo();
+    const box = document.createElement('section');
+    box.id = 'videoBox'; box.className = 'video-box'; box.setAttribute('aria-label', 'Video');
+    box.innerHTML = `<header><b>${esc(title)}</b><a class="icon-btn" href="${esc(v.page)}" target="_blank" rel="noopener noreferrer" title="${tx`Open on ${v.name}`}"><svg><use href="#i-link"/></svg></a>
+      <button class="icon-btn" type="button" title="${tx('Close')}"><svg><use href="#i-x"/></svg></button></header>`;
+    const f = document.createElement('iframe');
+    f.title = title;
+    // Without allow-top-navigation: the player can't replace this page by another one
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+    f.referrerPolicy = 'strict-origin-when-cross-origin';   // YouTube refuses to play without it. It only learns the domain, not the note
+    f.src = v.embed;
+    box.append(f);
+    const close = box.querySelector('button');
+    close.onclick = closeVideo;
+    box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closeVideo(); } };
+    document.body.append(box);
+    close.focus();
+  }
+  // Which video belongs to a clicked place? This is decided by the checked address, no matter which HTML is in the note.
+  // In windows (help, versions), which would cover the player, it stays a normal link
+  function videoAt(el) {
+    const a = el.closest?.('a.video-link'), v = a && !a.closest('.overlay') && MDN_VIDEO.parse(a.href);
+    return v && videoAllowed(v) ? { v, title: a.textContent.trim() || v.name } : null;
+  }
+  document.addEventListener('click', e => {
+    // Only opens the settings: which server is allowed is typed in there, a note can't suggest anything
+    if (e.target.closest?.('a.video-hint')) { e.preventDefault(); if (isAdmin()) openServer('videoEmbeds'); return; }
+    const x = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && videoAt(e.target);
+    if (!x) return;
+    e.preventDefault();
+    openVideo(x.v, x.title);
+  });
+  const videoCtxItems = ({ v, title }) => [
+    { icon: 'i-play', label: tx('Open in the player'), kbd: tx('Click'), action: () => openVideo(v, title) },
+    { icon: 'i-link', label: tx`Open on ${v.name}`, action: () => window.open(v.page, '_blank', 'noopener,noreferrer') },
+    { icon: 'i-copy', label: tx('Copy address'), action: async () => { if (await copyText(v.page)) toast(tx('Copied')); } },
+  ];
+  // In the live view, the menu of the paragraph is added (see there). Shift + right-click: browser menu
+  document.addEventListener('contextmenu', e => {
+    const x = !e.defaultPrevented && !e.shiftKey && videoAt(e.target);
+    if (x) { e.preventDefault(); openCtx(e.clientX, e.clientY, videoCtxItems(x)); }
+  });
+  // A page from outside could take the cursor away: nobody should type a password or code while one is open
+  document.addEventListener('focusin', e => { if (e.target.matches?.('input[type=password], input[autocomplete=one-time-code]')) closeVideo(); });
+
   // HTML comments as a block (<!-- ... -->) are shown as a comment box
   marked.use({
     renderer: {
+      image(href, title, text) {
+        const v = MDN_VIDEO.parse(href);
+        return v ? videoLink(v, text) : false;   // false: a normal image
+      },
       checkbox(checked) {
         const line = taskQueue.shift();
         return `<input type="checkbox" disabled${checked ? ' checked' : ''}${line === undefined ? '' : ` data-line="${line}"`}>`;
@@ -1146,12 +1225,12 @@
     });
     return mermaidLoad;
   }
-  function mermaidConfig(dark) {
+  function mermaidConfig(dark, at) {
     const v = dark
       ? { primaryColor: '#2a2a40', primaryBorderColor: '#8b8bff', primaryTextColor: '#e8e6e3', lineColor: '#9a98a6', secondaryColor: '#23302b', tertiaryColor: '#24242a', textColor: '#e8e6e3', mainBkg: '#2a2a40', noteBkgColor: '#3a3420', noteTextColor: '#e8e6e3', edgeLabelBackground: '#1e1e22' }
       : { primaryColor: '#eeeefc', primaryBorderColor: '#5b5bd6', primaryTextColor: '#24221f', lineColor: '#8a857c', secondaryColor: '#e8f5ee', tertiaryColor: '#f6f4f0', textColor: '#24221f', mainBkg: '#eeeefc', noteBkgColor: '#fff6d6', noteTextColor: '#24221f', edgeLabelBackground: '#ffffff' };
     // Use the colours of the chosen design (opaque colours only – Mermaid calculates with them)
-    const cs = getComputedStyle(document.documentElement), solid = k => { const x = cs.getPropertyValue(k).trim(); return /^#[0-9a-f]{3,8}$/i.test(x) ? x : null; };
+    const cs = getComputedStyle(at), solid = k => { const x = cs.getPropertyValue(k).trim(); return /^#[0-9a-f]{3,8}$/i.test(x) ? x : null; };
     const pick = (key, cssVar) => { const c = solid(cssVar); if (c) v[key] = c; };
     pick('primaryBorderColor', '--accent'); pick('primaryTextColor', '--text'); pick('textColor', '--text'); pick('noteTextColor', '--text');
     pick('lineColor', '--text-3'); pick('primaryColor', '--code-bg'); pick('mainBkg', '--code-bg'); pick('tertiaryColor', '--sidebar'); pick('edgeLabelBackground', '--bg-elev');
@@ -1163,7 +1242,8 @@
   function prepareMermaid(root) {
     const codes = [...root.querySelectorAll('pre > code.language-mermaid')];
     if (!codes.length) return;
-    const theme = (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + ':' + (document.documentElement.dataset.design || 'standard');
+    const at = root.closest('[data-theme]') || document.documentElement;   // printing is always light
+    const theme = (at.dataset.theme === 'dark' ? 'dark' : 'light') + ':' + (document.documentElement.dataset.design || 'standard');
     const jobs = [];
     for (const code of codes) {
       const src = code.textContent.replace(/\n$/, '');
@@ -1176,7 +1256,7 @@
     }
     if (!jobs.length) return;
     loadMermaid().then(async mm => {
-      if (mermaidTheme !== theme) { mm.initialize(mermaidConfig(theme.startsWith('dark'))); mermaidTheme = theme; }
+      if (mermaidTheme !== theme) { mm.initialize(mermaidConfig(theme.startsWith('dark'), at)); mermaidTheme = theme; }
       for (const { box, src } of jobs) {
         try {
           const { svg } = await mm.render('mmd-' + (++mermaidSeq), src);
@@ -1505,13 +1585,14 @@
   $('#live').addEventListener('contextmenu', e => {
     if (e.defaultPrevented || e.shiftKey || !canWrite()) return;
     if (e.target.closest('.lv-block.editing')) return;      // the editor menu applies there
-    if (e.target.closest('a[href]:not(.wikilink):not(.hashtag), img')) return; // Links/images: browser menu
+    const video = videoAt(e.target);
+    if (!video && e.target.closest('a[href]:not(.wikilink):not(.hashtag), img')) return; // Links/images: browser menu
     const bl = e.target.closest('.lv-block');
     if (!bl || !liveBlocks[+bl.dataset.i]) return;
     e.preventDefault();
     if (liveEdit) finishLiveEdit(true);
     const i = +bl.dataset.i;
-    openCtx(e.clientX, e.clientY, blockCtxItems(i));
+    openCtx(e.clientX, e.clientY, [...(video ? [...videoCtxItems(video), '-'] : []), ...blockCtxItems(i)]);
   });
 
   // ---------- Right-click on the toolbar: help for that item ----------
@@ -1581,6 +1662,50 @@
     if (i === null || !liveBlocks[i]) return;
     startLiveEdit(-1, { afterBlock: i });
   });
+
+  // ---------- Printing and saving as PDF ----------
+  // Prints a separate sheet with the whole note, always light and without anything of the interface. What is on the screen stays as it is.
+  let sheet = null;
+  function makeSheet() {
+    const text = cm.getValue(), html = document.documentElement;
+    sheet?.el.remove();
+    const el = document.createElement('article');
+    el.id = 'printSheet'; el.className = 'md'; el.dataset.theme = 'light'; el.dataset.design = html.dataset.design || 'standard';
+    document.body.append(el);
+    renderSnippet(text, el);
+    el.querySelectorAll('img').forEach(i => { i.loading = 'eager'; });
+    el.querySelectorAll('details').forEach(d => { d.open = true; });   // nothing can be opened on paper
+    sheet = { el, theme: null, title: null };
+  }
+  async function printNote() {
+    if (!state.current) return;
+    if (liveEdit) finishLiveEdit(false);
+    makeSheet();
+    const { el } = sheet;
+    const busy = () => el.querySelector('.mermaid-loading, .math[data-tex]:not(.math-done):not(.math-error)') || [...el.querySelectorAll('img')].some(i => !i.complete);
+    for (const end = Date.now() + 10000; el.isConnected && busy() && Date.now() < end;) await new Promise(r => setTimeout(r, 50));
+    if (el.isConnected) window.print();
+  }
+  // The browser's own menu leads here too. There is no time to wait then: diagrams come from the screen if they aren't drawn yet
+  window.addEventListener('beforeprint', () => {
+    if (!state.current) return;
+    if (!sheet) {
+      makeSheet();
+      const shown = activeRoot().querySelectorAll('.mermaid-box');
+      sheet.el.querySelectorAll('.mermaid-box').forEach((b, i) => { if (b.querySelector('.mermaid-loading') && shown[i]) b.replaceChildren(...[...shown[i].childNodes].map(n => n.cloneNode(true))); });
+    }
+    const html = document.documentElement;
+    sheet.theme = html.dataset.theme; sheet.title = document.title;
+    html.dataset.theme = 'light';
+    document.title = stripMd(basename(state.current.path));   // suggested as the file name
+  });
+  const endPrint = () => {
+    if (!sheet || sheet.theme === null) return;
+    document.documentElement.dataset.theme = sheet.theme; document.title = sheet.title;
+    sheet.el.remove(); sheet = null;
+  };
+  window.addEventListener('afterprint', endPrint);
+  window.addEventListener('pointerdown', endPrint, true);   // in case a browser doesn't report the end
 
   // ---------- Markdown help: examples of all features ----------
   function renderSnippet(md, el) {
@@ -2026,7 +2151,7 @@
 
   document.addEventListener('mousedown', e => {
     if (!liveEdit) return;
-    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints')) return;
+    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints, .video-box')) return;
     if (e.target.closest('.lv-block, #liveAdd')) return; // handled in the click handler
     finishLiveEdit();
   });
@@ -2427,6 +2552,7 @@
 
   // ---------- Breadcrumbs + rename the title ----------
   function renderCrumbs() {
+    renderFavButton();
     const c = $('#crumbs');
     if (!state.current) { c.innerHTML = ''; return; }
     const parts = state.current.path.split('/');
@@ -2464,9 +2590,12 @@
       const { tree } = r;
       state.tree = tree;
       state.privateRoot = r.privateRoot || null;
+      const favs = state.favorites.join('\n');
+      state.favorites = r.favorites || [];
       state.privateInfo = r.privateInfo || { versioned: true, pushed: false };
       state.files = flatten(tree);
-      renderTree();
+      renderTree(); renderFavButton();
+      if (favs !== state.favorites.join('\n')) renderDashboard();
       refreshTags();
       $('#trashCount').hidden = !r.trash; $('#trashCount').textContent = r.trash || '';
       const n = state.files.filter(f => f.md).length;
@@ -2474,10 +2603,38 @@
     } catch (e) { toast(`${tx('The file list could not be loaded:')} ` + e.message, true); }
   }
 
+  // ---------- Favourites (saved per account on the server) ----------
+  const isFav = p => state.favorites.includes(p);
+  async function setFav(p, on) {
+    try {
+      state.favorites = (await api('POST', '/api/favorites', { path: p, on })).favorites;
+      renderTree(); renderFavButton(); renderDashboard();
+      toast(on ? tx('Added to favourites') : tx('Removed from favourites'));
+    } catch (e) { toast(e.message, true); }
+  }
+  const favMenuItem = p => ({ icon: 'i-star', label: isFav(p) ? tx('Remove from favourites') : tx('Add to favourites'), action: () => setFav(p, !isFav(p)) });
+  function renderFavButton() {
+    const b = $('#btnFav'), p = state.current?.path, on = !!p && isFav(p);
+    b.hidden = !p;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.title = on ? tx('Remove from favourites') : tx('Add to favourites');
+  }
+  $('#btnFav').addEventListener('click', () => { const p = state.current?.path; if (p) setFav(p, !isFav(p)); });
+  function favSection() {
+    const box = document.createElement('div');
+    box.className = 'tree-favs';
+    box.innerHTML = `<div class="tree-section"><svg><use href="#i-star"/></svg><span>${tx('Favourites')}</span></div>`
+      + state.favorites.map(p => `<div class="tree-item fav" data-path="${esc(p)}" data-type="file" draggable="true" tabindex="0" title="${esc(displayPath(p))}"><svg><use href="#i-star"/></svg><span class="name">${esc(stripMd(basename(p)))}</span>`
+        + `${isPrivate(p) ? '<svg class="fav-lock"><use href="#i-lock"/></svg>' : ''}<span class="more"><svg><use href="#i-dots"/></svg></span></div>`).join('')
+      + '<div class="tree-sep" role="separator"></div>';
+    return box;
+  }
+
   function renderTree() {
     const root = $('#tree');
     root.innerHTML = '';
     if (!state.tree.length) { root.innerHTML = `<div class="tree-empty">${tx('No notes yet. Create the first one with ＋.')}</div>`; return; }
+    if (state.favorites.length) root.appendChild(favSection());
     const priv = state.tree.find(n => n.private);
     if (!priv) { root.appendChild(buildNodes(state.tree)); markActive(); return; }
     // Two areas: “Private” at the top, then a divider and “Shared” – both expandable
@@ -2542,8 +2699,7 @@
   function markActive() {
     $$('.tree-item.active').forEach(el => el.classList.remove('active'));
     if (!state.current) return;
-    const el = $(`.tree-item[data-path="${CSS.escape(state.current.path)}"]`);
-    if (el) el.classList.add('active');
+    $$(`.tree-item[data-path="${CSS.escape(state.current.path)}"]`).forEach(el => el.classList.add('active'));
   }
 
   function revealInTree(p) {
@@ -2554,7 +2710,7 @@
       if (!state.open.has(dir)) { state.open.add(dir); changed = true; }
     }
     if (changed) { store.set('openFolders', [...state.open]); renderTree(); }
-    const el = $(`.tree-item[data-path="${CSS.escape(p)}"]`);
+    const el = $(`.tree-item:not(.fav)[data-path="${CSS.escape(p)}"]`);
     if (el) el.scrollIntoView({ block: 'nearest' });
   }
 
@@ -2569,6 +2725,8 @@
   tree.addEventListener('keydown', e => {
     const item = e.target.closest('.tree-item');
     if (item && e.key === 'Enter') item.click();
+    // In the favourites, “Delete” only removes the star, never the note
+    if (item?.classList.contains('fav') && (e.key === 'Delete' || e.key === 'Backspace')) return e.repeat || setFav(item.dataset.path, false);
     if (!canWrite()) return;
     const fixed = item && item.dataset.path === state.privateRoot;   // don't delete/rename “Private” itself
     if (item && !fixed && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) deletePath(item.dataset.path, item.dataset.type);
@@ -2592,9 +2750,9 @@
 
   function itemMenu(item, x, y) {
     const p = item.dataset.path, type = item.dataset.type;
-    const items = [];
+    const items = type === 'file' && /\.md$/i.test(p) ? [favMenuItem(p), '-'] : [];
     if (!canWrite()) {
-      showMenu(x, y, [type === 'file'
+      showMenu(x, y, [...items, type === 'file'
         ? { icon: 'i-download', label: tx('Download'), action: () => download(p) }
         : { icon: 'i-archive', label: tx('Download as ZIP'), action: () => downloadZip(p) }]);
       return;
@@ -2607,7 +2765,9 @@
       items.push({ icon: 'i-archive', label: tx('Download as ZIP'), action: () => downloadZip(p) });
       items.push('-');
     } else {
+      if (inTemplates(p) && /\.md$/i.test(p)) items.push({ icon: 'i-note-plus', label: tx('New note from this template'), action: () => newNotePrompt('', p) }, '-');
       items.push({ icon: 'i-copy', label: tx('Duplicate'), action: () => duplicate(p) });
+      if (!inTemplates(p) && /\.md$/i.test(p)) items.push({ icon: 'i-template', label: tx('Save as template'), action: () => saveAsTemplate(p) });
       items.push({ icon: 'i-download', label: tx('Download'), action: () => download(p) });
     }
     const privRoot = state.privateRoot;
@@ -2643,8 +2803,8 @@
     }
     if (!dragPath) return;
     e.preventDefault();
-    $$('.tree-item.drop').forEach(el => el.classList.remove('drop'));
-    const item = e.target.closest('.tree-item[data-type="dir"]');
+    $$('.tree-item.drop, .tree-favs.drop').forEach(el => el.classList.remove('drop'));
+    const item = e.target.closest('.tree-item[data-type="dir"]') || (/\.md$/i.test(dragPath) && !isFav(dragPath) && e.target.closest('.tree-favs'));
     if (item) item.classList.add('drop');
   });
   tree.addEventListener('dragleave', e => { if (!tree.contains(e.relatedTarget)) { $$('.tree-item.drop').forEach(el => el.classList.remove('drop')); tree.classList.remove('drop-root'); } });
@@ -2663,6 +2823,8 @@
     const item = e.target.closest('.tree-item[data-type="dir"]');
     const destDir = item ? item.dataset.path : '';
     const from = dragPath; dragPath = null;
+    // Dropped on the favourites: add it there, don't move the note
+    if (e.target.closest('.tree-favs')) { $$('.tree-favs.drop').forEach(el => el.classList.remove('drop')); if (/\.md$/i.test(from) && !isFav(from)) setFav(from, true); return; }
     if (destDir === from || destDir.startsWith(from + '/') || dirname(from) === destDir) return;
     await renamePath(from, joinPath(destDir, basename(from)));
     if (destDir) { state.open.add(destDir); store.set('openFolders', [...state.open]); renderTree(); }
@@ -2757,11 +2919,75 @@
     return state.current ? dirname(state.current.path) : '';
   }
 
-  async function newNotePrompt(dir = contextDir()) {
-    const priv = state.privateRoot;
+  // ---------- Templates: notes in the folder “Templates” (German: “Vorlagen”), shared or private ----------
+  const TEMPLATE_RE = /^(?:templates|vorlagen)\//i;   // the server knows it too (open tasks in templates don't count)
+  const DAILY_RE = /^(?:daily note|tagesnotiz)$/i;    // the template with this name is used for the daily note
+  const inTemplates = p => TEMPLATE_RE.test(p.replace(PRIV_RE, '').replace(/^\//, ''));
+  const templateName = p => stripMd(p.replace(PRIV_RE, '').replace(/^\//, '').replace(TEMPLATE_RE, ''));
+  const templates = () => state.files.filter(f => f.md && inTemplates(f.path)).map(f => ({ path: f.path, name: templateName(f.path) }))
+    .sort((a, b) => a.name.localeCompare(b.name, LOC) || isPrivate(b.path) - isPrivate(a.path));
+  // Drop-down menu for the dialog, null = there are no templates
+  const templateList = chosen => { const l = templates(); return l.length ? { label: tx('Template'), value: chosen || '', options: [{ id: '', label: tx('Empty note') }, ...l.map(t => ({ id: t.path, label: isPrivate(t.path) ? tx`${t.name} (only for me)` : t.name }))] } : null; };
+
+  // “DD.MM.YYYY” → 29.12.2026. Text in [square brackets] stays as it is
+  function formatDate(d, format) {
+    const two = n => String(n).padStart(2, '0'), name = o => d.toLocaleDateString(LOC, o);
+    const week = () => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
+    const parts = {
+      YYYY: () => d.getFullYear(), YY: () => two(d.getFullYear() % 100), MMMM: () => name({ month: 'long' }), MMM: () => name({ month: 'short' }), MM: () => two(d.getMonth() + 1), M: () => d.getMonth() + 1,
+      DD: () => two(d.getDate()), D: () => d.getDate(), dddd: () => name({ weekday: 'long' }), ddd: () => name({ weekday: 'short' }), WW: () => two(week()), W: week,
+      HH: () => two(d.getHours()), H: () => d.getHours(), mm: () => two(d.getMinutes()), m: () => d.getMinutes(), ss: () => two(d.getSeconds()),
+    };
+    return format.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|WW|W|HH|H|mm|m|ss/g, (m, text) => (text !== undefined ? text : parts[m]()));
+  }
+  // {{title}}, {{date}}, {{time}}, {{user}} and {{date:DD.MM.YYYY}} as in Obsidian. Everything else in curly brackets stays
+  function fillTemplate(text, title, now = new Date()) {
+    return text.replace(/\{\{[ \t]*(title|date|time|user)[ \t]*(?::([^{}\n]{1,80}))?\}\}/gi, (m, key, format) => {
+      key = key.toLowerCase();
+      if (key === 'title') return title;
+      if (key === 'user') return state.user.name || state.user.username;
+      return formatDate(now, format ? format.trim() : key === 'date' ? 'YYYY-MM-DD' : 'HH:mm');
+    });
+  }
+  // Creates a note, from a template if one is given
+  async function createFrom(template, p) {
+    let content;
+    if (template) {
+      try { content = fillTemplate((await api('GET', '/api/file?path=' + encodeURIComponent(template))).content, stripMd(basename(p))); }
+      catch (e) { return toast(`${tx('The template could not be read:')} ` + e.message, true); }
+    }
+    await createNote(p, content);
+  }
+  async function saveAsTemplate(p) {
+    const priv = state.privateRoot, name = stripMd(basename(p));
+    const res = await dialog({
+      title: tx('Save as template'), value: name, ok: tx('Save'), text: tx('A copy is stored. You can choose it when you create a new note.'),
+      ...(priv ? { choice: { value: isPrivate(p) ? 'me' : 'all', options: [{ id: 'all', label: tx('Shared'), icon: 'i-users' }, { id: 'me', label: tx('Only for me'), icon: 'i-lock' }],
+        text: sc => `${tx('A copy is stored. You can choose it when you create a new note.')} ${sc === 'me' ? tx('Only you can see it – it is stored in your private area.') : tx('Everyone with access can see it.')}` } } : {}),
+    });
+    if (!res) return;
+    const base = priv && res.choice === 'me' ? priv : '';
+    // A folder that is already there is used, whatever language its name is in
+    const nodes = base ? state.tree.find(n => n.private)?.children || [] : state.tree;
+    const folder = nodes.find(n => n.type === 'dir' && !n.private && TEMPLATE_RE.test(n.name + '/'))?.path || joinPath(base, tx('Templates'));
+    const target = joinPath(folder, (priv ? res.value : res) + '.md');
+    if (isPrivate(target) && !(await confirmPrivate('create'))) return;
+    try {
+      if (state.current?.path === p && state.dirty) await save();
+      const r = await api('GET', '/api/file?path=' + encodeURIComponent(p));
+      await api('POST', '/api/file', { path: target, content: r.content });
+      await refreshTree();
+      toast(tx('Saved as template'));
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // template: preselected
+  async function newNotePrompt(dir = contextDir(), template = '') {
+    const priv = state.privateRoot, list = templateList(template);
     if (!priv) {   // no private area available: as before
-      const name = await dialog({ title: tx('New note'), text: dir ? tx`In folder “${displayPath(dir)}”. Use “/” for subfolders, a “/” at the start puts it in the main folder.` : tx('Use “/” for folders, e.g. Projects/Idea.'), value: '', ok: tx('Create') });
-      if (name) await createNote(name.startsWith('/') ? normalizePath(name) : joinPath(dir, name));
+      const res = await dialog({ title: tx('New note'), text: dir ? tx`In folder “${displayPath(dir)}”. Use “/” for subfolders, a “/” at the start puts it in the main folder.` : tx('Use “/” for folders, e.g. Projects/Idea.'), value: '', ok: tx('Create'), list });
+      const name = list ? res?.value : res;
+      if (name) await createFrom(list && res.list, name.startsWith('/') ? normalizePath(name) : joinPath(dir, name));
       return;
     }
     // Shared or only for me? In the private folder “only for me” is preselected, otherwise the last choice.
@@ -2771,7 +2997,7 @@
     const baseFor = sc => sc === 'me' ? (inPriv ? dir : priv) : (inPriv ? '' : dir);
     const where = sc => { const b = baseFor(sc); return b ? tx`“${displayPath(b)}”` : tx('the main folder'); };
     const res = await dialog({
-      title: tx('New note'), value: '', ok: tx('Create'),
+      title: tx('New note'), value: '', ok: tx('Create'), list,
       choice: {
         value: start,
         options: [{ id: 'all', label: tx('Shared'), icon: 'i-users' }, { id: 'me', label: tx('Only for me'), icon: 'i-lock' }],
@@ -2782,7 +3008,7 @@
     if (!res) return;
     if (!dir || inPriv === (res.choice === 'me')) store.set('newNoteScope', res.choice);
     const base = res.choice === 'me' ? (res.value.startsWith('/') ? priv : baseFor('me')) : (res.value.startsWith('/') ? '' : baseFor('all'));
-    await createNote(joinPath(base, res.value.replace(/^\/+/, '')));
+    await createFrom(res.list, joinPath(base, res.value.replace(/^\/+/, '')));
   }
 
   async function createNote(p, content) {
@@ -2886,7 +3112,9 @@
         renderCrumbs();
       }
       await refreshTree();
-      toast(tx('Renamed'));
+      const l = r.links;
+      toast(!l.links ? tx('Renamed') : l.links === 1 ? tx('Renamed – 1 link adapted') : l.notes === 1 ? tx`Renamed – ${l.links} links in one note adapted` : tx`Renamed – ${l.links} links in ${l.notes} notes adapted`);
+      if (l.failed) toast(tx('Not all links could be adapted. The reason is in the server log.'), true);
     } catch (e) {
       toast(e.message, true);
       renderCrumbs();
@@ -3312,6 +3540,12 @@
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('mdn-theme', t); } catch {}
     $('#btnTheme use').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon');
+    paintTitleBar();
+  }
+  // Title bar of the installed app (and of some phone browsers) in the colour of the page
+  function paintTitleBar() {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    $$('meta[name=theme-color]').forEach(m => { m.content = bg; });
   }
   const rerenderDiagrams = () => { if (state.current && document.querySelector('.mermaid-box') && !liveEdit) renderView(); };
   const toggleTheme = () => {
@@ -3416,6 +3650,7 @@
   function setDesign(id) {
     if (!DESIGNS.some(d => d.id === id)) id = 'standard';
     document.documentElement.dataset.design = id;
+    paintTitleBar();
     try { localStorage.setItem('mdn-design', id); } catch {}
     requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea());
     // the editor measures font widths again (Terminal/Paper use other fonts)
@@ -3628,6 +3863,7 @@
     // Without the status bar (reading, viewers, phone) its switch is here
     if (state.current && state.view !== 'edit' && !$('#statusbar').offsetParent)
       items.push({ icon: 'i-wrap', label: currentCodeWrap() ? tx('Don’t wrap long lines in code blocks') : tx('Wrap long lines in code blocks'), action: () => setCodeWrap(!currentCodeWrap(), true) });
+    if (state.current) items.push({ icon: 'i-print', label: tx('Print or save as PDF'), action: printNote });
     if (state.current && !canWrite()) {
       const p = state.current.path;
       items.push('-', { icon: 'i-download', label: tx('Download as .md'), action: () => download(p) });
@@ -3635,6 +3871,7 @@
       const p = state.current.path;
       items.push('-',
         { icon: 'i-rename', label: tx('Rename'), action: () => renamePrompt(p, 'file') },
+        ...(inTemplates(p) ? [] : [{ icon: 'i-template', label: tx('Save as template'), action: () => saveAsTemplate(p) }]),
         { icon: 'i-copy', label: tx('Duplicate'), action: () => duplicate(p) },
         { icon: 'i-download', label: tx('Download as .md'), action: async () => { if (state.dirty) await save(); download(p); } },
         '-',
@@ -4415,6 +4652,7 @@
       <button class="db-cmt" data-cmt="${i}"><span>${esc(k.author || tx('Comment'))} · ${esc(stripMd(basename(k.path)))}</span><b>${esc(k.text.split('\n')[0]) || tx('(empty)')}</b></button>`).join('')
       : `<div class="pn-empty">${tx('No open comments.')}</div>`;
     const tagsHtml = o.tags.length ? o.tags.slice(0, 30).map(t => `<button class="tag-chip" data-tag="${esc(t.tag)}" style="--tag-h:${tagHue(t.tag)}">${esc(t.tag)} <i>${t.n}</i></button>`).join('') : `<div class="pn-empty">${tx('No tags yet.')}</div>`;
+    const favs = state.favorites.map(p => `<button class="db-fav" data-open="${esc(p)}" title="${esc(displayPath(p))}"><svg><use href="#i-star"/></svg><span class="db-main"><b>${esc(stripMd(basename(p)))}</b><span>${isPrivate(p) ? '<svg class="db-lock"><use href="#i-lock"/></svg>' : ''}${esc(displayDir(p))}</span></span></button>`).join('');
     d.innerHTML = `
       <div class="db-wrap">
         <header class="db-head">
@@ -4427,6 +4665,7 @@
         </header>
         <button class="db-search" id="dbSearch"><svg><use href="#i-search"/></svg><span>${tx('Search notes, enter #tag or create a new note…')}</span>${tx('<kbd>Ctrl K</kbd>')}</button>
         <div class="db-grid">
+          ${favs ? box(tx('Favourites'), state.favorites.length, `<div class="db-favs">${favs}</div>`, 'db-wide') : ''}
           ${box(tx('Recently edited'), '', recent, 'db-recent')}
           <div class="db-col">
             ${box(tx('Open tasks'), o.taskCount, tasks)}
@@ -4458,11 +4697,14 @@
   });
 
   // Daily note: in the private area under Private/Journal/YYYY-MM-DD.md (without a private area: Journal/…)
+  // Its content comes from the template “Daily note” (or “Tagesnotiz”) if there is one – an own private one goes first
   async function openJournal() {
     const d = new Date();
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const p = state.privateRoot ? joinPath(state.privateRoot, `Journal/${iso}.md`) : `Journal/${iso}.md`;
     if (state.files.some(f => f.path === p)) return openFile(p);
+    const own = templates().filter(t => DAILY_RE.test(t.name)).sort((a, b) => isPrivate(b.path) - isPrivate(a.path))[0];
+    if (own) return createFrom(own.path, p);
     const title = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     await createNote(p, `---\ntags: [journal]\n---\n# ${title}\n\n`);
   }
@@ -4721,9 +4963,27 @@
     const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
     if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
       { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
-    items.push('-', { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
+    items.push('-', ...installItems(), { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
     showMenu(r.left, r.top - 8, items, { above: true });
   });
+
+  // ---------- Installing as an app ----------
+  // Chrome, Edge and similar browsers offer it with an event, but hold it back for a while, e.g. after the app was removed or the offer
+  // was dismissed. iPhone and iPad never offer it. On phones, the entry is therefore always there and explains how to do it by hand
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+  window.addEventListener('appinstalled', () => { installPrompt = null; });
+  const isApple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(navigator.userAgent);
+  function installItems() {
+    const label = tx('Install as an app'), icon = 'i-download';
+    if (installPrompt) return [{ icon, label, action: () => { const p = installPrompt; installPrompt = null; p.prompt(); } }];
+    if (!isApple && !isAndroid || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return [];
+    const how = !isSecureContext ? tx`This is only possible if MD Notes is opened over <b>https://</b>. You are using <code>${esc(location.origin)}</code>.`
+      : isApple ? tx('Tap the share button in Safari and choose “Add to Home Screen”.')
+        : tx('Open the browser menu (⋮) and choose “Add to Home screen” or “Install app”. If it says “Open MD Notes” there, the app is still installed.');
+    return [{ icon, label, action: () => modal({ title: label, body: `<p class="tf-text">${how}</p>` }) }];
+  }
 
   const REPO = 'https://github.com/philw95/md-notes';
   function openAbout() {
@@ -5144,11 +5404,16 @@
   }
 
   // ---------- Server settings (administrators only) ----------
-  async function openServer() {
+  async function reloadApp() { if (state.dirty) await save(); location.reload(); }
+  // field: gets the cursor
+  async function openServer(field) {
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
-    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    // One value for all platforms: “youtube,vimeo,video.example.org”
+    const videos = d.values.videoEmbeds.split(','), videoLocked = f.locked('videoEmbeds'), dis = videoLocked ? ' disabled' : '';
+    const videoCheck = (k, p) => `<label class="pw-check so-check"><input type="checkbox" data-video="${k}"${videos.includes(k) ? ' checked' : ''}${dis}> <span>${p.name}</span></label>`;
     const SOURCE = { env: tx('environment variable'), json: 'settings.json', default: tx('Default') };
     const row = (name, value, source) => `<tr><td><code>${esc(name)}</code></td><td class="sv-val">${esc(value)}</td><td>${source}</td></tr>`;
     const m = modal({
@@ -5161,6 +5426,12 @@
           ${f.select('trustProxy', tx('Reverse proxy reports the visitors’ address'), [['false', tx('No')], ['true', tx('Yes')], ['auto', tx('Only from the local network')]], tx('Affects the lock after wrong passwords. “Yes” only if the port can be reached exclusively through the proxy.'))}
         </div>
         ${d.viaProxy && d.values.trustProxy === 'false' ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>This page is served through a reverse proxy.</b> As long as this is set to “No”, all visitors count as one address: five wrong passwords from anyone slow down new devices of all users. Choose “Yes” if the port can only be reached through the proxy.')}</div></div>` : ''}
+        <div class="section-label">${tx('Videos in notes')}</div>
+        <p class="tf-text">${tx('For <code>![Title](address)</code>. A video is only loaded after a click. Its server then learns the IP address of the visitor and the address of MD Notes. Notes only show a link to anything that is not allowed here.')}</p>
+        ${Object.entries(MDN_VIDEO.PLATFORMS).map(([k, p]) => videoCheck(k, p)).join('')}
+        <div class="field"><label for="sv-videoEmbeds">${tx('PeerTube servers')}${videoLocked ? ` <small>(${esc(d.vars.videoEmbeds)})</small>` : ''}</label>
+          <input id="sv-videoEmbeds" value="${esc(videos.filter(k => k !== 'off' && !MDN_VIDEO.PLATFORMS[k]).join(', '))}" placeholder="video.example.org, tube.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"${videoLocked ? ' readonly' : ''}>
+          <div class="help">${tx('Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.')}</div></div>
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5173,6 +5444,7 @@
       foot: `<span class="so-state" aria-live="polite"></span>${f.buttons}`,
     });
     const q = s => m.box.querySelector(s), el = k => q('#sv-' + k), say = t => { q('.so-state').textContent = t; };
+    if (field) el(field).focus();
     q('[data-cancel]').onclick = m.close;
     const save = q('[data-save]');
     if (!save) return;
@@ -5181,9 +5453,13 @@
     save.onclick = async () => {
       const now = { force };
       for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
+      if (!videoLocked) now.videoEmbeds = [...m.box.querySelectorAll('[data-video]:checked')].map(x => x.dataset.video).concat(el('videoEmbeds').value).filter(x => x.trim()).join() || 'off';
       save.disabled = true; m.err(''); say(tx('Saving …'));
-      try { await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved')); loadMe().catch(() => {}); }
-      catch (e) {
+      try {
+        await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved'));
+        if (now.videoEmbeds && now.videoEmbeds !== d.values.videoEmbeds) return await reloadApp();   // the security policy of an open page can't change
+        loadMe().catch(() => {});
+      } catch (e) {
         say(''); m.err(e.message); q('.m-body').scrollTop = 0;
         if (e.status === 422) { force = true; save.textContent = tx('Save anyway'); }
       } finally { save.disabled = false; }
@@ -5373,9 +5649,56 @@
     };
   }
 
+  // ---------- Pull down to reload (touch) ----------
+  // Browsers only offer this if the page itself scrolls, here it is the areas in it. Works on the home page and when reading –
+  // not while editing, where a finger selects text or moves paragraphs
+  {
+    const PULL = 80, HOLD = 250;   // px the hint has to come down, and ms it has to stay there: a quick swipe is not enough
+    const way = () => Math.min(300, Math.max(180, innerHeight / 3));   // px for the finger, about a third of the screen
+    const hint = document.createElement('div');
+    hint.className = 'pull-hint'; hint.innerHTML = '<svg><use href="#i-refresh"/></svg>';
+    let from = null, busy = false, timer = null;
+    const ready = () => hint.classList.contains('ready');
+    const show = px => {
+      if (px && !hint.isConnected) document.body.append(hint);
+      if (px < PULL) { clearTimeout(timer); timer = null; hint.classList.remove('ready'); }
+      else timer ||= setTimeout(() => hint.classList.add('ready'), HOLD);
+      hint.style.setProperty('--pull', px + 'px'); hint.style.setProperty('--turn', px * 3 + 'deg');
+    };
+    const stop = () => { from = null; hint.classList.remove('busy'); show(0); };
+    const reload = async () => {
+      busy = true; hint.classList.add('busy');
+      // Without a connection, an installed app would only show an error page afterwards
+      try { await fetch('/api/me', { cache: 'no-store' }); await reloadApp(); }
+      catch { busy = false; stop(); toast(tx('The server can’t be reached right now.'), true); }
+    };
+    // Something inside that is scrolled itself (e.g. a long box) goes first
+    const atTop = (el, pane) => { for (; el && el !== pane; el = el.parentElement) if (el.scrollTop > 0) return false; return pane.scrollTop <= 0; };
+    for (const pane of [$('#dashboard'), $('#previewPane')]) {
+      pane.addEventListener('touchstart', e => {
+        const t = e.touches[0], free = !busy && e.touches.length === 1 && (!state.current || state.view === 'preview') && !(window.visualViewport?.scale > 1.01) && !String(getSelection());
+        from = free && atTop(e.target, pane) ? { x: t.clientX, y: t.clientY, on: false } : null;
+      }, { passive: true });
+      pane.addEventListener('touchmove', e => {
+        if (!from) return;
+        const dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
+        if (!from.on) {
+          if (e.touches.length > 1 || dy < 0 || Math.abs(dx) > Math.abs(dy)) { from = null; return; }   // scrolling, swiping, zooming
+          if (dy < 8) return;
+          from.on = true;
+        }
+        if (e.cancelable) e.preventDefault();
+        show(Math.min(PULL * 1.25, Math.max(0, dy - 8) / way() * PULL));
+      }, { passive: false });
+      pane.addEventListener('touchend', () => { if (!from || busy) return; from = null; if (ready()) reload(); else stop(); });
+      pane.addEventListener('touchcancel', () => { if (!busy) stop(); });
+    }
+  }
+
   // ---------- Start ----------
   (async () => {
     try { await loadMe(); } catch { return; }
+    paintTitleBar();
     setView('preview');
     $('#app').classList.add('no-file');
     $('#workspace').classList.add('no-file');

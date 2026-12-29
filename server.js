@@ -9,22 +9,27 @@ const path = require('path');
 const crypto = require('crypto');
 
 const settings = require('./settings');
+const { platformOf } = require('./public/video');
 const i18n = require('./i18n');
 const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
 const auth = require('./auth');
 const notefile = require('./notefile');
+const links = require('./links');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
 };
+
+// Needed to install MD Notes as an app – phones and computers fetch them without being signed in
+const APP_ICONS = ['icon-192', 'icon-512', 'icon-maskable-512', 'apple-touch-icon'].map(n => `/icons/${n}.png`);
 
 const IGNORED = new Set(['.git', 'node_modules', '.trash', '.DS_Store']);
 
@@ -135,6 +140,9 @@ async function buildTree(dir) {
   return out;
 }
 
+// All files of a tree in its order
+const flat = nodes => nodes.flatMap(n => (n.type === 'dir' ? flat(n.children) : [n.path]));
+
 async function walkMd(dir, list = []) {
   for (const e of await readFolder(dir)) {
     if (hidden(e.name)) continue;
@@ -194,6 +202,91 @@ async function lastEdit(rel, mtime) {
     } catch {}
   }
   return { name: null, time: mtime }; // changed outside MD Notes
+}
+
+// Templates are notes in the folder “Templates” or “Vorlagen” (see app.js). What is in them is not meant for anyone yet
+const isTemplate = rel => /^(?:\.private\/[^/]+\/)?(?:templates|vorlagen)\//i.test(rel);
+
+// ---------- Links when renaming and moving ----------
+
+const areaOf = rel => (isPrivRel(rel) ? rel.split('/').slice(0, 2).join('/') : '');   // '' = shared
+// All files of every area, in the order of the file tree
+async function filesByArea() {
+  const areas = new Map([['', flat(await buildTree(NOTES_DIR))]]), priv = path.join(NOTES_DIR, PRIVATE);
+  for (const e of await readFolder(priv)) if (e.isDirectory() && !hidden(e.name)) areas.set(`${PRIVATE}/${e.name}`, flat(await buildTree(path.join(priv, e.name))));
+  return areas;
+}
+// from was renamed to to: links in all notes lead to the same files as before. Shared notes only know shared files, private ones
+// also those of the same person – this way, no shared note ever says where something private is. Private notes of others are
+// adapted too, but the user doesn't learn about it. areas: files before renaming. Returns { notes, links, failed }
+async function keepLinks(from, to, areas, user) {
+  const moved = p => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
+  const now = await filesByArea(), cache = new Map(), result = { notes: 0, links: 0, failed: 0 };
+  const index = (when, all, area) => {
+    const key = when + area;
+    if (!cache.has(key)) cache.set(key, links.index([...(area ? all.get(area) || [] : []), ...all.get('')]));
+    return cache.get(key);
+  };
+  const [a, b] = [areaOf(from), areaOf(to)];
+  for (const [oldArea, files] of areas) {
+    if (a && a === b && oldArea !== a) continue;   // renamed within a private area: nobody else can link to it
+    for (const old of files) {
+      if (!/\.md$/i.test(old)) continue;
+      const rel = moved(old), area = areaOf(rel);
+      const edits = text => (text.includes('[') ? links.changes(text, { from: old, to: rel, before: index('before', areas, oldArea), after: index('after', now, area), moved, allowed: p => !areaOf(p) || areaOf(p) === area }) : []);
+      const mine = !area || area === privRel(user);
+      try {
+        let n = await collab.edit(rel, edits);
+        if (n === null) {
+          const abs = sysPath(rel), { text, eol } = await notefile.read(abs), list = edits(text);
+          n = list.length;
+          if (n) { await notefile.write(abs, links.apply(text, list), eol); await collab.fileChanged(rel); }
+        }
+        if (n && mine) { touchMeta(rel, user); result.notes++; result.links += n; }
+      } catch (e) {
+        if (e.code === 'ENOENT') continue;   // deleted in the meantime
+        console.error(txLog('Links could not be adapted:'), e.message);
+        if (mine) result.failed++;
+      }
+    }
+  }
+  return result;
+}
+
+// ---------- Favourites ----------
+// Per user and in a file of their own: the names of private notes don't belong in the account data, which administrators can see
+
+const FAV_FILE = path.join(auth.DATA_DIR, 'favorites.json'), MAX_FAVORITES = 200;
+const favorites = new Map();   // user ID → paths
+try { for (const [id, list] of Object.entries(JSON.parse(fs.readFileSync(FAV_FILE, 'utf8')))) if (Array.isArray(list)) favorites.set(id, list.filter(p => typeof p === 'string')); } catch {}
+const saveFavorites = () => notefile.replace(FAV_FILE, JSON.stringify(Object.fromEntries(favorites)), { mode: 0o600 });
+// Deleted notes stay in the list (they may be restored), but are not shown. files: what the user can see
+const favoritesOf = (user, files) => { const all = new Set(files); return (favorites.get(user.id) || []).filter(p => all.has(p)); };
+// Renamed or moved: the favourites of everyone follow, except into someone else's private area
+async function moveFavorites(from, to) {
+  let changed = false;
+  for (const [id, list] of favorites) {
+    const next = list.map(p => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)).filter(p => !isPrivRel(p) || p.startsWith(`${PRIVATE}/${id}/`));
+    if (next.length !== list.length || next.some((p, i) => p !== list[i])) { favorites.set(id, next); changed = true; }
+  }
+  if (changed) await saveFavorites();
+}
+// Viewers have favourites too, that's why this is not part of the notes API
+async function setFavorite(req, res, user) {
+  if (req.method !== 'POST') throw new HttpError(404, tx('Unknown endpoint'));
+  const body = await readBody(req), abs = safePath(body.path, user), rel = relPath(abs);
+  const list = await inOrder(async () => {
+    const next = (favorites.get(user.id) || []).filter(p => p !== rel);
+    if (body.on === true) {
+      if (!/\.md$/i.test(rel) || !(await fsp.stat(abs).catch(() => null))?.isFile()) throw new HttpError(404, tx('Not found'));
+      if (next.length >= MAX_FAVORITES) throw new HttpError(400, tx`You can have at most ${MAX_FAVORITES} favourites.`);
+      next.push(rel);
+    }
+    favorites.set(user.id, next);
+    await saveFavorites();
+    return favoritesOf(user, (await userMdFiles(user)).map(relPath));
+  });
+  send(res, 200, { ok: true, favorites: list });
 }
 
 // ---------- Trash (.trash in the notes folder) ----------
@@ -591,6 +684,7 @@ auth.setHooks({
     });
     for (const k of Object.keys(meta)) if (k === rel || k.startsWith(rel + '/')) delete meta[k];
     saveMeta();
+    if (favorites.delete(u.id)) await saveFavorites().catch(e => console.error('favorites.json:', e.message));
     for (const k of tagCache.keys()) if (k === abs || k.startsWith(abs + path.sep)) tagCache.delete(k);
     git.schedule(1000);                              // version the deletion soon
     console.log(txLog`User ${u.username} deleted – private files removed (${files}).`);
@@ -688,7 +782,7 @@ async function api(req, res, url, user) {
     try { priv = await buildTree(privAbs(user)); } catch {}
     const tree = [{ type: 'dir', name: tx('Private'), path: privRel(user), private: true, children: priv }, ...await buildTree(NOTES_DIR)];
     const privVersioned = git.enabled && git.privateVersioned;
-    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, trash: (await trashList(user)).length });
+    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, favorites: favoritesOf(user, flat(tree)), trash: (await trashList(user)).length });
   }
 
   // Download a folder (or all notes) as ZIP
@@ -772,17 +866,21 @@ async function api(req, res, url, user) {
     if (fromSt.isFile() && path.extname(from).toLowerCase() !== path.extname(to).toLowerCase())
       throw new HttpError(400, tx('The file extension can’t be changed when renaming.'));
     const toRel = relPath(to);
-    await inOrder(async () => {
+    const changed = await inOrder(async () => {
       if (await exists(to)) throw new HttpError(409, tx('The target already exists.'));
       await collab.flushAll();
+      const areas = await filesByArea();
       await fsp.mkdir(path.dirname(to), { recursive: true });
       await collab.exclusive(relPath(from), async () => {
         await fsp.rename(from, to);
         collab.renamed(relPath(from), toRel, isPrivRel(toRel) ? u => !!u && toRel.startsWith(privRel(u) + '/') : null);
       });
       moveMeta(relPath(from), toRel);
+      await moveFavorites(relPath(from), toRel).catch(e => console.error('favorites.json:', e.message));
+      // The file is already in its new place: a problem with the links must not look like the renaming failed
+      return keepLinks(relPath(from), toRel, areas, user).catch(e => { console.error(txLog('Links could not be adapted:'), e.message); return { notes: 0, links: 0, failed: 1 }; });
     });
-    return send(res, 200, { ok: true, path: relPath(to) });
+    return send(res, 200, { ok: true, path: toRel, links: changed });
   }
 
   // Delete = move to .trash (can be restored)
@@ -930,6 +1028,7 @@ async function api(req, res, url, user) {
     for (const f of files) {
       let text; try { text = await notefile.readText(f.abs); } catch { continue; }
       for (const t of await tagsOf(f.abs).catch(() => [])) tagCount.set(t, (tagCount.get(t) || 0) + 1);
+      if (isTemplate(f.rel)) continue;   // tasks and comments only count in the notes made from it
       const lines = text.split('\n');
       let fence = false;
       for (let i = 0; i < lines.length; i++) {
@@ -1022,16 +1121,18 @@ async function api(req, res, url, user) {
 const zlib = require('zlib');
 const staticCache = new Map(); // abs (with the language for pages) -> { key, etag, raw, gz, csp, vary }
 // Second layer of protection for the interface: the browser only runs scripts of this app. Even if something in a note
-// slips through sanitising, it doesn't run. Images may still come from anywhere.
-const htmlCsp = raw => ["default-src 'self'",
+// slips through sanitising, it doesn't run. Images may still come from anywhere, embedded pages only from the video platforms
+// and PeerTube servers that are allowed in the settings (and there only the player, see public/video.js).
+const htmlCsp = (raw, frames) => ["default-src 'self'",
   `script-src 'self' ${[...raw.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join(' ')}`.trim(),
   "style-src 'self' 'unsafe-inline'", 'img-src * data: blob:', 'media-src * data: blob:', "font-src 'self' data:",
-  "connect-src 'self' ws: wss:", "worker-src 'self'", "object-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+  "connect-src 'self' ws: wss:", "worker-src 'self'", "object-src 'none'", `frame-src ${frames.join(' ') || "'none'"}`, "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 // The HEIC conversion needs “unsafe-eval” – only this worker script may do that, without network and without access to the page
 const WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval'";
 // There is one version of pages and texts per language: HTML is translated, the Markdown help has its own file
 const LANG_VARY = 'Accept-Encoding, Accept-Language, Cookie';
-const asset = (raw, abs, key, more = {}) => ({ key, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 20) + '"', raw,
+// The ETag includes the security policy: if only that changes, the browser must not keep using the old one
+const asset = (raw, abs, key, more = {}) => ({ key, etag: '"' + crypto.createHash('sha1').update(raw).update(more.csp || '').digest('base64url').slice(0, 20) + '"', raw,
   gz: /\.(js|css|html|svg|json|md|txt)$/i.test(abs) && raw.length > 1024 ? zlib.gzipSync(raw, { level: 9 }) : null, vary: 'Accept-Encoding', csp: null, ...more });
 const langScript = {};
 const serveLang = (req, res) => { const l = i18n.lang(); deliver(req, res, langScript[l] ||= asset(Buffer.from(i18n.script(l)), 'lang.js', '', { vary: LANG_VARY }), '.js'); };
@@ -1041,13 +1142,14 @@ async function serveStatic(req, res, abs) {
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Forbidden'));
   let st;
   try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Not found')); }
-  const key = st.mtimeMs + ':' + st.size;
+  const videos = abs === path.join(PUBLIC_DIR, 'index.html') ? settings.general.videoEmbeds.split(',').map(k => platformOf(k)?.frame).filter(Boolean) : [];   // never on the login page
+  const key = [st.mtimeMs, st.size, ...videos].join(':');
   const id = page ? `${l}:${abs}` : abs;
   let c = staticCache.get(id);
   if (!c || c.key !== key) {
     let raw = await fsp.readFile(abs);
     if (page) raw = Buffer.from(i18n.html(raw.toString('utf8'), l));
-    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
+    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw, videos) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
     staticCache.set(id, c);
   }
   deliver(req, res, c, path.extname(abs).toLowerCase());
@@ -1065,6 +1167,20 @@ function deliver(req, res, c, ext) {
   headers['Content-Length'] = body.length;
   res.writeHead(200, headers);
   res.end(req.method === 'HEAD' ? undefined : body);
+}
+
+// Description of the app for installing it. Android colours the bar at the bottom of the screen with theme_color (older versions of
+// Chrome with background_color) and ignores what the page sets later. That's why the colour comes from the design in the account.
+// Without a choice there, the app follows the light or dark setting of the phone, and so does the bar if no colour is given.
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.webmanifest'), 'utf8'));
+const barColors = new Map();   // “neon dark” → colour of the bar with the icons
+for (const [, design, dark, rules] of fs.readFileSync(path.join(PUBLIC_DIR, 'designs.css'), 'utf8').matchAll(/^\[data-design="([a-z0-9-]+)"\](\[data-theme="dark"\])? \{([^}]*)\}/gm)) {
+  const color = /--system-bar:\s*(#[0-9a-f]{6});/i.exec(rules) || /--sidebar:\s*(#[0-9a-f]{6});/i.exec(rules);
+  if (color && !barColors.has(`${design} ${dark ? 'dark' : 'light'}`)) barColors.set(`${design} ${dark ? 'dark' : 'light'}`, color[1]);
+}
+function sendManifest(req, res) {
+  const { design = 'standard', theme } = auth.getUser(req)?.prefs || {}, color = barColors.get(`${design} ${theme}`);
+  send(res, 200, { ...MANIFEST, ...(color ? { theme_color: color, background_color: color } : {}) }, { 'Content-Type': MIME['.webmanifest'] });
 }
 
 async function serveFile(res, abs, root) {
@@ -1110,7 +1226,8 @@ async function handle(req, res) {
     // Public: login page and sign-in routes
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;
     if (url.pathname === '/lang.js') return serveLang(req, res);
-    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg'].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
+    if (url.pathname === '/manifest.webmanifest') return sendManifest(req, res);
+    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg', ...APP_ICONS].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
 
     const user = auth.getUser(req);
     if (!user) {
@@ -1122,6 +1239,7 @@ async function handle(req, res) {
     if (isApi) {
       if (emptyAtStart) { await (welcomeNote ||= createWelcome()); emptyAtStart = false; }
       if (await auth.handleApi(req, res, url, user)) return;
+      if (url.pathname === '/api/favorites') return await setFavorite(req, res, user);
       if (url.pathname.startsWith('/api/settings/git')) return await gitSettings(req, res, url, user);
       if (req.method !== 'GET') {
         if (!auth.canWrite(user)) return send(res, 403, { error: tx('You only have read access.') });

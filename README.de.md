@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.3.1-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.4.0-5b5bd6)](../../tags)
 [![Prüfungen](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker-Image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Plattformen](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-mit-docker-empfohlen)
@@ -37,11 +37,19 @@
   ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
 - **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
   (direkt abhakbar), offene Kommentare und Tags
+- **Favoriten:** Der Stern oben rechts (oder im Menü einer Notiz) heftet eine Notiz oben im Dateibaum und auf der Startseite an. Jeder hat seine eigenen,
+  niemand sonst kann sie sehen
+- **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
+  Kommentare und Knöpfe fehlen
+- **Als App installieren** auf Handy und Computer, mit eigenem Symbol und ohne Browserleiste (siehe [Als App installieren](#als-app-installieren))
+- **Zum Neuladen herunterziehen** auf dem Handy: ganz oben auf der Startseite oder in einer Notiz, die du gerade liest
 - **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
 - **Neue Notiz:** im Dialog wählst du **Für alle** oder **Nur für mich** (privater Bereich); die letzte Wahl wird vorausgewählt
 - **Tagesnotiz:** ein Klick legt `Privat/Journal/JJJJ-MM-TT.md` im eigenen privaten Bereich an oder öffnet sie – nur du siehst sie
+- **Vorlagen:** Jede Notiz im Ordner `Vorlagen` lässt sich beim Anlegen einer neuen Notiz auswählen, mit Platzhaltern wie `{{title}}` und `{{date}}` –
+  auch für die Tagesnotiz (siehe [Vorlagen](#vorlagen))
 - **Inhaltsverzeichnis** rechts als Karte, wenn genug Platz ist – sonst als **Minimap** (ein Strich pro Überschrift,
   Klick springt hin, beim Überfahren erscheint das Inhaltsverzeichnis) – in Lesen, Live, Geteilt und im Text-Editor
 
@@ -99,11 +107,16 @@
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
   (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
+- **Links bleiben heil:** Benennst du eine Notiz, ein Bild oder einen Ordner um oder verschiebst sie, werden alle Links darauf angepasst – Wiki-Links
+  und Markdown-Links, in allen Notizen. Gerade geöffnete Notizen werden geändert, ohne jemanden beim Schreiben zu stören. Privates bleibt privat:
+  Freigegebene Notizen erfahren nie, wo eine private liegt (oder hin verschoben wurde)
 - Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
 - Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
+- **Videos von YouTube, Vimeo und PeerTube:** `![Titel](https://youtu.be/…)` wird zu einem Link mit Play-Zeichen. Vor einem Klick wird nichts von der Plattform geladen,
+  danach läuft das Video in einem kleinen Fenster, während du weiterliest und weiterschreibst (siehe [Videos](#videos))
 - Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
 - **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
   - **Aufbau:** *Nahtlos* (alle Bereiche bündig, klassisch und platzsparend) oder
@@ -324,6 +337,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Anmeldung |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
+| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Woher [Videos](#videos) in Notizen kommen dürfen: `youtube`, `vimeo` und die Namen von PeerTube-Servern, z. B. `youtube,video.example.org`, oder `off` | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
@@ -409,6 +423,9 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   über die ganze Seite gelegte Elemente und IDs der App sind in Notizen nicht möglich. Als zweite Schutzschicht führt der Browser
   nur Skripte dieser App aus (Content Security Policy). Verändert ein vorgeschalteter Dienst die Seite, z. B. Cloudflare
   „Rocket Loader“, schalte diese Funktion dort ab.
+- **Videos:** Der Player gehört nicht zur Notiz. Die App prüft die Adresse, übernimmt daraus nur die ID des Videos und die Startzeit und setzt
+  die Adresse des Players selbst zusammen. Der Browser darf nur die Player der erlaubten Plattformen und PeerTube-Server laden, und zwar so eingesperrt, dass sie
+  weder an Notizen noch an die Sitzung kommen und die Seite nicht austauschen können. Er schließt sich, sobald jemand in ein Passwortfeld geht.
 - **SSO:** Bestehende Konten werden nur über einen Einmal-Link verknüpft oder über eine E-Mail-Adresse, die ein Administrator eingetragen hat
   (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). Kann man seine Adresse beim Anbieter selbst ändern, schalte die
   Verknüpfung per E-Mail aus (`OIDC_LINK_EMAIL=false`). SSO-Konten können sich nicht selbst ein Passwort geben,
@@ -749,6 +766,66 @@ Danach bleibt sie im Browser-Cache. Fehler in der Diagramm-Syntax werden direkt 
 Formeln (`$$ … $$`) werden innerhalb von Diagrammen nicht gesetzt, sondern erscheinen dort als Text.
 Syntax-Referenz: https://mermaid.js.org/intro/
 
+## Videos
+
+```markdown
+![Titel](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m30s)
+![Titel](https://vimeo.com/1084537#t=90s)
+![Titel](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv?start=1m30s)
+```
+
+Geschrieben wie ein Bild, so wie in Obsidian. Die Notiz zeigt einen Link mit Play-Zeichen, per Rechtsklick lässt sich das Video auch
+direkt auf der Plattform öffnen. Erst wenn jemand auf den Link klickt, wird das Video geladen,
+bei YouTube über die Variante mit weniger Cookies (`youtube-nocookie.com`), bei Vimeo mit „Do not track“ und bei PeerTube ohne
+Peer-to-Peer (Zuschauer sähen sonst gegenseitig ihre IP-Adressen). Es läuft in einem kleinen Fenster, das offen
+bleibt, während du schreibst oder eine andere Notiz öffnest.
+
+Nach dem Klick erfährt die Plattform die IP-Adresse des Besuchers, um welches Video es geht und die Adresse deines Servers (ohne den Namen der Notiz,
+YouTube verlangt das). Willst du das nicht, schalte Videos unter *Server* oder mit `VIDEO_EMBEDS=off` aus. Notizen zeigen dann einen normalen Link.
+Schon geöffnete Seiten bemerken die Änderung nach dem Neuladen.
+
+**PeerTube:** Jeder kann einen Server betreiben. Darum trägt ein Administrator die Server ein, deren Videos abgespielt werden dürfen, unter *Server*
+oder als `VIDEO_EMBEDS=youtube,vimeo,video.example.org`. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.
+Videos von allen anderen erscheinen als normaler Link. Administratoren sehen dahinter einen Hinweis, der zur Einstellung führt.
+
+## Vorlagen
+
+Vorlagen sind normale Notizen in einem Ordner namens `Vorlagen` (oder `Templates`). Im Hauptordner können sie alle benutzen, in *Privat* nur du.
+Am einfachsten legst du eine so an: Rechtsklick auf eine Notiz → *Als Vorlage speichern*. Sobald es eine gibt, hat das Fenster für eine neue Notiz
+ein Menü *Vorlage*.
+
+Diese Platzhalter werden beim Anlegen ausgefüllt:
+
+| Platzhalter | Wird zu |
+| ----------- | ------- |
+| `{{title}}` | Name der neuen Notiz |
+| `{{date}}` | Datum, z. B. `2026-12-29` |
+| `{{time}}` | Uhrzeit, z. B. `08:05` |
+| `{{user}}` | dein Anzeigename |
+| `{{date:DD.MM.YYYY}}` | Datum im eigenen Format: `YYYY` `YY` · `MMMM` `MMM` `MM` `M` · `dddd` `ddd` (Wochentag) `DD` `D` · `WW` `W` (Kalenderwoche) · `HH` `H` `mm` `m` `ss`. Text in `[eckigen Klammern]` bleibt, wie er ist |
+
+Platzhalter und Formate heißen wie in Obsidian. Alles andere in geschweiften Klammern bleibt unverändert.
+
+**Tagesnotiz:** Gibt es eine Vorlage namens `Tagesnotiz` (oder `Daily note`), entstehen neue Tagesnotizen daraus. Deine eigene private geht einer gemeinsamen vor.
+
+Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, nur die in den daraus angelegten Notizen.
+
+## Als App installieren
+
+MD Notes bekommt dann ein eigenes Symbol und ein eigenes Fenster. Sonst ändert sich nichts: Du benutzt weiterhin deinen Server, eine Verbindung dorthin
+ist also nötig.
+
+- **Android, Windows, macOS, Linux** (Chrome, Edge und ähnliche): Konto-Menü → *Als App installieren* oder das Installieren-Symbol in der Adressleiste.
+  Chrome hält sein Angebot manchmal zurück, z. B. nachdem die App entfernt wurde. Über das Browser-Menü (⋮ → *Zum Startbildschirm hinzufügen*) geht es dann trotzdem
+- **iPhone, iPad** (Safari): Teilen-Knopf → *Zum Home-Bildschirm*
+- **macOS** (Safari): *Ablage → Zum Dock hinzufügen*
+
+Das geht nur, wenn MD Notes über **https://** geöffnet ist (oder auf demselben Computer über `http://localhost`).
+
+**Android:** Die Leiste ganz unten am Bildschirm bekommt die Farbe des Designs, das du unter *Darstellung* gewählt hast. Android merkt sie sich beim
+Installieren. Änderst du später das Design oder wechselst zwischen hell und dunkel, zieht die Leiste erst nach, wenn Chrome die App aktualisiert, meist
+innerhalb von etwa einem Tag. Mit einer Neuinstallation geht es sofort.
+
 ## Spoiler und Kommentare
 
 Beides sind normale Markdown-Konstrukte und bleiben in anderen Programmen lesbar bzw. unsichtbar:
@@ -853,11 +930,13 @@ passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
 vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
 collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
 notefile.js      Liest und schreibt Notizen (Zeilenenden, alte Zeichensätze, nie halbe Dateien)
+links.js         Hält Links heil, wenn Notizen umbenannt oder verschoben werden
 zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
 i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
-public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe)
+public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe,
+                 video.js = Plattformen für Videos)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.de.md = Deutsch)

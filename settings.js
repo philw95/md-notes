@@ -7,6 +7,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { tx, txLog, setServerLang } = require('./i18n');
 const { replace } = require('./notefile');
+const { PLATFORMS, readAllowed } = require('./public/video');
 
 const env = process.env;
 const fromEnv = name => (env[name] || '').trim();   // empty = not set
@@ -68,6 +69,8 @@ const GENERAL = {
   totpIssuer: { env: 'TOTP_ISSUER', dflt: 'MD Notes', read: v => v.replace(/[:\x00-\x1f\x7f]/g, ' ').trim() || 'MD Notes' },
   cookieSecure: { env: 'COOKIE_SECURE', dflt: 'auto', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
   serverLang: { env: 'SERVER_LANG', dflt: 'en', read: readLang },
+  // What can be played in notes: “youtube”, “vimeo”, names of PeerTube servers, or “off”. What can't be understood allows nothing
+  videoEmbeds: { env: 'VIDEO_EMBEDS', dflt: Object.keys(PLATFORMS).join(), read: v => readAllowed(on(v) ? Object.keys(PLATFORMS) : v).allowed.join() || 'off' },
   trustProxy: { env: 'TRUST_PROXY', dflt: 'false', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
 };
 const general = {};   // what currently applies

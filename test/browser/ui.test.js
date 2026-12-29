@@ -127,6 +127,353 @@ ui('Notes: malicious code does not run, diagrams and formulas are drawn', async 
   assert.equal(await page.locator('#preview script, #preview iframe, #preview [onerror], #preview [onload]').count(), 0);
 });
 
+// Stands in for the platforms: a player that tries everything a hijacked one could try
+const PLAYER = `<!DOCTYPE html><body>player<script>
+  const r = { url: location.href, referrer: document.referrer, blocked: [] };
+  if (top !== self) for (const [name, run] of Object.entries({
+    document: () => parent.document.title, cookie: () => parent.document.cookie, storage: () => parent.localStorage.length, app: () => parent.MDN_VIDEO.parse,
+    navigate: () => { top.location.href = 'https://evil.example/'; },
+  })) try { run(); } catch { r.blocked.push(name); }
+  if (top !== self) console.log('PLAYER ' + JSON.stringify(r));
+</script>`;
+ui('Videos: nothing before the click, locked-in player outside the note, keeps playing while writing', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), ID = 'aqz-KE-bpKQ', bad = 'window.attacked=1';
+  const SHORT = 'kkGMgK9ZtnKfYAgnEtQxbv';
+  await s.put('/api/settings/general', { videoEmbeds: 'youtube,vimeo,video.example.org' }, admin.cookie);
+  await s.put('/api/file', { path: 'secret-name.md', content: [
+    'Start', `![My <b>film</b> "x" onx=1](https://youtu.be/${ID}?t=90)`, `![](https://vimeo.com/123456789)`, `![x"><img src=x onerror=${bad}>](https://youtu.be/${ID})`,
+    `![Channel](https://youtube.com.evil.example/watch?v=${ID})`,
+    `<a class="video-link" id="fake" href="https://evil.example/embed"><b>Fake</b></a>`, `<a class="video-link" href="javascript:${bad}">Script</a>`,
+    `<iframe src="https://www.youtube-nocookie.com/embed/${ID}"></iframe>`, `<div id="videoBox" class="video-box">Imitation</div>`, `![Peer](https://video.example.org/w/${SHORT}?start=5)`, `![Foreign](https://tube.example.com/w/${SHORT})`, 'End',
+  ].join('\n\n') }, admin.cookie);
+  const page = await open(s, admin.cookie), asked = [], players = [];
+  await page.context().route(u => u.origin !== s.url, r => {
+    asked.push(r.request().url());
+    return r.request().isNavigationRequest() ? r.fulfill({ contentType: 'text/html', body: PLAYER }) : r.abort();
+  });
+  page.on('console', m => { if (m.text().startsWith('PLAYER ')) players.push(JSON.parse(m.text().slice(7))); });
+  await page.goto(s.url + '/#/secret-name.md'); await page.reload();
+  await page.waitForSelector('#preview >> text=End');
+  await page.waitForTimeout(300);
+  assert.deepEqual([...new Set(asked)], [`https://youtube.com.evil.example/watch?v=${ID}`], 'only the ordinary image is requested, nothing from the platforms');
+  assert.equal(await page.locator('#preview iframe, #preview [onerror], #videoBox').count(), 0);
+
+  // Click → player
+  const link = page.locator('#preview a.video-link').first();
+  assert.equal(await link.textContent(), 'My <b>film</b> "x" onx=1');
+  assert.match(await link.getAttribute('title'), /^YouTube · from 1:30/);
+  await link.click();
+  await until(() => players.length, 'player');
+  assert.deepEqual(players[0], { url: `https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&rel=0&start=90`, referrer: s.url + '/', blocked: ['document', 'cookie', 'storage', 'app', 'navigate'] });
+  assert.equal(page.url(), s.url + '/#/secret-name.md');
+  assert.equal(await page.locator('#videoBox header b').textContent(), 'My <b>film</b> "x" onx=1');
+  assert.equal(await page.evaluate(() => document.querySelector('#videoBox').parentNode === document.body), true);
+
+  // It is not loaded again while the note is redrawn or another view is opened
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]');
+  await page.click('#live >> text=Start'); await page.keyboard.type('More '); await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.equal(players.length, 1);
+  // Right-click: in the live view together with the menu of the paragraph
+  await page.click('#live a.video-link >> nth=1', { button: 'right' });
+  const entries = await page.locator('.ctx-item .ctx-lb').allTextContents();
+  assert.deepEqual(entries.slice(0, 4), ['Open in the player', 'Open on Vimeo', 'Copy address', 'Edit']);
+  await page.click('.ctx-item >> text=Open in the player');
+  await until(() => players.length === 2, 'second player');
+  assert.equal(players[1].url, 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
+  assert.equal(await page.locator('#videoBox').count(), 1, 'only one at a time');
+
+  await page.click('#live a.video-link >> text=Peer');
+  await until(() => players.length === 3, 'PeerTube player');
+  assert.equal(players[2].url, `https://video.example.org/videos/embed/${SHORT}?autoplay=1&p2p=0&warningTitle=0&start=5`);
+  assert.deepEqual(players[2].blocked, players[0].blocked);
+  assert.equal(await page.getAttribute('#live a:not(.video-link) >> text=Foreign', 'href'), `https://tube.example.com/w/${SHORT}`, 'other servers: only a link');
+
+  // Windows of the app are above the player, and it is gone as soon as someone goes to a password field
+  await menu(page, 'My account');
+  const covered = () => page.evaluate(() => { const r = document.querySelector('#videoBox iframe').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('.overlay'); });
+  await page.waitForSelector('#modal input[type=password]');
+  assert.equal(await covered(), true);
+  await page.locator('#modal input[type=password]').first().focus();
+  assert.equal(await page.locator('#videoBox').count(), 0);
+  await page.keyboard.press('Escape');
+
+  // Imitations in the note don't open anything else, and the browser refuses other pages even if one got into the page
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.click('#live a.video-link >> text=Fake')]);
+  await tab.close();
+  await page.click('#live a.video-link >> text=Fake', { button: 'right' });
+  assert.equal(await page.locator('.ctx-item').count(), 0, 'only the browser menu');
+  assert.equal(await page.locator('#videoBox').count(), 0);
+  const [direct] = await Promise.all([page.context().waitForEvent('page'), page.click('#live a.video-link >> nth=0', { button: 'right' }).then(() => page.click('.ctx-item >> text=Open on YouTube'))]);
+  await until(() => asked.includes(`https://www.youtube.com/watch?v=${ID}&t=90s`), 'video page');
+  await direct.waitForURL(/youtube/);
+  assert.equal(await direct.evaluate(() => window.opener), null);
+  await direct.close();
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#live a.video-link')].some(a => a.protocol === 'javascript:')), false);
+  const refused = await page.evaluate(async list => {
+    const out = []; document.addEventListener('securitypolicyviolation', e => out.push(e.violatedDirective));
+    for (const src of list) { const f = document.createElement('iframe'); f.src = src; document.body.append(f); await new Promise(r => setTimeout(r, 100)); f.remove(); }
+    return out;
+  }, ['https://evil.example/', 'https://www.youtube-nocookie.com/redirect?q=x', 'https://www.youtube.com/embed/x', 'https://vimeo.com/1', 'data:text/html,x', s.url + '/login', `https://tube.example.com/videos/embed/${SHORT}`, 'https://video.example.org/login', `http://video.example.org/x`]);
+  assert.deepEqual(refused, Array(9).fill('frame-src'));
+  assert.equal(await page.evaluate(() => window.attacked), undefined);
+  assert.equal(page.url(), s.url + '/#/secret-name.md');
+  assert.equal(players.length, 3);
+});
+
+ui('Videos turned off: only a link, the open page is reloaded', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie), asked = [];
+  await s.put('/api/file', { path: 'v.md', content: '![Film](https://youtu.be/aqz-KE-bpKQ)' }, admin.cookie);
+  await page.context().route(u => u.origin !== s.url, r => { asked.push(r.request().url()); return r.abort(); });
+  await page.goto(s.url + '/#/v.md'); await page.reload();
+  await page.waitForSelector('#preview a.video-link');
+  await menu(page, 'Server');
+  await page.uncheck('[data-video=youtube]');
+  await page.fill('#sv-videoEmbeds', 'video.example.org, nonsense');
+  await page.click('[data-save]');
+  await page.waitForSelector('.m-err:not([hidden]) >> text=nonsense');
+  await page.fill('#sv-videoEmbeds', 'https://video.example.org/');
+  await page.click('[data-save]');
+  await page.waitForSelector('#preview a:not(.video-link) >> text=Film');
+  assert.equal(await page.locator('#preview img, #preview a.video-link').count(), 0);
+  assert.equal(await page.getAttribute('#preview a', 'href'), 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+  assert.deepEqual(asked, []);
+  await menu(page, 'Server');
+  assert.equal(await page.inputValue('#sv-videoEmbeds'), 'video.example.org');
+  assert.deepEqual([await page.isChecked('[data-video=youtube]'), await page.isChecked('[data-video=vimeo]')], [false, true]);
+  await page.uncheck('[data-video=vimeo]'); await page.fill('#sv-videoEmbeds', '');
+  await page.click('[data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.videoEmbeds === 'off', 'everything off');
+});
+
+ui('PeerTube server that is not allowed: only administrators get a hint, it leads to the setting', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), asked = [];
+  await s.put('/api/settings/general', { videoEmbeds: 'vimeo' }, admin.cookie);
+  await s.put('/api/file', { path: 'v.md', content: '![Peer](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv)\n\n![Tube](https://youtu.be/aqz-KE-bpKQ)\n\n<a class="video-hint" href="https://evil.example/">Imitation</a>' }, admin.cookie);
+  const show = async cookie => {
+    const page = await open(s, cookie);
+    await page.context().route(u => u.origin !== s.url, r => { asked.push(r.request().url()); return r.abort(); });
+    await page.goto(s.url + '/#/v.md'); await page.reload();
+    await page.waitForSelector('#preview >> text=Imitation');
+    return page;
+  };
+  const other = await show(bob.cookie);
+  assert.deepEqual(await other.locator('#preview a').allTextContents(), ['Peer', 'Tube', 'Imitation']);
+  await other.click('#preview >> text=Imitation');
+  await other.waitForTimeout(300);
+  assert.equal(await other.isVisible('#modal'), false);
+
+  const page = await show(admin.cookie);
+  assert.deepEqual(await page.locator('#preview a').allTextContents(), ['Peer', 'video.example.org is not allowed', 'Tube', 'Imitation'], 'none for YouTube, which was turned off on purpose');
+  await page.click('#preview >> text=video.example.org is not allowed');
+  await page.waitForSelector('#sv-videoEmbeds');
+  await page.waitForTimeout(100);
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.value, location.hash]), ['sv-videoEmbeds', '', '#/v.md'], 'nothing is filled in');
+  await page.keyboard.type('video.example.org'); await page.click('[data-save]');
+  await page.waitForSelector('#preview a.video-link >> text=Peer');
+  assert.deepEqual(await page.locator('#preview a').allTextContents(), ['Peer', 'Tube', 'Imitation']);
+  assert.deepEqual(asked, []);
+});
+
+ui('Templates: saved from a note, chosen for a new one, used for the daily note', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), put = (path, content) => s.put('/api/file', { path, content }, admin.cookie), content = async p => (await s.get('/api/file?path=' + encodeURIComponent(p), admin.cookie)).body.content;
+  const text = '# {{title}}\n\n{{date}} {{ Time }} {{user}} {{date:dddd, D. MMMM YYYY [week] WW [at] H:mm}} {{other}} {{date:$& [D]}}\n\n- [ ] first task';
+  await put('Meeting.md', text);
+  const page = await open(s, admin.cookie);
+  await page.clock.setFixedTime('2026-12-29T08:05:09');
+  await page.reload();
+  // Without templates: nothing to choose
+  await page.click('#btnNewNote'); await page.waitForSelector('#dialog:not([hidden])');
+  assert.equal(await page.isVisible('#dialogList'), false);
+  await page.click('#dialogCancel');
+
+  await page.click('.tree-item >> text=Meeting', { button: 'right' }); await page.click('#menu >> text=Save as template');
+  await page.fill('#dialogInput', 'Work/Meeting'); await page.click('#dialogOk');
+  await page.waitForSelector('text=Saved as template');
+  assert.equal(await content('Templates/Work/Meeting.md'), text, 'placeholders are still in it');
+  await put(`.private/${(await s.get('/api/me', admin.cookie)).body.user.id}/Templates/Daily note.md`, 'Day {{title}}');
+  await put('Templates/Daily note.md', 'shared one');
+  await page.click('#btnRefresh');
+  await page.waitForFunction(() => document.querySelector('#noteCount').textContent === '5');
+
+  await page.click('#btnNewNote');
+  assert.deepEqual(await page.locator('#dialogList option').allTextContents(), ['Empty note', 'Daily note (only for me)', 'Daily note', 'Work/Meeting']);
+  await page.selectOption('#dialogList select', { label: 'Work/Meeting' });
+  await page.fill('#dialogInput', 'Monday $1'); await page.click('#dialogOk');
+  await page.waitForSelector('#live h1 >> text=Monday $1');
+  assert.equal(await content('Monday $1.md'), '# Monday $1\n\n2026-12-29 08:05 admin Tuesday, 29. December 2026 week 53 at 8:05 {{other}} $& D\n\n- [ ] first task');
+  // Tasks in templates don't count
+  assert.deepEqual((await s.get('/api/dashboard', admin.cookie)).body.tasks.map(t => t.path).filter(p => p !== 'Welcome.md').sort(), ['Meeting.md', 'Monday $1.md']);
+
+  await page.click('[data-rail=home]'); await page.click('#dbJournal');
+  await page.click('.priv-warn [data-yes]');   // notice before something goes into the private area
+  await page.waitForSelector('#live >> text=Day 2026-12-29');
+});
+
+ui('Favourites: star in the header, file tree and home page', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer');
+  for (const p of ['Plan.md', 'dir/List.md', 'c.md']) await s.put('/api/file', { path: p, content: p }, admin.cookie);
+  const page = await open(s, admin.cookie), favs = p => p.locator('.tree-favs .fav .name').allTextContents();
+  assert.equal(await page.locator('.tree-favs, .db-fav').count(), 0, 'nothing as long as there are none');
+  await page.click('.tree-item[data-path="Plan.md"]');
+  await page.click('#btnFav'); await page.waitForSelector('#btnFav.on');
+  await page.click('.tree-item[data-path="c.md"]'); await page.waitForSelector('#btnFav:not(.on)');
+  await page.click('.tree-item[data-path="c.md"]', { button: 'right' }); await page.click('#menu >> text=Add to favourites');
+  await page.waitForSelector('.tree-favs .fav >> text=c');
+  assert.deepEqual(await favs(page), ['Plan', 'c']);
+  // “Delete” there only removes the star
+  await page.focus('.tree-favs .fav[data-path="c.md"]'); await page.keyboard.press('Delete');
+  await page.waitForFunction(() => document.querySelectorAll('.tree-favs .fav').length === 1);
+  assert.equal((await s.get('/api/file?path=c.md', admin.cookie)).status, 200);
+  // Dropped on the favourites: added, not moved
+  await page.click('.tree-item[data-path="dir"]');
+  await page.dragAndDrop('.tree-item[data-path="dir/List.md"]', '.tree-favs');
+  await page.waitForSelector('.tree-favs .fav >> text=List');
+  assert.equal((await s.get('/api/file?path=dir/List.md', admin.cookie)).status, 200);
+  // Renaming: the star stays
+  await page.click('.tree-favs .fav >> text=Plan'); await page.waitForSelector('#btnFav.on');
+  await page.click('.tree-favs .fav >> text=Plan', { button: 'right' }); await page.click('#menu >> text=Rename');
+  await page.fill('#dialogInput', 'Big plan'); await page.click('#dialogOk');
+  await page.waitForSelector('.tree-favs .fav >> text=Big plan'); await page.waitForSelector('#btnFav.on');
+  await page.click('[data-rail=home]');
+  assert.deepEqual(await page.locator('.db-fav b').allTextContents(), ['Big plan', 'List']);
+  await page.click('.db-fav >> text=List'); await page.waitForSelector('#preview >> text=dir/List.md');
+  // Viewers have their own
+  const viewer = await open(s, vera.cookie);
+  assert.deepEqual(await favs(viewer), []);
+  await viewer.click('.tree-item[data-path="c.md"]'); await viewer.click('#btnFav');
+  await viewer.waitForSelector('.tree-favs .fav >> text=c');
+});
+
+ui('Printing: a light sheet with the whole note, afterwards everything is as before', async open => {
+  const s = await startServer(), admin = await s.setupAdmin();
+  await s.put('/api/file', { path: 'dir/Report.md', content: '# Report\n\n<!-- @Anna\ninternal\n-->\n\n:::spoiler More\nhidden text\n:::\n\n<img src=x onerror="window.attacked=1">\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n' + 'Text '.repeat(3000) + '\n\nThe end' }, admin.cookie);
+  const page = await open(s, admin.cookie);
+  await page.evaluate(() => localStorage.setItem('mdn-theme', 'dark'));
+  await page.goto(s.url + '/#/dir/Report.md'); await page.reload();
+  await page.waitForSelector('#preview >> text=The end');
+  await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=edit]');
+  await page.click('#btnMore'); await page.click('#menu >> text=Print or save as PDF');
+  await page.waitForFunction(() => window.printed);
+  assert.ok(await page.locator('#printSheet .mermaid-box svg').count(), 'diagrams are finished before printing');
+  assert.equal(await page.isVisible('#printSheet'), false, 'nothing of it on the screen');
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await page.emulateMedia({ media: 'print' });
+  assert.deepEqual(await page.evaluate(() => [document.title, document.documentElement.dataset.theme]), ['Report', 'light']);
+  assert.deepEqual([await page.isVisible('#app'), await page.isVisible('#printSheet h1'), await page.isVisible('#printSheet >> text=hidden text'), await page.isVisible('#printSheet .cmt-box')], [false, true, true, false]);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  assert.deepEqual(await page.evaluate(() => [document.title, document.documentElement.dataset.theme, !!document.querySelector('#printSheet'), window.attacked]), ['Report – MD Notes', 'dark', false, undefined]);
+  // The browser's own menu: several pages, not just what fits on the screen
+  const pdf = (await page.pdf({ format: 'A4' })).toString('latin1');
+  assert.ok((pdf.match(/\/Type\s*\/Page\b/g) || []).length > 2);
+});
+
+ui('Can be installed as an app, already on the login page', async open => {
+  const s = await startServer(), admin = await s.setupAdmin();
+  for (const cookie of [undefined, admin.cookie]) {
+    const page = await open(s, cookie), cdp = await page.context().newCDPSession(page);
+    await page.waitForSelector(cookie ? '#dashboard h1' : '#submit');
+    const m = await cdp.send('Page.getAppManifest');
+    assert.deepEqual([m.url, m.errors], [s.url + '/manifest.webmanifest', []]);
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    assert.deepEqual(installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);   // tests always run in private windows
+    for (const i of JSON.parse(m.data).icons) {
+      const size = await page.evaluate(src => new Promise(r => { const x = new Image(); x.onload = () => r(`${x.naturalWidth}x${x.naturalHeight}`); x.onerror = () => r('missing'); x.src = src; }), i.src);
+      assert.equal(size, i.sizes);
+    }
+  }
+});
+
+ui('Install as an app: on a phone, the entry is there even if the browser does not offer it', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  const entry = '#menu >> text=Install as an app', phone = 'Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36';
+  await page.waitForSelector('#dashboard h1'); await page.click('#btnUser');
+  assert.equal(await page.locator(entry).count(), 0, 'computer: only if the browser offers it');
+  const as = async (secure, standalone) => {
+    await page.addInitScript(([ua, secure, standalone]) => {
+      Object.defineProperty(navigator, 'userAgent', { get: () => ua, configurable: true });
+      Object.defineProperty(window, 'isSecureContext', { get: () => secure, configurable: true });
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = q => (q.includes('display-mode') ? { matches: standalone } : real(q));
+    }, [phone, secure, standalone]);
+    await page.reload(); await page.waitForSelector('#dashboard h1'); await page.click('#btnUser');
+  };
+  await as(true, false); await page.click(entry);
+  assert.match(await page.textContent('#modal .m-body'), /browser menu.*Add to Home screen/);
+  await as(false, false); await page.click(entry);
+  assert.match(await page.textContent('#modal .m-body'), /only possible.*https:\/\/.*http:\/\/localhost/);
+  await as(true, true);
+  assert.equal(await page.locator(entry).count(), 0, 'already running as an app');
+  // If the browser offers it, its own window opens
+  await as(true, false); await page.keyboard.press('Escape');
+  await page.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.asked = true; }; window.dispatchEvent(e); document.querySelector('#menu').hidden = true; });
+  await page.click('#btnUser'); await page.click(entry);
+  assert.equal(await page.evaluate(() => window.asked), true);
+});
+
+ui('Phone: pulling down at the very top reloads, not while scrolling, editing or without a connection', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await s.put('/api/file', { path: 'long.md', content: '# Long\n\n' + 'Text\n\n'.repeat(200) }, admin.cookie);
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const drag = async (dy, dx = 0) => { await touch('touchStart', 200, 300); for (let i = 1; i <= 10; i++) await touch('touchMove', 200 + dx * i / 10, 300 + dy * i / 10); };
+  const mark = () => page.evaluate(() => { window.old = true; }), same = () => page.evaluate(() => window.old === true);
+  // Returns whether the page was reloaded
+  const pull = async (dy, dx, hold = 400) => { await mark(); await drag(dy, dx); await page.waitForTimeout(hold); await touch('touchEnd'); await page.waitForTimeout(700); return !(await same().catch(() => false)); };
+  const load = async hash => { await page.goto(s.url + hash); await page.reload(); await page.waitForSelector(hash ? '#preview h1' : '#dashboard h1'); };
+
+  await load('');
+  assert.equal(await pull(220), false, 'too short');
+  assert.equal(await pull(400, 0, 0), false, 'a quick swipe, however long');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.pull-hint')).opacity), '0');
+  assert.equal(await pull(30, 250), false, 'sideways');
+  await mark(); await drag(360); await page.waitForSelector('.pull-hint.ready');
+  assert.equal(await same(), true, 'only when the finger is lifted');
+  await touch('touchEnd'); await page.waitForFunction(() => !window.old);
+  await page.waitForSelector('#dashboard h1');
+
+  await load('/#/long.md');
+  assert.equal(await pull(360), true, 'when reading');
+  await page.waitForSelector('#preview h1');
+  assert.equal(page.url(), s.url + '/#/long.md', 'the same note is open again');
+  await page.evaluate(() => { document.querySelector('#previewPane').scrollTop = 500; });
+  assert.equal(await pull(360), false, 'in the middle of the note, it only scrolls');
+  await page.click('#btnEdit'); await page.waitForSelector('#live h1');
+  assert.equal(await pull(360), false, 'not while editing');
+
+  await load('');
+  await page.route('**/api/me', r => r.abort());
+  assert.equal(await pull(360), false, 'without a connection');
+  await page.waitForSelector('text=The server can’t be reached right now.');
+  await page.unroute('**/api/me');
+  assert.equal(await pull(360), true, 'and later it works again');
+  await page.waitForSelector('#dashboard h1');
+});
+
+ui('Installed app: the bar of the phone gets the colour of the chosen design', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForSelector('#dashboard h1');
+  const manifest = async cookie => { const r = await s.get('/manifest.webmanifest', cookie); assert.match(r.headers.get('content-type'), /^application\/manifest\+json/); return r.body; };
+  for (const cookie of [undefined, admin.cookie]) assert.ok(!('theme_color' in await manifest(cookie)), 'nothing chosen yet: the bar follows the phone');
+  const designs = [...new Set([...fs.readFileSync(path.join(__dirname, '../../public/designs.css'), 'utf8').matchAll(/^\[data-design="([a-z]+)"\] \{/gm)].map(m => m[1]))];
+  assert.equal(designs.length, 13);
+  for (const design of designs) for (const theme of ['light', 'dark']) {
+    await s.post('/api/me', { prefs: { design, theme } }, admin.cookie);
+    const { theme_color: color, background_color: splash } = await manifest(admin.cookie);
+    assert.match(color, /^#[0-9a-f]{6}$/, `${design} ${theme}`);
+    assert.equal(splash, color);
+    if (design === 'glas') continue;   // see-through
+    const shown = await page.evaluate(([d, t]) => { const h = document.documentElement; h.dataset.design = d; h.dataset.theme = t; return getComputedStyle(document.querySelector('#rail')).backgroundColor; }, [design, theme]);
+    assert.equal(`rgb(${color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(', ')})`, shown, `${design} ${theme}`);
+  }
+  assert.ok(!('theme_color' in await manifest(undefined)), 'strangers learn nothing about the account');
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

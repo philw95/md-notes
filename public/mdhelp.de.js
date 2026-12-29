@@ -317,6 +317,19 @@ window.MDN_HELP = [
  },
  {
   "group": "Extras",
+  "id": "videos",
+  "title": "Videos",
+  "desc": "Wie ein Bild, mit der Adresse eines Videos auf YouTube, Vimeo oder PeerTube. Daraus wird ein Link mit Abspielzeichen. Von dort wird nichts geladen, bis jemand darauf klickt.",
+  "md": "![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)",
+  "tips": [
+   "Das Video läuft in einem kleinen Fenster, du kannst also weiterlesen und weiterschreiben. Per Rechtsklick auf den Link öffnest du es auch direkt auf der Plattform. Hier in der Hilfe öffnet es sich in einem neuen Tab.",
+   "Später beginnen: `&t=1m30s` am Ende bei YouTube, `#t=90s` bei Vimeo, `?start=1m30s` bei PeerTube.",
+   "Funktioniert auch in Obsidian (YouTube). Unter „Server“ trägt ein Administrator die erlaubten PeerTube-Server ein und kann Videos ausschalten. Was nicht erlaubt ist, erscheint als normaler Link."
+  ],
+  "insert": "![Titel](https://www.youtube.com/watch?v=aqz-KE-bpKQ)"
+ },
+ {
+  "group": "Extras",
   "id": "spoiler",
   "title": "Spoiler-Box",
   "desc": "Aufklappbarer Bereich zwischen `:::spoiler Titel` und `:::`.",
@@ -339,6 +352,20 @@ window.MDN_HELP = [
    "In anderen Programmen sind Kommentare unsichtbar."
   ],
   "insert": "<!-- @Anna · 21.12.2026\nBitte hier noch Zahlen ergänzen.\n-->"
+ },
+ {
+  "group": "Extras",
+  "id": "templates",
+  "title": "Vorlagen",
+  "desc": "Jede Notiz im Ordner `Vorlagen` lässt sich beim Anlegen einer neuen Notiz auswählen. Diese Platzhalter werden dabei ausgefüllt:",
+  "md": "# {{title}}\n\n{{date:DD.MM.YYYY}} um {{time}}, geschrieben von {{user}}\n\n- [ ] Erste Aufgabe",
+  "tips": [
+   "Gemeinsame Vorlagen liegen im Ordner `Vorlagen`, deine eigenen in `Privat/Vorlagen`. Am einfachsten: Rechtsklick auf eine Notiz → „Als Vorlage speichern“.",
+   "Datum nach Wunsch: `{{date:dddd, D. MMMM YYYY}}`, `{{date:YYYY-MM-DD}}` oder die Woche mit `{{date:[KW] WW}}`. Text in eckigen Klammern bleibt, wie er ist.",
+   "Eine Vorlage namens `Tagesnotiz` wird für die Tagesnotiz benutzt.",
+   "Offene Aufgaben in Vorlagen erscheinen nicht auf der Startseite."
+  ],
+  "insert": "# {{title}}\n\n{{date:DD.MM.YYYY}} um {{time}}, geschrieben von {{user}}\n\n- [ ] Erste Aufgabe"
  },
  {
   "group": "Extras",

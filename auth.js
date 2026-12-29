@@ -10,6 +10,7 @@ const totp = require('./totp');
 const passkey = require('./passkey');
 const vaultLib = require('./vault');
 const settings = require('./settings');
+const { readAllowed } = require('./public/video');
 const { version } = require('./package.json');
 const { LANGS, tx, txLog } = require('./i18n');
 const { replace } = require('./notefile');
@@ -822,6 +823,12 @@ function cleanGeneral(req, b) {
       if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 365) throw new HttpError(400, tx('The session length must be between 1 and 365 days.'));
       next[k] = b[k];
     } else if (k === 'totpIssuer') next[k] = oneLine(b[k], 40);
+    else if (k === 'videoEmbeds') {
+      if (typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 1000) throw new HttpError(400, tx('Invalid setting.'));
+      const { allowed, bad } = b[k] === 'off' ? { allowed: [], bad: [] } : readAllowed(b[k]);
+      if (bad.length) throw new HttpError(400, tx`“${oneLine(bad[0], 80)}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.`);
+      next[k] = allowed.join() || 'off';
+    }
     else if (k === 'baseUrl') {
       const v = oneLine(b[k], 300);
       let u; if (v) try { u = new URL(v); } catch {}
@@ -1337,7 +1344,7 @@ async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
   if (p === '/api/me' && m === 'GET') {
-    json(res, 200, { version, user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
+    json(res, 200, { version, user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, videoEmbeds: general.videoEmbeds, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
     return true;
   }
   if (p === '/api/me' && m === 'POST') {

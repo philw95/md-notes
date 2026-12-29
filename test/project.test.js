@@ -22,13 +22,13 @@ test('The Dockerfile copies every server module into the image', () => {
 
 test('The pages only refer to existing files', () => {
   for (const page of ['index.html', 'login.html'])
-    for (const [, src] of read('public/' + page).matchAll(/(?:src|href)="([\w/.-]+\.(?:js|css|svg))"/g))
+    for (const [, src] of read('public/' + page).matchAll(/(?:src|href)="([\w/.-]+\.(?:js|css|svg|png|webmanifest))"/g))
       assert.ok(src.endsWith('lang.js') || fs.existsSync(path.join(APP, 'public', src)), `${page}: ${src}`);   // the server provides lang.js
 });
 
 for (const file of ['README.md', 'README.de.md']) test(`${file} contains every environment variable`, () => {
   const readme = read(file), internal = new Set(['NODE_ENV', 'AUTH_USER', 'AUTH_PASS', 'OIDC_REDIRECT_URI']);
-  const used = new Set(modules.flatMap(f => [...read(f).matchAll(/\benv\.([A-Z][A-Z0-9_]+)|: '((?:GIT|OIDC|BASE|SESSION|REQUIRE|TOTP|COOKIE|TRUST|SERVER)(?:_[A-Z0-9_]+)?)'|serverValue\('([A-Z_]+)'/g)].map(m => m[1] || m[2] || m[3])));
+  const used = new Set(modules.flatMap(f => [...read(f).matchAll(/\benv\.([A-Z][A-Z0-9_]+)|: '((?:GIT|OIDC|BASE|SESSION|REQUIRE|TOTP|COOKIE|TRUST|SERVER|VIDEO)(?:_[A-Z0-9_]+)?)'|serverValue\('([A-Z_]+)'/g)].map(m => m[1] || m[2] || m[3])));
   assert.ok(used.size > 25, 'the search for variables finds too little');
   for (const v of used) if (!internal.has(v)) assert.ok(readme.includes('`' + v + '`') || readme.includes('`' + v), v);
 });

@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.3.1-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.4.0-5b5bd6)](../../tags)
 [![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)
@@ -37,11 +37,17 @@
   clicking the active icon again closes it. On a phone, the bar becomes the navigation at the bottom of the screen.
 - **Home page:** greeting, search, recently edited notes (with author), all open tasks from all notes (tick them right there),
   open comments and tags
+- **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
+- **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
+- **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
+- **Pull down to reload** on the phone: at the very top of the home page or of a note you are reading
 - **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click
 - **New note:** in the dialog you choose **Shared** or **Only for me** (private area); your last choice is preselected
 - **Daily note:** one click creates or opens `Private/Journal/YYYY-MM-DD.md` in your own private area – only you can see it
+- **Templates:** every note in the folder `Templates` can be chosen when creating a new note, with placeholders such as `{{title}}` and `{{date}}` – for the daily note too
+  (see [Templates](#templates))
 - **Table of contents** on the right as a card if there is enough room – otherwise as a **minimap** (one line per heading, a click
   jumps there, hovering shows the table of contents) – in Read, Live, Split and in the text editor
 - **Live view:** the note is shown formatted. A click on a paragraph, heading, list or table turns exactly that part into Markdown text.
@@ -96,10 +102,14 @@
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
   (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
 - Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
+- **Links stay intact:** if you rename or move a note, an image or a folder, all links to it are adapted – wiki links and Markdown links, in all notes. Notes that are open right now
+  are changed without disturbing anyone writing in them. Private notes stay private: shared notes never learn where one is (or was moved to)
 - Backlinks: below every note you can see which other notes link to it
 - Task lists `- [ ]`: tick boxes directly in the preview
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
   and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
+- **Videos from YouTube, Vimeo and PeerTube:** `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video runs in a small window
+  while you go on reading and writing (see [Videos](#videos))
 - Quick search **Ctrl+K** across file names and full text, including “create new note”
 - **Choose your own look** (account menu → “Appearance”):
   - **Layout:** *Seamless* (all areas flush, classic and space-saving) or *Cards* (every area floats as its own card with spacing and shadow –
@@ -312,6 +322,7 @@ As long as the variable is **not set**, you change these values in the app, and 
 | `SESSION_DAYS` | `sessionDays` | `30` | How many days you stay signed in | Sign-in |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Sign-in |
 | `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server |
+| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Where [videos](#videos) in notes may come from: `youtube`, `vimeo` and the names of PeerTube servers, e.g. `youtube,video.example.org`, or `off` | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in |
 | `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
@@ -390,6 +401,9 @@ Notes are never translated. The welcome note is created in the language of the f
 - **Content:** HTML in notes is sanitised (DOMPurify). Scripts, forms, `<style>`, embedded pages, elements covering the whole page and IDs of the app are not possible in notes.
   As a second layer of protection, the browser only runs scripts of this app (Content Security Policy). If a service in front of it changes the page, e.g. Cloudflare
   “Rocket Loader”, turn that feature off there.
+- **Videos:** the player is not part of the note. The app checks the address, takes only the ID of the video and the start time from it and puts the address of the player together itself.
+  The browser may only load the players of the allowed platforms and PeerTube servers, locked in so that they can’t access notes or the session and can’t replace the page. It closes as soon as someone
+  goes to a password field.
 - **SSO:** existing accounts are only linked via a one-time link or via an email address entered by an administrator (not one entered by the user or not confirmed by the provider).
   If people can change their address at the provider themselves, turn off linking by email address (`OIDC_LINK_EMAIL=false`). SSO accounts can’t
   give themselves a password, only an administrator can. If you block someone at the provider, their open session in MD Notes stays valid (at most `SESSION_DAYS` after signing in).
@@ -701,6 +715,58 @@ The library (about 1 MB compressed) is part of the project and is only loaded if
 shown directly with the line number. Formulas (`$$ … $$`) are not typeset inside diagrams but appear as text.
 Syntax reference: https://mermaid.js.org/intro/
 
+## Videos
+
+```markdown
+![Title](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m30s)
+![Title](https://vimeo.com/1084537#t=90s)
+![Title](https://video.example.org/w/kkGMgK9ZtnKfYAgnEtQxbv?start=1m30s)
+```
+
+Written like an image, as in Obsidian. The note shows a link with a play sign, right-clicking it also offers to open the video on the platform. Only when someone clicks it is the video loaded, on YouTube via the variant with fewer cookies
+(`youtube-nocookie.com`), on Vimeo with “Do not track” and on PeerTube without peer-to-peer (viewers would otherwise see each other’s IP address). It plays in a small window that stays open while you edit or open another note.
+
+After the click, the platform learns the visitor’s IP address, which video it is and the address of your server (without the name of the note, YouTube requires it). If you don’t want
+that, turn videos off under *Server* or with `VIDEO_EMBEDS=off`. Notes then show a normal link. Pages that are already open notice the change after reloading.
+
+**PeerTube:** anyone can run a server, so an administrator has to enter the servers whose videos may be played, under *Server* or as `VIDEO_EMBEDS=youtube,vimeo,video.example.org`.
+Only enter servers you trust: whoever runs one decides what the player shows. Videos from all others appear as a normal link. Administrators see a hint behind it that leads to the setting.
+
+## Templates
+
+Templates are normal notes in a folder called `Templates` (or `Vorlagen`). In the main folder everyone can use them, in *Private* only you. The easiest way to create one: right-click a note →
+*Save as template*. As soon as there is one, the window for a new note has a menu *Template*.
+
+These placeholders are filled in when the note is created:
+
+| Placeholder | Becomes |
+| ----------- | ------- |
+| `{{title}}` | name of the new note |
+| `{{date}}` | date, e.g. `2026-12-29` |
+| `{{time}}` | time, e.g. `08:05` |
+| `{{user}}` | your display name |
+| `{{date:DD.MM.YYYY}}` | date in your own format: `YYYY` `YY` · `MMMM` `MMM` `MM` `M` · `dddd` `ddd` (weekday) `DD` `D` · `WW` `W` (calendar week) · `HH` `H` `mm` `m` `ss`. Text in `[square brackets]` stays as it is |
+
+The names of the placeholders and formats are the same as in Obsidian. Everything else in curly brackets is left alone.
+
+**Daily note:** if there is a template called `Daily note` (or `Tagesnotiz`), new daily notes are made from it. Your own private one goes before a shared one.
+
+Open tasks and comments in templates don’t appear on the home page, only those in the notes made from them.
+
+## Installing as an app
+
+MD Notes then has its own icon and window. Nothing changes otherwise: you are still using your server, so a connection to it is required.
+
+- **Android, Windows, macOS, Linux** (Chrome, Edge and similar): account menu → *Install as an app*, or the install icon in the address bar.
+  Chrome sometimes holds back its offer, e.g. after the app was removed. The browser menu (⋮ → *Add to Home screen*) still works then
+- **iPhone, iPad** (Safari): share button → *Add to Home Screen*
+- **macOS** (Safari): *File → Add to Dock*
+
+This only works if MD Notes is opened over **https://** (or on the same computer via `http://localhost`).
+
+**Android:** the bar at the very bottom of the screen gets the colour of the design you have chosen under *Appearance*. Android remembers it when installing. If you change the design or
+switch between light and dark later, the bar only follows when Chrome updates the app, usually within a day or so. Installing it again makes it immediate.
+
 ## Spoilers and comments
 
 Both are normal Markdown constructs and stay readable or invisible in other apps:
@@ -802,11 +868,13 @@ passkey.js       Verification of passkeys (WebAuthn, no extra packages)
 vault.js         Encryption of the 2FA keys and the SSO secret
 collab.js        Editing together live (Yjs over WebSocket)
 notefile.js      Reads and writes notes (line endings, old encodings, never half a file)
+links.js         Keeps links intact when notes are renamed or moved
 zip.js           ZIP archive for downloading folders (no extra packages)
 i18n.js          Languages: chooses the language of a request and translates texts
 lang/            Translations (de.json: English text → German text)
 client/          Source of the browser part for live editing (npm run build → public/vendor/collab.js)
-public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help)
+public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help,
+                 video.js = platforms for videos)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
                  – all local, no CDN needed
 welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)

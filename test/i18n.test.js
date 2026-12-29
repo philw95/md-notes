@@ -60,7 +60,7 @@ test('Translations match the original: values, HTML, no characters that break at
 test('Code, comments and tests are in English', () => {
   const own = [...SCRIPTS, 'i18n.js', 'public/video.js', 'client/collab-client.js', 'public/app.css', 'public/designs.css', 'public/index.html', 'public/login.html', 'docker-entrypoint.sh', 'Dockerfile',
     'README.md', 'CHANGELOG.md', 'docker-compose.yml', 'package.json', 'welcome.md', 'public/mdhelp.js', 'docs/version-badge.js', '.gitignore', '.github/workflows/checks.yml', '.github/workflows/docker-image.yml',
-    ...['auth', 'git', 'notes', 'passkeys', 'project', 'settings', 'sso', 'video', 'links'].map(x => `test/${x}.test.js`), 'test/helpers.js', 'test/docker.sh'];
+    ...['auth', 'git', 'notes', 'passkeys', 'project', 'settings', 'sso', 'video', 'links', 'favorites'].map(x => `test/${x}.test.js`), 'test/helpers.js', 'test/docker.sh'];
   const left = own.flatMap(f => read(f).split('\n').map((line, i) => [`${f}:${i + 1}`, line]).filter(([, line]) => /[äöüÄÖÜß„]|\b(und|nicht|oder|wird|kein|keine|eine|einen)\b/.test(line)));
   // Allowed: characters in file names, the former marker line, the German message of the start script, German CSS texts
   assert.deepEqual(left.filter(([, line]) => !/äöüÄÖÜß \(\)\]|von MD Notes: private|Passe Besitzrechte|:lang\(de\)/.test(line)), []);

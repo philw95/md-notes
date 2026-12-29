@@ -37,6 +37,8 @@
   ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
 - **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
   (direkt abhakbar), offene Kommentare und Tags
+- **Favoriten:** Der Stern oben rechts (oder im Menü einer Notiz) heftet eine Notiz oben im Dateibaum und auf der Startseite an. Jeder hat seine eigenen,
+  niemand sonst kann sie sehen
 - **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert

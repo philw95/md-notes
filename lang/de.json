@@ -1248,5 +1248,11 @@
  "Templates": "Vorlagen",
  "A copy is stored. You can choose it when you create a new note.": "Es wird eine Kopie abgelegt. Du kannst sie auswählen, wenn du eine neue Notiz anlegst.",
  "Saved as template": "Als Vorlage gespeichert",
- "New note from this template": "Neue Notiz aus dieser Vorlage"
+ "New note from this template": "Neue Notiz aus dieser Vorlage",
+ "Favourites": "Favoriten",
+ "Add to favourites": "Zu Favoriten hinzufügen",
+ "Remove from favourites": "Aus Favoriten entfernen",
+ "Added to favourites": "Zu den Favoriten hinzugefügt",
+ "Removed from favourites": "Aus den Favoriten entfernt",
+ "You can have at most {0} favourites.": "Du kannst höchstens {0} Favoriten haben."
 }

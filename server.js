@@ -137,6 +137,9 @@ async function buildTree(dir) {
   return out;
 }
 
+// All files of a tree in its order
+const flat = nodes => nodes.flatMap(n => (n.type === 'dir' ? flat(n.children) : [n.path]));
+
 async function walkMd(dir, list = []) {
   for (const e of await readFolder(dir)) {
     if (hidden(e.name)) continue;
@@ -206,7 +209,6 @@ const isTemplate = rel => /^(?:\.private\/[^/]+\/)?(?:templates|vorlagen)\//i.te
 const areaOf = rel => (isPrivRel(rel) ? rel.split('/').slice(0, 2).join('/') : '');   // '' = shared
 // All files of every area, in the order of the file tree
 async function filesByArea() {
-  const flat = nodes => nodes.flatMap(n => (n.type === 'dir' ? flat(n.children) : [n.path]));
   const areas = new Map([['', flat(await buildTree(NOTES_DIR))]]), priv = path.join(NOTES_DIR, PRIVATE);
   for (const e of await readFolder(priv)) if (e.isDirectory() && !hidden(e.name)) areas.set(`${PRIVATE}/${e.name}`, flat(await buildTree(path.join(priv, e.name))));
   return areas;
@@ -246,6 +248,42 @@ async function keepLinks(from, to, areas, user) {
     }
   }
   return result;
+}
+
+// ---------- Favourites ----------
+// Per user and in a file of their own: the names of private notes don't belong in the account data, which administrators can see
+
+const FAV_FILE = path.join(auth.DATA_DIR, 'favorites.json'), MAX_FAVORITES = 200;
+const favorites = new Map();   // user ID → paths
+try { for (const [id, list] of Object.entries(JSON.parse(fs.readFileSync(FAV_FILE, 'utf8')))) if (Array.isArray(list)) favorites.set(id, list.filter(p => typeof p === 'string')); } catch {}
+const saveFavorites = () => notefile.replace(FAV_FILE, JSON.stringify(Object.fromEntries(favorites)), { mode: 0o600 });
+// Deleted notes stay in the list (they may be restored), but are not shown. files: what the user can see
+const favoritesOf = (user, files) => { const all = new Set(files); return (favorites.get(user.id) || []).filter(p => all.has(p)); };
+// Renamed or moved: the favourites of everyone follow, except into someone else's private area
+async function moveFavorites(from, to) {
+  let changed = false;
+  for (const [id, list] of favorites) {
+    const next = list.map(p => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p)).filter(p => !isPrivRel(p) || p.startsWith(`${PRIVATE}/${id}/`));
+    if (next.length !== list.length || next.some((p, i) => p !== list[i])) { favorites.set(id, next); changed = true; }
+  }
+  if (changed) await saveFavorites();
+}
+// Viewers have favourites too, that's why this is not part of the notes API
+async function setFavorite(req, res, user) {
+  if (req.method !== 'POST') throw new HttpError(404, tx('Unknown endpoint'));
+  const body = await readBody(req), abs = safePath(body.path, user), rel = relPath(abs);
+  const list = await inOrder(async () => {
+    const next = (favorites.get(user.id) || []).filter(p => p !== rel);
+    if (body.on === true) {
+      if (!/\.md$/i.test(rel) || !(await fsp.stat(abs).catch(() => null))?.isFile()) throw new HttpError(404, tx('Not found'));
+      if (next.length >= MAX_FAVORITES) throw new HttpError(400, tx`You can have at most ${MAX_FAVORITES} favourites.`);
+      next.push(rel);
+    }
+    favorites.set(user.id, next);
+    await saveFavorites();
+    return favoritesOf(user, (await userMdFiles(user)).map(relPath));
+  });
+  send(res, 200, { ok: true, favorites: list });
 }
 
 // ---------- Trash (.trash in the notes folder) ----------
@@ -643,6 +681,7 @@ auth.setHooks({
     });
     for (const k of Object.keys(meta)) if (k === rel || k.startsWith(rel + '/')) delete meta[k];
     saveMeta();
+    if (favorites.delete(u.id)) await saveFavorites().catch(e => console.error('favorites.json:', e.message));
     for (const k of tagCache.keys()) if (k === abs || k.startsWith(abs + path.sep)) tagCache.delete(k);
     git.schedule(1000);                              // version the deletion soon
     console.log(txLog`User ${u.username} deleted – private files removed (${files}).`);
@@ -740,7 +779,7 @@ async function api(req, res, url, user) {
     try { priv = await buildTree(privAbs(user)); } catch {}
     const tree = [{ type: 'dir', name: tx('Private'), path: privRel(user), private: true, children: priv }, ...await buildTree(NOTES_DIR)];
     const privVersioned = git.enabled && git.privateVersioned;
-    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, trash: (await trashList(user)).length });
+    return send(res, 200, { root: path.basename(NOTES_DIR), tree, privateRoot: privRel(user), privateInfo: { versioned: privVersioned, pushed: privVersioned && gitCfg.push }, favorites: favoritesOf(user, flat(tree)), trash: (await trashList(user)).length });
   }
 
   // Download a folder (or all notes) as ZIP
@@ -834,6 +873,7 @@ async function api(req, res, url, user) {
         collab.renamed(relPath(from), toRel, isPrivRel(toRel) ? u => !!u && toRel.startsWith(privRel(u) + '/') : null);
       });
       moveMeta(relPath(from), toRel);
+      await moveFavorites(relPath(from), toRel).catch(e => console.error('favorites.json:', e.message));
       // The file is already in its new place: a problem with the links must not look like the renaming failed
       return keepLinks(relPath(from), toRel, areas, user).catch(e => { console.error(txLog('Links could not be adapted:'), e.message); return { notes: 0, links: 0, failed: 1 }; });
     });
@@ -1181,6 +1221,7 @@ async function handle(req, res) {
     if (isApi) {
       if (emptyAtStart) { await (welcomeNote ||= createWelcome()); emptyAtStart = false; }
       if (await auth.handleApi(req, res, url, user)) return;
+      if (url.pathname === '/api/favorites') return await setFavorite(req, res, user);
       if (url.pathname.startsWith('/api/settings/git')) return await gitSettings(req, res, url, user);
       if (req.method !== 'GET') {
         if (!auth.canWrite(user)) return send(res, 403, { error: tx('You only have read access.') });

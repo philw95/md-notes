@@ -142,6 +142,7 @@
   const state = {
     tree: [],
     files: [],          // flat list of all files
+    favorites: [],      // paths of the own favourites
     current: null,      // { path, mtime }
     dirty: false,
     saving: false,
@@ -2506,6 +2507,7 @@
 
   // ---------- Breadcrumbs + rename the title ----------
   function renderCrumbs() {
+    renderFavButton();
     const c = $('#crumbs');
     if (!state.current) { c.innerHTML = ''; return; }
     const parts = state.current.path.split('/');
@@ -2543,9 +2545,12 @@
       const { tree } = r;
       state.tree = tree;
       state.privateRoot = r.privateRoot || null;
+      const favs = state.favorites.join('\n');
+      state.favorites = r.favorites || [];
       state.privateInfo = r.privateInfo || { versioned: true, pushed: false };
       state.files = flatten(tree);
-      renderTree();
+      renderTree(); renderFavButton();
+      if (favs !== state.favorites.join('\n')) renderDashboard();
       refreshTags();
       $('#trashCount').hidden = !r.trash; $('#trashCount').textContent = r.trash || '';
       const n = state.files.filter(f => f.md).length;
@@ -2553,10 +2558,38 @@
     } catch (e) { toast(`${tx('The file list could not be loaded:')} ` + e.message, true); }
   }
 
+  // ---------- Favourites (saved per account on the server) ----------
+  const isFav = p => state.favorites.includes(p);
+  async function setFav(p, on) {
+    try {
+      state.favorites = (await api('POST', '/api/favorites', { path: p, on })).favorites;
+      renderTree(); renderFavButton(); renderDashboard();
+      toast(on ? tx('Added to favourites') : tx('Removed from favourites'));
+    } catch (e) { toast(e.message, true); }
+  }
+  const favMenuItem = p => ({ icon: 'i-star', label: isFav(p) ? tx('Remove from favourites') : tx('Add to favourites'), action: () => setFav(p, !isFav(p)) });
+  function renderFavButton() {
+    const b = $('#btnFav'), p = state.current?.path, on = !!p && isFav(p);
+    b.hidden = !p;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.title = on ? tx('Remove from favourites') : tx('Add to favourites');
+  }
+  $('#btnFav').addEventListener('click', () => { const p = state.current?.path; if (p) setFav(p, !isFav(p)); });
+  function favSection() {
+    const box = document.createElement('div');
+    box.className = 'tree-favs';
+    box.innerHTML = `<div class="tree-section"><svg><use href="#i-star"/></svg><span>${tx('Favourites')}</span></div>`
+      + state.favorites.map(p => `<div class="tree-item fav" data-path="${esc(p)}" data-type="file" draggable="true" tabindex="0" title="${esc(displayPath(p))}"><svg><use href="#i-star"/></svg><span class="name">${esc(stripMd(basename(p)))}</span>`
+        + `${isPrivate(p) ? '<svg class="fav-lock"><use href="#i-lock"/></svg>' : ''}<span class="more"><svg><use href="#i-dots"/></svg></span></div>`).join('')
+      + '<div class="tree-sep" role="separator"></div>';
+    return box;
+  }
+
   function renderTree() {
     const root = $('#tree');
     root.innerHTML = '';
     if (!state.tree.length) { root.innerHTML = `<div class="tree-empty">${tx('No notes yet. Create the first one with ＋.')}</div>`; return; }
+    if (state.favorites.length) root.appendChild(favSection());
     const priv = state.tree.find(n => n.private);
     if (!priv) { root.appendChild(buildNodes(state.tree)); markActive(); return; }
     // Two areas: “Private” at the top, then a divider and “Shared” – both expandable
@@ -2621,8 +2654,7 @@
   function markActive() {
     $$('.tree-item.active').forEach(el => el.classList.remove('active'));
     if (!state.current) return;
-    const el = $(`.tree-item[data-path="${CSS.escape(state.current.path)}"]`);
-    if (el) el.classList.add('active');
+    $$(`.tree-item[data-path="${CSS.escape(state.current.path)}"]`).forEach(el => el.classList.add('active'));
   }
 
   function revealInTree(p) {
@@ -2633,7 +2665,7 @@
       if (!state.open.has(dir)) { state.open.add(dir); changed = true; }
     }
     if (changed) { store.set('openFolders', [...state.open]); renderTree(); }
-    const el = $(`.tree-item[data-path="${CSS.escape(p)}"]`);
+    const el = $(`.tree-item:not(.fav)[data-path="${CSS.escape(p)}"]`);
     if (el) el.scrollIntoView({ block: 'nearest' });
   }
 
@@ -2648,6 +2680,8 @@
   tree.addEventListener('keydown', e => {
     const item = e.target.closest('.tree-item');
     if (item && e.key === 'Enter') item.click();
+    // In the favourites, “Delete” only removes the star, never the note
+    if (item?.classList.contains('fav') && (e.key === 'Delete' || e.key === 'Backspace')) return e.repeat || setFav(item.dataset.path, false);
     if (!canWrite()) return;
     const fixed = item && item.dataset.path === state.privateRoot;   // don't delete/rename “Private” itself
     if (item && !fixed && (e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) deletePath(item.dataset.path, item.dataset.type);
@@ -2671,9 +2705,9 @@
 
   function itemMenu(item, x, y) {
     const p = item.dataset.path, type = item.dataset.type;
-    const items = [];
+    const items = type === 'file' && /\.md$/i.test(p) ? [favMenuItem(p), '-'] : [];
     if (!canWrite()) {
-      showMenu(x, y, [type === 'file'
+      showMenu(x, y, [...items, type === 'file'
         ? { icon: 'i-download', label: tx('Download'), action: () => download(p) }
         : { icon: 'i-archive', label: tx('Download as ZIP'), action: () => downloadZip(p) }]);
       return;
@@ -2724,8 +2758,8 @@
     }
     if (!dragPath) return;
     e.preventDefault();
-    $$('.tree-item.drop').forEach(el => el.classList.remove('drop'));
-    const item = e.target.closest('.tree-item[data-type="dir"]');
+    $$('.tree-item.drop, .tree-favs.drop').forEach(el => el.classList.remove('drop'));
+    const item = e.target.closest('.tree-item[data-type="dir"]') || (/\.md$/i.test(dragPath) && !isFav(dragPath) && e.target.closest('.tree-favs'));
     if (item) item.classList.add('drop');
   });
   tree.addEventListener('dragleave', e => { if (!tree.contains(e.relatedTarget)) { $$('.tree-item.drop').forEach(el => el.classList.remove('drop')); tree.classList.remove('drop-root'); } });
@@ -2744,6 +2778,8 @@
     const item = e.target.closest('.tree-item[data-type="dir"]');
     const destDir = item ? item.dataset.path : '';
     const from = dragPath; dragPath = null;
+    // Dropped on the favourites: add it there, don't move the note
+    if (e.target.closest('.tree-favs')) { $$('.tree-favs.drop').forEach(el => el.classList.remove('drop')); if (/\.md$/i.test(from) && !isFav(from)) setFav(from, true); return; }
     if (destDir === from || destDir.startsWith(from + '/') || dirname(from) === destDir) return;
     await renamePath(from, joinPath(destDir, basename(from)));
     if (destDir) { state.open.add(destDir); store.set('openFolders', [...state.open]); renderTree(); }
@@ -4563,6 +4599,7 @@
       <button class="db-cmt" data-cmt="${i}"><span>${esc(k.author || tx('Comment'))} · ${esc(stripMd(basename(k.path)))}</span><b>${esc(k.text.split('\n')[0]) || tx('(empty)')}</b></button>`).join('')
       : `<div class="pn-empty">${tx('No open comments.')}</div>`;
     const tagsHtml = o.tags.length ? o.tags.slice(0, 30).map(t => `<button class="tag-chip" data-tag="${esc(t.tag)}" style="--tag-h:${tagHue(t.tag)}">${esc(t.tag)} <i>${t.n}</i></button>`).join('') : `<div class="pn-empty">${tx('No tags yet.')}</div>`;
+    const favs = state.favorites.map(p => `<button class="db-fav" data-open="${esc(p)}" title="${esc(displayPath(p))}"><svg><use href="#i-star"/></svg><span class="db-main"><b>${esc(stripMd(basename(p)))}</b><span>${isPrivate(p) ? '<svg class="db-lock"><use href="#i-lock"/></svg>' : ''}${esc(displayDir(p))}</span></span></button>`).join('');
     d.innerHTML = `
       <div class="db-wrap">
         <header class="db-head">
@@ -4575,6 +4612,7 @@
         </header>
         <button class="db-search" id="dbSearch"><svg><use href="#i-search"/></svg><span>${tx('Search notes, enter #tag or create a new note…')}</span>${tx('<kbd>Ctrl K</kbd>')}</button>
         <div class="db-grid">
+          ${favs ? box(tx('Favourites'), state.favorites.length, `<div class="db-favs">${favs}</div>`, 'db-wide') : ''}
           ${box(tx('Recently edited'), '', recent, 'db-recent')}
           <div class="db-col">
             ${box(tx('Open tasks'), o.taskCount, tasks)}

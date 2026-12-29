@@ -37,6 +37,7 @@
   clicking the active icon again closes it. On a phone, the bar becomes the navigation at the bottom of the screen.
 - **Home page:** greeting, search, recently edited notes (with author), all open tasks from all notes (tick them right there),
   open comments and tags
+- **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
 - **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click

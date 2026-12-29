@@ -310,6 +310,41 @@ ui('Templates: saved from a note, chosen for a new one, used for the daily note'
   await page.waitForSelector('#live >> text=Day 2026-12-29');
 });
 
+ui('Favourites: star in the header, file tree and home page', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer');
+  for (const p of ['Plan.md', 'dir/List.md', 'c.md']) await s.put('/api/file', { path: p, content: p }, admin.cookie);
+  const page = await open(s, admin.cookie), favs = p => p.locator('.tree-favs .fav .name').allTextContents();
+  assert.equal(await page.locator('.tree-favs, .db-fav').count(), 0, 'nothing as long as there are none');
+  await page.click('.tree-item[data-path="Plan.md"]');
+  await page.click('#btnFav'); await page.waitForSelector('#btnFav.on');
+  await page.click('.tree-item[data-path="c.md"]'); await page.waitForSelector('#btnFav:not(.on)');
+  await page.click('.tree-item[data-path="c.md"]', { button: 'right' }); await page.click('#menu >> text=Add to favourites');
+  await page.waitForSelector('.tree-favs .fav >> text=c');
+  assert.deepEqual(await favs(page), ['Plan', 'c']);
+  // “Delete” there only removes the star
+  await page.focus('.tree-favs .fav[data-path="c.md"]'); await page.keyboard.press('Delete');
+  await page.waitForFunction(() => document.querySelectorAll('.tree-favs .fav').length === 1);
+  assert.equal((await s.get('/api/file?path=c.md', admin.cookie)).status, 200);
+  // Dropped on the favourites: added, not moved
+  await page.click('.tree-item[data-path="dir"]');
+  await page.dragAndDrop('.tree-item[data-path="dir/List.md"]', '.tree-favs');
+  await page.waitForSelector('.tree-favs .fav >> text=List');
+  assert.equal((await s.get('/api/file?path=dir/List.md', admin.cookie)).status, 200);
+  // Renaming: the star stays
+  await page.click('.tree-favs .fav >> text=Plan'); await page.waitForSelector('#btnFav.on');
+  await page.click('.tree-favs .fav >> text=Plan', { button: 'right' }); await page.click('#menu >> text=Rename');
+  await page.fill('#dialogInput', 'Big plan'); await page.click('#dialogOk');
+  await page.waitForSelector('.tree-favs .fav >> text=Big plan'); await page.waitForSelector('#btnFav.on');
+  await page.click('[data-rail=home]');
+  assert.deepEqual(await page.locator('.db-fav b').allTextContents(), ['Big plan', 'List']);
+  await page.click('.db-fav >> text=List'); await page.waitForSelector('#preview >> text=dir/List.md');
+  // Viewers have their own
+  const viewer = await open(s, vera.cookie);
+  assert.deepEqual(await favs(viewer), []);
+  await viewer.click('.tree-item[data-path="c.md"]'); await viewer.click('#btnFav');
+  await viewer.waitForSelector('.tree-favs .fav >> text=c');
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

@@ -1239,5 +1239,14 @@
  "Renamed – 1 link adapted": "Umbenannt – 1 Link angepasst",
  "Renamed – {0} links in one note adapted": "Umbenannt – {0} Links in einer Notiz angepasst",
  "Renamed – {0} links in {1} notes adapted": "Umbenannt – {0} Links in {1} Notizen angepasst",
- "Not all links could be adapted. The reason is in the server log.": "Nicht alle Links konnten angepasst werden. Der Grund steht im Server-Log."
+ "Not all links could be adapted. The reason is in the server log.": "Nicht alle Links konnten angepasst werden. Der Grund steht im Server-Log.",
+ "Template": "Vorlage",
+ "Empty note": "Leere Notiz",
+ "{0} (only for me)": "{0} (nur für mich)",
+ "The template could not be read:": "Die Vorlage konnte nicht gelesen werden:",
+ "Save as template": "Als Vorlage speichern",
+ "Templates": "Vorlagen",
+ "A copy is stored. You can choose it when you create a new note.": "Es wird eine Kopie abgelegt. Du kannst sie auswählen, wenn du eine neue Notiz anlegst.",
+ "Saved as template": "Als Vorlage gespeichert",
+ "New note from this template": "Neue Notiz aus dieser Vorlage"
 }

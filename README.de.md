@@ -42,6 +42,8 @@
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
 - **Neue Notiz:** im Dialog wählst du **Für alle** oder **Nur für mich** (privater Bereich); die letzte Wahl wird vorausgewählt
 - **Tagesnotiz:** ein Klick legt `Privat/Journal/JJJJ-MM-TT.md` im eigenen privaten Bereich an oder öffnet sie – nur du siehst sie
+- **Vorlagen:** Jede Notiz im Ordner `Vorlagen` lässt sich beim Anlegen einer neuen Notiz auswählen, mit Platzhaltern wie `{{title}}` und `{{date}}` –
+  auch für die Tagesnotiz (siehe [Vorlagen](#vorlagen))
 - **Inhaltsverzeichnis** rechts als Karte, wenn genug Platz ist – sonst als **Minimap** (ein Strich pro Überschrift,
   Klick springt hin, beim Überfahren erscheint das Inhaltsverzeichnis) – in Lesen, Live, Geteilt und im Text-Editor
 
@@ -779,6 +781,28 @@ Schon geöffnete Seiten bemerken die Änderung nach dem Neuladen.
 **PeerTube:** Jeder kann einen Server betreiben. Darum trägt ein Administrator die Server ein, deren Videos abgespielt werden dürfen, unter *Server*
 oder als `VIDEO_EMBEDS=youtube,vimeo,video.example.org`. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.
 Videos von allen anderen erscheinen als normaler Link. Administratoren sehen dahinter einen Hinweis, der zur Einstellung führt.
+
+## Vorlagen
+
+Vorlagen sind normale Notizen in einem Ordner namens `Vorlagen` (oder `Templates`). Im Hauptordner können sie alle benutzen, in *Privat* nur du.
+Am einfachsten legst du eine so an: Rechtsklick auf eine Notiz → *Als Vorlage speichern*. Sobald es eine gibt, hat das Fenster für eine neue Notiz
+ein Menü *Vorlage*.
+
+Diese Platzhalter werden beim Anlegen ausgefüllt:
+
+| Platzhalter | Wird zu |
+| ----------- | ------- |
+| `{{title}}` | Name der neuen Notiz |
+| `{{date}}` | Datum, z. B. `2026-12-29` |
+| `{{time}}` | Uhrzeit, z. B. `08:05` |
+| `{{user}}` | dein Anzeigename |
+| `{{date:DD.MM.YYYY}}` | Datum im eigenen Format: `YYYY` `YY` · `MMMM` `MMM` `MM` `M` · `dddd` `ddd` (Wochentag) `DD` `D` · `WW` `W` (Kalenderwoche) · `HH` `H` `mm` `m` `ss`. Text in `[eckigen Klammern]` bleibt, wie er ist |
+
+Platzhalter und Formate heißen wie in Obsidian. Alles andere in geschweiften Klammern bleibt unverändert.
+
+**Tagesnotiz:** Gibt es eine Vorlage namens `Tagesnotiz` (oder `Daily note`), entstehen neue Tagesnotizen daraus. Deine eigene private geht einer gemeinsamen vor.
+
+Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, nur die in den daraus angelegten Notizen.
 
 ## Spoiler und Kommentare
 

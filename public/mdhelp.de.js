@@ -355,6 +355,20 @@ window.MDN_HELP = [
  },
  {
   "group": "Extras",
+  "id": "templates",
+  "title": "Vorlagen",
+  "desc": "Jede Notiz im Ordner `Vorlagen` lässt sich beim Anlegen einer neuen Notiz auswählen. Diese Platzhalter werden dabei ausgefüllt:",
+  "md": "# {{title}}\n\n{{date:DD.MM.YYYY}} um {{time}}, geschrieben von {{user}}\n\n- [ ] Erste Aufgabe",
+  "tips": [
+   "Gemeinsame Vorlagen liegen im Ordner `Vorlagen`, deine eigenen in `Privat/Vorlagen`. Am einfachsten: Rechtsklick auf eine Notiz → „Als Vorlage speichern“.",
+   "Datum nach Wunsch: `{{date:dddd, D. MMMM YYYY}}`, `{{date:YYYY-MM-DD}}` oder die Woche mit `{{date:[KW] WW}}`. Text in eckigen Klammern bleibt, wie er ist.",
+   "Eine Vorlage namens `Tagesnotiz` wird für die Tagesnotiz benutzt.",
+   "Offene Aufgaben in Vorlagen erscheinen nicht auf der Startseite."
+  ],
+  "insert": "# {{title}}\n\n{{date:DD.MM.YYYY}} um {{time}}, geschrieben von {{user}}\n\n- [ ] Erste Aufgabe"
+ },
+ {
+  "group": "Extras",
   "id": "frontmatter",
   "title": "Eigenschaften",
   "desc": "Ein Block ganz oben zwischen zwei `---`-Zeilen (YAML).",

@@ -42,6 +42,8 @@
 - **Inline code** (`like this`) is copied to the clipboard with a click
 - **New note:** in the dialog you choose **Shared** or **Only for me** (private area); your last choice is preselected
 - **Daily note:** one click creates or opens `Private/Journal/YYYY-MM-DD.md` in your own private area – only you can see it
+- **Templates:** every note in the folder `Templates` can be chosen when creating a new note, with placeholders such as `{{title}}` and `{{date}}` – for the daily note too
+  (see [Templates](#templates))
 - **Table of contents** on the right as a card if there is enough room – otherwise as a **minimap** (one line per heading, a click
   jumps there, hovering shows the table of contents) – in Read, Live, Split and in the text editor
 - **Live view:** the note is shown formatted. A click on a paragraph, heading, list or table turns exactly that part into Markdown text.
@@ -725,6 +727,27 @@ that, turn videos off under *Server* or with `VIDEO_EMBEDS=off`. Notes then show
 
 **PeerTube:** anyone can run a server, so an administrator has to enter the servers whose videos may be played, under *Server* or as `VIDEO_EMBEDS=youtube,vimeo,video.example.org`.
 Only enter servers you trust: whoever runs one decides what the player shows. Videos from all others appear as a normal link. Administrators see a hint behind it that leads to the setting.
+
+## Templates
+
+Templates are normal notes in a folder called `Templates` (or `Vorlagen`). In the main folder everyone can use them, in *Private* only you. The easiest way to create one: right-click a note →
+*Save as template*. As soon as there is one, the window for a new note has a menu *Template*.
+
+These placeholders are filled in when the note is created:
+
+| Placeholder | Becomes |
+| ----------- | ------- |
+| `{{title}}` | name of the new note |
+| `{{date}}` | date, e.g. `2026-12-29` |
+| `{{time}}` | time, e.g. `08:05` |
+| `{{user}}` | your display name |
+| `{{date:DD.MM.YYYY}}` | date in your own format: `YYYY` `YY` · `MMMM` `MMM` `MM` `M` · `dddd` `ddd` (weekday) `DD` `D` · `WW` `W` (calendar week) · `HH` `H` `mm` `m` `ss`. Text in `[square brackets]` stays as it is |
+
+The names of the placeholders and formats are the same as in Obsidian. Everything else in curly brackets is left alone.
+
+**Daily note:** if there is a template called `Daily note` (or `Tagesnotiz`), new daily notes are made from it. Your own private one goes before a shared one.
+
+Open tasks and comments in templates don’t appear on the home page, only those in the notes made from them.
 
 ## Spoilers and comments
 

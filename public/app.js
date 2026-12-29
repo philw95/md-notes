@@ -66,8 +66,9 @@
 
   // ---------- Dialog ----------
   // choice: optional selection above the input field – { options: [{ id, label, icon }], value, text: id => hint text }
-  // With choice, the dialog returns { value, choice } instead of just the text.
-  function dialog({ title, text = '', value, ok = 'OK', danger = false, cancel = tx('Cancel'), select, type = 'text', choice = null }) {
+  // list: optional drop-down menu below it – { label, options: [{ id, label }], value }
+  // With choice or list, the dialog returns { value, choice, list } instead of just the text.
+  function dialog({ title, text = '', value, ok = 'OK', danger = false, cancel = tx('Cancel'), select, type = 'text', choice = null, list = null }) {
     return new Promise(resolve => {
       const ov = $('#dialog'), form = $('#dialogForm'), input = $('#dialogInput');
       $('#dialogTitle').textContent = title;
@@ -81,6 +82,10 @@
         if (choice && choice.text) $('#dialogText').textContent = choice.text(picked);
       };
       if (choice) { paint(); ch.onclick = e => { const b = e.target.closest('button'); if (!b) return; picked = b.dataset.id; paint(); input.focus(); }; }
+      const li = $('#dialogList'), sel = li.querySelector('select');
+      li.hidden = !list;
+      sel.innerHTML = list ? list.options.map(o => `<option value="${esc(o.id)}"${o.id === list.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('') : '';
+      li.querySelector('span').textContent = list ? list.label : '';
       $('#dialogOk').textContent = ok;
       $('#dialogOk').className = 'btn ' + (danger ? 'danger' : 'primary');
       $('#dialogCancel').textContent = cancel;
@@ -102,7 +107,7 @@
       };
       const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
       document.addEventListener('keydown', onKey, true);
-      form.onsubmit = e => { e.preventDefault(); const v = !hasInput || (type === 'password' ? input.value : input.value.trim()); done(choice ? (v ? { value: v, choice: picked } : null) : v); };
+      form.onsubmit = e => { e.preventDefault(); const v = !hasInput || (type === 'password' ? input.value : input.value.trim()); done(choice || list ? (v ? { value: v, choice: picked, list: sel.value } : null) : v); };
       $('#dialogCancel').onclick = () => done(null);
       ov.onmousedown = e => { if (e.target === ov) done(null); };
     });
@@ -2681,7 +2686,9 @@
       items.push({ icon: 'i-archive', label: tx('Download as ZIP'), action: () => downloadZip(p) });
       items.push('-');
     } else {
+      if (inTemplates(p) && /\.md$/i.test(p)) items.push({ icon: 'i-note-plus', label: tx('New note from this template'), action: () => newNotePrompt('', p) }, '-');
       items.push({ icon: 'i-copy', label: tx('Duplicate'), action: () => duplicate(p) });
+      if (!inTemplates(p) && /\.md$/i.test(p)) items.push({ icon: 'i-template', label: tx('Save as template'), action: () => saveAsTemplate(p) });
       items.push({ icon: 'i-download', label: tx('Download'), action: () => download(p) });
     }
     const privRoot = state.privateRoot;
@@ -2831,11 +2838,75 @@
     return state.current ? dirname(state.current.path) : '';
   }
 
-  async function newNotePrompt(dir = contextDir()) {
-    const priv = state.privateRoot;
+  // ---------- Templates: notes in the folder “Templates” (German: “Vorlagen”), shared or private ----------
+  const TEMPLATE_RE = /^(?:templates|vorlagen)\//i;   // the server knows it too (open tasks in templates don't count)
+  const DAILY_RE = /^(?:daily note|tagesnotiz)$/i;    // the template with this name is used for the daily note
+  const inTemplates = p => TEMPLATE_RE.test(p.replace(PRIV_RE, '').replace(/^\//, ''));
+  const templateName = p => stripMd(p.replace(PRIV_RE, '').replace(/^\//, '').replace(TEMPLATE_RE, ''));
+  const templates = () => state.files.filter(f => f.md && inTemplates(f.path)).map(f => ({ path: f.path, name: templateName(f.path) }))
+    .sort((a, b) => a.name.localeCompare(b.name, LOC) || isPrivate(b.path) - isPrivate(a.path));
+  // Drop-down menu for the dialog, null = there are no templates
+  const templateList = chosen => { const l = templates(); return l.length ? { label: tx('Template'), value: chosen || '', options: [{ id: '', label: tx('Empty note') }, ...l.map(t => ({ id: t.path, label: isPrivate(t.path) ? tx`${t.name} (only for me)` : t.name }))] } : null; };
+
+  // “DD.MM.YYYY” → 29.12.2026. Text in [square brackets] stays as it is
+  function formatDate(d, format) {
+    const two = n => String(n).padStart(2, '0'), name = o => d.toLocaleDateString(LOC, o);
+    const week = () => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
+    const parts = {
+      YYYY: () => d.getFullYear(), YY: () => two(d.getFullYear() % 100), MMMM: () => name({ month: 'long' }), MMM: () => name({ month: 'short' }), MM: () => two(d.getMonth() + 1), M: () => d.getMonth() + 1,
+      DD: () => two(d.getDate()), D: () => d.getDate(), dddd: () => name({ weekday: 'long' }), ddd: () => name({ weekday: 'short' }), WW: () => two(week()), W: week,
+      HH: () => two(d.getHours()), H: () => d.getHours(), mm: () => two(d.getMinutes()), m: () => d.getMinutes(), ss: () => two(d.getSeconds()),
+    };
+    return format.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|WW|W|HH|H|mm|m|ss/g, (m, text) => (text !== undefined ? text : parts[m]()));
+  }
+  // {{title}}, {{date}}, {{time}}, {{user}} and {{date:DD.MM.YYYY}} as in Obsidian. Everything else in curly brackets stays
+  function fillTemplate(text, title, now = new Date()) {
+    return text.replace(/\{\{[ \t]*(title|date|time|user)[ \t]*(?::([^{}\n]{1,80}))?\}\}/gi, (m, key, format) => {
+      key = key.toLowerCase();
+      if (key === 'title') return title;
+      if (key === 'user') return state.user.name || state.user.username;
+      return formatDate(now, format ? format.trim() : key === 'date' ? 'YYYY-MM-DD' : 'HH:mm');
+    });
+  }
+  // Creates a note, from a template if one is given
+  async function createFrom(template, p) {
+    let content;
+    if (template) {
+      try { content = fillTemplate((await api('GET', '/api/file?path=' + encodeURIComponent(template))).content, stripMd(basename(p))); }
+      catch (e) { return toast(`${tx('The template could not be read:')} ` + e.message, true); }
+    }
+    await createNote(p, content);
+  }
+  async function saveAsTemplate(p) {
+    const priv = state.privateRoot, name = stripMd(basename(p));
+    const res = await dialog({
+      title: tx('Save as template'), value: name, ok: tx('Save'), text: tx('A copy is stored. You can choose it when you create a new note.'),
+      ...(priv ? { choice: { value: isPrivate(p) ? 'me' : 'all', options: [{ id: 'all', label: tx('Shared'), icon: 'i-users' }, { id: 'me', label: tx('Only for me'), icon: 'i-lock' }],
+        text: sc => `${tx('A copy is stored. You can choose it when you create a new note.')} ${sc === 'me' ? tx('Only you can see it – it is stored in your private area.') : tx('Everyone with access can see it.')}` } } : {}),
+    });
+    if (!res) return;
+    const base = priv && res.choice === 'me' ? priv : '';
+    // A folder that is already there is used, whatever language its name is in
+    const nodes = base ? state.tree.find(n => n.private)?.children || [] : state.tree;
+    const folder = nodes.find(n => n.type === 'dir' && !n.private && TEMPLATE_RE.test(n.name + '/'))?.path || joinPath(base, tx('Templates'));
+    const target = joinPath(folder, (priv ? res.value : res) + '.md');
+    if (isPrivate(target) && !(await confirmPrivate('create'))) return;
+    try {
+      if (state.current?.path === p && state.dirty) await save();
+      const r = await api('GET', '/api/file?path=' + encodeURIComponent(p));
+      await api('POST', '/api/file', { path: target, content: r.content });
+      await refreshTree();
+      toast(tx('Saved as template'));
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // template: preselected
+  async function newNotePrompt(dir = contextDir(), template = '') {
+    const priv = state.privateRoot, list = templateList(template);
     if (!priv) {   // no private area available: as before
-      const name = await dialog({ title: tx('New note'), text: dir ? tx`In folder “${displayPath(dir)}”. Use “/” for subfolders, a “/” at the start puts it in the main folder.` : tx('Use “/” for folders, e.g. Projects/Idea.'), value: '', ok: tx('Create') });
-      if (name) await createNote(name.startsWith('/') ? normalizePath(name) : joinPath(dir, name));
+      const res = await dialog({ title: tx('New note'), text: dir ? tx`In folder “${displayPath(dir)}”. Use “/” for subfolders, a “/” at the start puts it in the main folder.` : tx('Use “/” for folders, e.g. Projects/Idea.'), value: '', ok: tx('Create'), list });
+      const name = list ? res?.value : res;
+      if (name) await createFrom(list && res.list, name.startsWith('/') ? normalizePath(name) : joinPath(dir, name));
       return;
     }
     // Shared or only for me? In the private folder “only for me” is preselected, otherwise the last choice.
@@ -2845,7 +2916,7 @@
     const baseFor = sc => sc === 'me' ? (inPriv ? dir : priv) : (inPriv ? '' : dir);
     const where = sc => { const b = baseFor(sc); return b ? tx`“${displayPath(b)}”` : tx('the main folder'); };
     const res = await dialog({
-      title: tx('New note'), value: '', ok: tx('Create'),
+      title: tx('New note'), value: '', ok: tx('Create'), list,
       choice: {
         value: start,
         options: [{ id: 'all', label: tx('Shared'), icon: 'i-users' }, { id: 'me', label: tx('Only for me'), icon: 'i-lock' }],
@@ -2856,7 +2927,7 @@
     if (!res) return;
     if (!dir || inPriv === (res.choice === 'me')) store.set('newNoteScope', res.choice);
     const base = res.choice === 'me' ? (res.value.startsWith('/') ? priv : baseFor('me')) : (res.value.startsWith('/') ? '' : baseFor('all'));
-    await createNote(joinPath(base, res.value.replace(/^\/+/, '')));
+    await createFrom(res.list, joinPath(base, res.value.replace(/^\/+/, '')));
   }
 
   async function createNote(p, content) {
@@ -3711,6 +3782,7 @@
       const p = state.current.path;
       items.push('-',
         { icon: 'i-rename', label: tx('Rename'), action: () => renamePrompt(p, 'file') },
+        ...(inTemplates(p) ? [] : [{ icon: 'i-template', label: tx('Save as template'), action: () => saveAsTemplate(p) }]),
         { icon: 'i-copy', label: tx('Duplicate'), action: () => duplicate(p) },
         { icon: 'i-download', label: tx('Download as .md'), action: async () => { if (state.dirty) await save(); download(p); } },
         '-',
@@ -4534,11 +4606,14 @@
   });
 
   // Daily note: in the private area under Private/Journal/YYYY-MM-DD.md (without a private area: Journal/…)
+  // Its content comes from the template “Daily note” (or “Tagesnotiz”) if there is one – an own private one goes first
   async function openJournal() {
     const d = new Date();
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const p = state.privateRoot ? joinPath(state.privateRoot, `Journal/${iso}.md`) : `Journal/${iso}.md`;
     if (state.files.some(f => f.path === p)) return openFile(p);
+    const own = templates().filter(t => DAILY_RE.test(t.name)).sort((a, b) => isPrivate(b.path) - isPrivate(a.path))[0];
+    if (own) return createFrom(own.path, p);
     const title = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     await createNote(p, `---\ntags: [journal]\n---\n# ${title}\n\n`);
   }

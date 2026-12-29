@@ -198,6 +198,9 @@ async function lastEdit(rel, mtime) {
   return { name: null, time: mtime }; // changed outside MD Notes
 }
 
+// Templates are notes in the folder “Templates” or “Vorlagen” (see app.js). What is in them is not meant for anyone yet
+const isTemplate = rel => /^(?:\.private\/[^/]+\/)?(?:templates|vorlagen)\//i.test(rel);
+
 // ---------- Links when renaming and moving ----------
 
 const areaOf = rel => (isPrivRel(rel) ? rel.split('/').slice(0, 2).join('/') : '');   // '' = shared
@@ -982,6 +985,7 @@ async function api(req, res, url, user) {
     for (const f of files) {
       let text; try { text = await notefile.readText(f.abs); } catch { continue; }
       for (const t of await tagsOf(f.abs).catch(() => [])) tagCount.set(t, (tagCount.get(t) || 0) + 1);
+      if (isTemplate(f.rel)) continue;   // tasks and comments only count in the notes made from it
       const lines = text.split('\n');
       let fence = false;
       for (let i = 0; i < lines.length; i++) {

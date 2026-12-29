@@ -275,6 +275,41 @@ ui('PeerTube server that is not allowed: only administrators get a hint, it lead
   assert.deepEqual(asked, []);
 });
 
+ui('Templates: saved from a note, chosen for a new one, used for the daily note', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), put = (path, content) => s.put('/api/file', { path, content }, admin.cookie), content = async p => (await s.get('/api/file?path=' + encodeURIComponent(p), admin.cookie)).body.content;
+  const text = '# {{title}}\n\n{{date}} {{ Time }} {{user}} {{date:dddd, D. MMMM YYYY [week] WW [at] H:mm}} {{other}} {{date:$& [D]}}\n\n- [ ] first task';
+  await put('Meeting.md', text);
+  const page = await open(s, admin.cookie);
+  await page.clock.setFixedTime('2026-12-29T08:05:09');
+  await page.reload();
+  // Without templates: nothing to choose
+  await page.click('#btnNewNote'); await page.waitForSelector('#dialog:not([hidden])');
+  assert.equal(await page.isVisible('#dialogList'), false);
+  await page.click('#dialogCancel');
+
+  await page.click('.tree-item >> text=Meeting', { button: 'right' }); await page.click('#menu >> text=Save as template');
+  await page.fill('#dialogInput', 'Work/Meeting'); await page.click('#dialogOk');
+  await page.waitForSelector('text=Saved as template');
+  assert.equal(await content('Templates/Work/Meeting.md'), text, 'placeholders are still in it');
+  await put(`.private/${(await s.get('/api/me', admin.cookie)).body.user.id}/Templates/Daily note.md`, 'Day {{title}}');
+  await put('Templates/Daily note.md', 'shared one');
+  await page.click('#btnRefresh');
+  await page.waitForFunction(() => document.querySelector('#noteCount').textContent === '5');
+
+  await page.click('#btnNewNote');
+  assert.deepEqual(await page.locator('#dialogList option').allTextContents(), ['Empty note', 'Daily note (only for me)', 'Daily note', 'Work/Meeting']);
+  await page.selectOption('#dialogList select', { label: 'Work/Meeting' });
+  await page.fill('#dialogInput', 'Monday $1'); await page.click('#dialogOk');
+  await page.waitForSelector('#live h1 >> text=Monday $1');
+  assert.equal(await content('Monday $1.md'), '# Monday $1\n\n2026-12-29 08:05 admin Tuesday, 29. December 2026 week 53 at 8:05 {{other}} $& D\n\n- [ ] first task');
+  // Tasks in templates don't count
+  assert.deepEqual((await s.get('/api/dashboard', admin.cookie)).body.tasks.map(t => t.path).filter(p => p !== 'Welcome.md').sort(), ['Meeting.md', 'Monday $1.md']);
+
+  await page.click('[data-rail=home]'); await page.click('#dbJournal');
+  await page.click('.priv-warn [data-yes]');   // notice before something goes into the private area
+  await page.waitForSelector('#live >> text=Day 2026-12-29');
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

@@ -355,6 +355,20 @@ window.MDN_HELP = [
  },
  {
   "group": "Extras",
+  "id": "templates",
+  "title": "Templates",
+  "desc": "Every note in the folder `Templates` can be chosen when you create a new note. These placeholders are filled in then:",
+  "md": "# {{title}}\n\n{{date:DD/MM/YYYY}} at {{time}}, written by {{user}}\n\n- [ ] First task",
+  "tips": [
+   "Shared templates are in the folder `Templates`, your own in `Private/Templates`. The easiest way: right-click a note → “Save as template”.",
+   "Dates as you like: `{{date:dddd, D MMMM YYYY}}`, `{{date:YYYY-MM-DD}}` or the week with `{{date:[Week] WW}}`. Text in square brackets stays as it is.",
+   "A template called `Daily note` is used for the daily note.",
+   "Open tasks in templates don’t appear on the home page."
+  ],
+  "insert": "# {{title}}\n\n{{date:DD/MM/YYYY}} at {{time}}, written by {{user}}\n\n- [ ] First task"
+ },
+ {
+  "group": "Extras",
   "id": "frontmatter",
   "title": "Properties",
   "desc": "A block at the very top between two `---` lines (YAML).",

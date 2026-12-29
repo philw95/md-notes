@@ -1234,5 +1234,10 @@
  "Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.": "Mit Komma getrennt. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.",
  "“{0}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.": "„{0}“ ist kein PeerTube-Server. Bitte gib Namen wie video.example.org ein, mit Komma getrennt.",
  "Open the server settings": "Server-Einstellungen öffnen",
- "{0} is not allowed": "{0} nicht freigegeben"
+ "{0} is not allowed": "{0} nicht freigegeben",
+ "Links could not be adapted:": "Links konnten nicht angepasst werden:",
+ "Renamed – 1 link adapted": "Umbenannt – 1 Link angepasst",
+ "Renamed – {0} links in one note adapted": "Umbenannt – {0} Links in einer Notiz angepasst",
+ "Renamed – {0} links in {1} notes adapted": "Umbenannt – {0} Links in {1} Notizen angepasst",
+ "Not all links could be adapted. The reason is in the server log.": "Nicht alle Links konnten angepasst werden. Der Grund steht im Server-Log."
 }

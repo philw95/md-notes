@@ -360,6 +360,17 @@ module.exports = function createCollab({ notesDir, safePath, relPath, auth, canW
     currentText(rel) { const d = docs.get(rel); return d ? d.ytext.toString() : null; },
     // after writes via the REST API: apply the file to the live document
     async fileChanged(rel) { const d = docs.get(rel); if (d) await pullFromDisk(d, true); },
+    // Change single places of an open note (edits: text → [{ at, del, ins }]) without disturbing those who are writing in it:
+    // nothing can come in between, and their cursors stay where they are. Returns the number of places, null = not open
+    async edit(rel, edits) {
+      const d = docs.get(rel);
+      if (!d) return null;
+      const list = edits(d.ytext.toString());
+      if (!list.length) return 0;
+      d.ydoc.transact(() => { for (const e of [...list].reverse()) { d.ytext.delete(e.at, e.del); d.ytext.insert(e.at, e.ins); } }, 'links');
+      await save(d);
+      return list.length;
+    },
     // before reading/changing via the REST API: save open changes first
     async flush(rel) { const d = docs.get(rel); if (d && (d.saveTimer || d.saving)) await save(d); },
     async flushAll() { for (const d of docs.values()) if (d.saveTimer || d.saving) await save(d).catch(() => {}); },

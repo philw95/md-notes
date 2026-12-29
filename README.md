@@ -96,6 +96,8 @@
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
   (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
 - Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
+- **Links stay intact:** if you rename or move a note, an image or a folder, all links to it are adapted – wiki links and Markdown links, in all notes. Notes that are open right now
+  are changed without disturbing anyone writing in them. Private notes stay private: shared notes never learn where one is (or was moved to)
 - Backlinks: below every note you can see which other notes link to it
 - Task lists `- [ ]`: tick boxes directly in the preview
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
@@ -825,6 +827,7 @@ passkey.js       Verification of passkeys (WebAuthn, no extra packages)
 vault.js         Encryption of the 2FA keys and the SSO secret
 collab.js        Editing together live (Yjs over WebSocket)
 notefile.js      Reads and writes notes (line endings, old encodings, never half a file)
+links.js         Keeps links intact when notes are renamed or moved
 zip.js           ZIP archive for downloading folders (no extra packages)
 i18n.js          Languages: chooses the language of a request and translates texts
 lang/            Translations (de.json: English text → German text)

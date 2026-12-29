@@ -2960,7 +2960,9 @@
         renderCrumbs();
       }
       await refreshTree();
-      toast(tx('Renamed'));
+      const l = r.links;
+      toast(!l.links ? tx('Renamed') : l.links === 1 ? tx('Renamed – 1 link adapted') : l.notes === 1 ? tx`Renamed – ${l.links} links in one note adapted` : tx`Renamed – ${l.links} links in ${l.notes} notes adapted`);
+      if (l.failed) toast(tx('Not all links could be adapted. The reason is in the server log.'), true);
     } catch (e) {
       toast(e.message, true);
       renderCrumbs();

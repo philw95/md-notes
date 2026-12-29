@@ -99,6 +99,9 @@
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
   (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
+- **Links bleiben heil:** Benennst du eine Notiz, ein Bild oder einen Ordner um oder verschiebst sie, werden alle Links darauf angepasst – Wiki-Links
+  und Markdown-Links, in allen Notizen. Gerade geöffnete Notizen werden geändert, ohne jemanden beim Schreiben zu stören. Privates bleibt privat:
+  Freigegebene Notizen erfahren nie, wo eine private liegt (oder hin verschoben wurde)
 - Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
 - Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
@@ -881,6 +884,7 @@ passkey.js       Prüfung der Passkeys (WebAuthn, ohne Zusatzpakete)
 vault.js         Verschlüsselung der 2FA-Schlüssel und des SSO-Secrets
 collab.js        Gemeinsames Live-Bearbeiten (Yjs über WebSocket)
 notefile.js      Liest und schreibt Notizen (Zeilenenden, alte Zeichensätze, nie halbe Dateien)
+links.js         Hält Links heil, wenn Notizen umbenannt oder verschoben werden
 zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
 i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)

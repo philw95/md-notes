@@ -15,6 +15,7 @@ const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
 const auth = require('./auth');
 const notefile = require('./notefile');
+const links = require('./links');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
@@ -195,6 +196,53 @@ async function lastEdit(rel, mtime) {
     } catch {}
   }
   return { name: null, time: mtime }; // changed outside MD Notes
+}
+
+// ---------- Links when renaming and moving ----------
+
+const areaOf = rel => (isPrivRel(rel) ? rel.split('/').slice(0, 2).join('/') : '');   // '' = shared
+// All files of every area, in the order of the file tree
+async function filesByArea() {
+  const flat = nodes => nodes.flatMap(n => (n.type === 'dir' ? flat(n.children) : [n.path]));
+  const areas = new Map([['', flat(await buildTree(NOTES_DIR))]]), priv = path.join(NOTES_DIR, PRIVATE);
+  for (const e of await readFolder(priv)) if (e.isDirectory() && !hidden(e.name)) areas.set(`${PRIVATE}/${e.name}`, flat(await buildTree(path.join(priv, e.name))));
+  return areas;
+}
+// from was renamed to to: links in all notes lead to the same files as before. Shared notes only know shared files, private ones
+// also those of the same person – this way, no shared note ever says where something private is. Private notes of others are
+// adapted too, but the user doesn't learn about it. areas: files before renaming. Returns { notes, links, failed }
+async function keepLinks(from, to, areas, user) {
+  const moved = p => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
+  const now = await filesByArea(), cache = new Map(), result = { notes: 0, links: 0, failed: 0 };
+  const index = (when, all, area) => {
+    const key = when + area;
+    if (!cache.has(key)) cache.set(key, links.index([...(area ? all.get(area) || [] : []), ...all.get('')]));
+    return cache.get(key);
+  };
+  const [a, b] = [areaOf(from), areaOf(to)];
+  for (const [oldArea, files] of areas) {
+    if (a && a === b && oldArea !== a) continue;   // renamed within a private area: nobody else can link to it
+    for (const old of files) {
+      if (!/\.md$/i.test(old)) continue;
+      const rel = moved(old), area = areaOf(rel);
+      const edits = text => (text.includes('[') ? links.changes(text, { from: old, to: rel, before: index('before', areas, oldArea), after: index('after', now, area), moved, allowed: p => !areaOf(p) || areaOf(p) === area }) : []);
+      const mine = !area || area === privRel(user);
+      try {
+        let n = await collab.edit(rel, edits);
+        if (n === null) {
+          const abs = sysPath(rel), { text, eol } = await notefile.read(abs), list = edits(text);
+          n = list.length;
+          if (n) { await notefile.write(abs, links.apply(text, list), eol); await collab.fileChanged(rel); }
+        }
+        if (n && mine) { touchMeta(rel, user); result.notes++; result.links += n; }
+      } catch (e) {
+        if (e.code === 'ENOENT') continue;   // deleted in the meantime
+        console.error(txLog('Links could not be adapted:'), e.message);
+        if (mine) result.failed++;
+      }
+    }
+  }
+  return result;
 }
 
 // ---------- Trash (.trash in the notes folder) ----------
@@ -773,17 +821,20 @@ async function api(req, res, url, user) {
     if (fromSt.isFile() && path.extname(from).toLowerCase() !== path.extname(to).toLowerCase())
       throw new HttpError(400, tx('The file extension can’t be changed when renaming.'));
     const toRel = relPath(to);
-    await inOrder(async () => {
+    const changed = await inOrder(async () => {
       if (await exists(to)) throw new HttpError(409, tx('The target already exists.'));
       await collab.flushAll();
+      const areas = await filesByArea();
       await fsp.mkdir(path.dirname(to), { recursive: true });
       await collab.exclusive(relPath(from), async () => {
         await fsp.rename(from, to);
         collab.renamed(relPath(from), toRel, isPrivRel(toRel) ? u => !!u && toRel.startsWith(privRel(u) + '/') : null);
       });
       moveMeta(relPath(from), toRel);
+      // The file is already in its new place: a problem with the links must not look like the renaming failed
+      return keepLinks(relPath(from), toRel, areas, user).catch(e => { console.error(txLog('Links could not be adapted:'), e.message); return { notes: 0, links: 0, failed: 1 }; });
     });
-    return send(res, 200, { ok: true, path: relPath(to) });
+    return send(res, 200, { ok: true, path: toRel, links: changed });
   }
 
   // Delete = move to .trash (can be restored)

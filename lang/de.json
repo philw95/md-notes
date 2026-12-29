@@ -1225,13 +1225,12 @@
  "Open in the player": "Im Player öffnen",
  "Copy address": "Adresse kopieren",
  "Open on {0}": "Auf {0} öffnen",
- "Address of the image or of a video on YouTube or Vimeo": "Adresse des Bildes oder eines Videos auf YouTube oder Vimeo",
  "Video on {0}. In the note, it is only loaded after a click.": "Video auf {0}. In der Notiz wird es erst nach einem Klick geladen.",
  "Videos from {0} are turned off on this server. The note will show a link.": "Videos von {0} sind auf diesem Server ausgeschaltet. Die Notiz zeigt einen Link.",
- "Notes": "Notizen",
- "Play videos in notes": "Videos in Notizen abspielen",
- "YouTube and Vimeo": "YouTube und Vimeo",
- "YouTube only": "Nur YouTube",
- "Vimeo only": "Nur Vimeo",
- "For <code>![Title](address)</code>. A video is only loaded after a click. The platform then learns the IP address of the visitor and the address of this server. If turned off, notes only show a link.": "Für <code>![Titel](Adresse)</code>. Ein Video wird erst nach einem Klick geladen. Die Plattform erfährt dann die IP-Adresse des Besuchers und die Adresse dieses Servers. Ausgeschaltet zeigen Notizen nur einen Link."
+ "Address of the image or of a video (YouTube, Vimeo, PeerTube)": "Adresse des Bildes oder eines Videos (YouTube, Vimeo, PeerTube)",
+ "Videos in notes": "Videos in Notizen",
+ "For <code>![Title](address)</code>. A video is only loaded after a click. Its server then learns the IP address of the visitor and the address of MD Notes. Notes only show a link to anything that is not allowed here.": "Für <code>![Titel](Adresse)</code>. Ein Video wird erst nach einem Klick geladen. Dessen Server erfährt dann die IP-Adresse des Besuchers und die Adresse von MD Notes. Auf alles, was hier nicht erlaubt ist, zeigen Notizen nur einen Link.",
+ "PeerTube servers": "PeerTube-Server",
+ "Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.": "Mit Komma getrennt. Trage nur Server ein, denen du vertraust: Wer einen betreibt, bestimmt, was im Player erscheint.",
+ "“{0}” is not a PeerTube server. Please enter names such as video.example.org, separated by commas.": "„{0}“ ist kein PeerTube-Server. Bitte gib Namen wie video.example.org ein, mit Komma getrennt."
 }

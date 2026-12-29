@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const settings = require('./settings');
+const { PLATFORMS } = require('./public/video');
 const i18n = require('./i18n');
 const { tx, txLog, txKey } = i18n;
 const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTES_DIR = settings.server.notesDir.value;
@@ -1022,16 +1023,18 @@ async function api(req, res, url, user) {
 const zlib = require('zlib');
 const staticCache = new Map(); // abs (with the language for pages) -> { key, etag, raw, gz, csp, vary }
 // Second layer of protection for the interface: the browser only runs scripts of this app. Even if something in a note
-// slips through sanitising, it doesn't run. Images may still come from anywhere.
-const htmlCsp = raw => ["default-src 'self'",
+// slips through sanitising, it doesn't run. Images may still come from anywhere, embedded pages only from the video platforms
+// that are allowed in the settings (and there only the player, see public/video.js).
+const htmlCsp = (raw, frames) => ["default-src 'self'",
   `script-src 'self' ${[...raw.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join(' ')}`.trim(),
   "style-src 'self' 'unsafe-inline'", 'img-src * data: blob:', 'media-src * data: blob:', "font-src 'self' data:",
-  "connect-src 'self' ws: wss:", "worker-src 'self'", "object-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+  "connect-src 'self' ws: wss:", "worker-src 'self'", "object-src 'none'", `frame-src ${frames.join(' ') || "'none'"}`, "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 // The HEIC conversion needs “unsafe-eval” – only this worker script may do that, without network and without access to the page
 const WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval'";
 // There is one version of pages and texts per language: HTML is translated, the Markdown help has its own file
 const LANG_VARY = 'Accept-Encoding, Accept-Language, Cookie';
-const asset = (raw, abs, key, more = {}) => ({ key, etag: '"' + crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 20) + '"', raw,
+// The ETag includes the security policy: if only that changes, the browser must not keep using the old one
+const asset = (raw, abs, key, more = {}) => ({ key, etag: '"' + crypto.createHash('sha1').update(raw).update(more.csp || '').digest('base64url').slice(0, 20) + '"', raw,
   gz: /\.(js|css|html|svg|json|md|txt)$/i.test(abs) && raw.length > 1024 ? zlib.gzipSync(raw, { level: 9 }) : null, vary: 'Accept-Encoding', csp: null, ...more });
 const langScript = {};
 const serveLang = (req, res) => { const l = i18n.lang(); deliver(req, res, langScript[l] ||= asset(Buffer.from(i18n.script(l)), 'lang.js', '', { vary: LANG_VARY }), '.js'); };
@@ -1041,13 +1044,14 @@ async function serveStatic(req, res, abs) {
   if (abs !== PUBLIC_DIR && !abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, tx('Forbidden'));
   let st;
   try { st = await fsp.stat(abs); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, tx('Not found')); }
-  const key = st.mtimeMs + ':' + st.size;
+  const videos = abs === path.join(PUBLIC_DIR, 'index.html') ? settings.general.videoEmbeds.split(',').filter(k => PLATFORMS[k]) : [];   // never on the login page
+  const key = [st.mtimeMs, st.size, ...videos].join(':');
   const id = page ? `${l}:${abs}` : abs;
   let c = staticCache.get(id);
   if (!c || c.key !== key) {
     let raw = await fsp.readFile(abs);
     if (page) raw = Buffer.from(i18n.html(raw.toString('utf8'), l));
-    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
+    c = asset(raw, abs, key, { ...(page || help ? { vary: LANG_VARY } : {}), csp: page ? htmlCsp(raw, videos.map(k => PLATFORMS[k].frame)) : path.basename(abs) === 'heic-worker.js' ? WORKER_CSP : null });
     staticCache.set(id, c);
   }
   deliver(req, res, c, path.extname(abs).toLowerCase());

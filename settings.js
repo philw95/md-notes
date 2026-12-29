@@ -7,6 +7,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { tx, txLog, setServerLang } = require('./i18n');
 const { replace } = require('./notefile');
+const { PLATFORMS } = require('./public/video');
 
 const env = process.env;
 const fromEnv = name => (env[name] || '').trim();   // empty = not set
@@ -68,6 +69,11 @@ const GENERAL = {
   totpIssuer: { env: 'TOTP_ISSUER', dflt: 'MD Notes', read: v => v.replace(/[:\x00-\x1f\x7f]/g, ' ').trim() || 'MD Notes' },
   cookieSecure: { env: 'COOKIE_SECURE', dflt: 'auto', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
   serverLang: { env: 'SERVER_LANG', dflt: 'en', read: readLang },
+  // Platforms whose videos can be played in notes: “youtube,vimeo”, only some of them or “off”. Unknown names allow nothing
+  videoEmbeds: { env: 'VIDEO_EMBEDS', dflt: Object.keys(PLATFORMS).join(), read: v => {
+    const names = v.toLowerCase().split(/[\s,]+/);
+    return Object.keys(PLATFORMS).filter(k => on(v) || names.includes(k)).join() || 'off';
+  } },
   trustProxy: { env: 'TRUST_PROXY', dflt: 'false', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
 };
 const general = {};   // what currently applies

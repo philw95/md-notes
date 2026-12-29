@@ -317,6 +317,19 @@ window.MDN_HELP = [
  },
  {
   "group": "Extras",
+  "id": "videos",
+  "title": "Videos",
+  "desc": "Like an image, with the address of a video on YouTube or Vimeo. Nothing is loaded from there until someone clicks it.",
+  "md": "![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)",
+  "tips": [
+   "The video plays in a small window, so you can go on reading and writing. Here in the help it opens in a new tab.",
+   "Starting later: `&t=1m30s` at the end on YouTube, `#t=90s` on Vimeo.",
+   "Also works in Obsidian (YouTube). An administrator can turn videos off under “Server”, then a link is shown."
+  ],
+  "insert": "![Title](https://www.youtube.com/watch?v=aqz-KE-bpKQ)"
+ },
+ {
+  "group": "Extras",
   "id": "spoiler",
   "title": "Spoiler box",
   "desc": "An expandable section between `:::spoiler Title` and `:::`.",

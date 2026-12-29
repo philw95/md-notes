@@ -726,7 +726,7 @@
           <div class="img-empty"${images.length ? ' hidden' : ''}>${images.length ? tx('No image found.') : tx('No images in your notes yet – upload one in the “Upload” tab.')}</div>
         </section>
         <section class="img-pane" data-pane="link">
-          <div class="field"><label for="imgUrl">${tx('Image address')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
+          <div class="field"><label for="imgUrl">${tx('Address of the image or of a video on YouTube or Vimeo')}</label><input id="imgUrl" type="url" placeholder="https://example.com/${tx('image.png')}" autocomplete="off"></div>
           <div class="row2">
             <div class="field"><label for="imgAlt">${tx('Description')}</label><input id="imgAlt" placeholder="${tx('What does it show?')}" value="${esc(selText.split('\n')[0])}"></div>
             <div class="field"><label for="imgTitle">${tx('Title <small>(optional, shown on hover)</small>')}</label><input id="imgTitle"></div>
@@ -794,6 +794,8 @@
       const u = $('#imgUrl').value.trim(); m.err('');
       if (!u) { pv.innerHTML = `<span>${tx('The preview appears as soon as you enter an address.')}</span>`; return; }
       if (!urlOk(u)) { pv.innerHTML = `<span>${tx('The address must start with https:// or http://.')}</span>`; return; }
+      const v = MDN_VIDEO.parse(u);
+      if (v) { pv.innerHTML = `<span>${videoAllowed(v) ? tx`Video on ${v.name}. In the note, it is only loaded after a click.` : tx`Videos from ${v.name} are turned off on this server. The note will show a link.`}</span>`; return; }
       pv.innerHTML = `<span>${tx('Loading preview …')}</span>`;
       const img = new Image();
       img.onload = () => { pv.innerHTML = ''; pv.appendChild(img); };
@@ -804,7 +806,7 @@
     const doLink = () => {
       const u = $('#imgUrl').value.trim();
       if (!urlOk(u)) { m.err(tx('Please enter a full address starting with https://.')); return $('#imgUrl').focus(); }
-      const alt = $('#imgAlt').value.trim().replace(/[\[\]]/g, '') || tx('Image');
+      const alt = $('#imgAlt').value.trim().replace(/[\[\]]/g, '') || (MDN_VIDEO.parse(u) ? 'Video' : tx('Image'));
       const title = $('#imgTitle').value.trim().replace(/"/g, '“');
       insert(`![${alt}](${u.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')}${title ? ` "${title}"` : ''})`);
     };
@@ -986,9 +988,58 @@
     fn = { map, defs, seen: new Set() };
   }
 
+  // ---------- Videos from other platforms: ![Title](https://youtu.be/…) ----------
+  // The note only contains a normal link that looks like a player. Nothing is loaded from the platform before someone clicks it.
+  const videoAllowed = v => (state.auth?.videoEmbeds || '').split(',').includes(v.platform);
+  const clock = s => [s / 3600, s / 60 % 60, s % 60].map(Math.floor).filter((n, i) => i || n).map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
+  // title is already escaped HTML
+  function videoCard(v, title) {
+    title ||= tx`Video on ${v.name}`;
+    if (!videoAllowed(v)) return `<a href="${esc(v.page)}">${title}</a>`;
+    const info = v.start ? tx`${v.name} · from ${clock(v.start)}` : v.name;
+    return `<a class="video-card" href="${esc(v.page)}" title="${tx`Play – only then is the video loaded from ${v.name}`}"><span class="vc-play"><svg><use href="#i-play"/></svg></span><span class="vc-text"><b>${title}</b><small>${info}</small></span></a>`;
+  }
+  // The player has a small window of its own outside the note: it keeps playing while the note is edited or another one is opened,
+  // and pages from outside stay impossible inside notes.
+  const closeVideo = () => $('#videoBox')?.remove();
+  function openVideo(v, title) {
+    closeVideo();
+    const box = document.createElement('section');
+    box.id = 'videoBox'; box.className = 'video-box'; box.setAttribute('aria-label', 'Video');
+    box.innerHTML = `<header><b>${esc(title)}</b><a class="icon-btn" href="${esc(v.page)}" target="_blank" rel="noopener noreferrer" title="${tx`Open on ${v.name}`}"><svg><use href="#i-link"/></svg></a>
+      <button class="icon-btn" type="button" title="${tx('Close')}"><svg><use href="#i-x"/></svg></button></header>`;
+    const f = document.createElement('iframe');
+    f.title = title;
+    // Without allow-top-navigation: the player can't replace this page by another one
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+    f.referrerPolicy = 'strict-origin-when-cross-origin';   // YouTube refuses to play without it. It only learns the domain, not the note
+    f.src = v.embed;
+    box.append(f);
+    const close = box.querySelector('button');
+    close.onclick = closeVideo;
+    box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closeVideo(); } };
+    document.body.append(box);
+    close.focus();
+  }
+  // What is played is decided by the checked address, no matter which HTML is in the note. In windows
+  // (help, versions), which would cover the player, and with Ctrl etc. it stays a normal link
+  document.addEventListener('click', e => {
+    const a = e.target.closest?.('a.video-card'), v = a && MDN_VIDEO.parse(a.href);
+    if (!v || !videoAllowed(v) || a.closest('.overlay') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openVideo(v, a.querySelector('b')?.textContent.trim() || v.name);
+  });
+  // A page from outside could take the cursor away: nobody should type a password or code while one is open
+  document.addEventListener('focusin', e => { if (e.target.matches?.('input[type=password], input[autocomplete=one-time-code]')) closeVideo(); });
+
   // HTML comments as a block (<!-- ... -->) are shown as a comment box
   marked.use({
     renderer: {
+      image(href, title, text) {
+        const v = MDN_VIDEO.parse(href);
+        return v ? videoCard(v, text) : false;   // false: a normal image
+      },
       checkbox(checked) {
         const line = taskQueue.shift();
         return `<input type="checkbox" disabled${checked ? ' checked' : ''}${line === undefined ? '' : ` data-line="${line}"`}>`;
@@ -1505,7 +1556,7 @@
   $('#live').addEventListener('contextmenu', e => {
     if (e.defaultPrevented || e.shiftKey || !canWrite()) return;
     if (e.target.closest('.lv-block.editing')) return;      // the editor menu applies there
-    if (e.target.closest('a[href]:not(.wikilink):not(.hashtag), img')) return; // Links/images: browser menu
+    if (e.target.closest('a[href]:not(.wikilink):not(.hashtag):not(.video-card), img')) return; // Links/images: browser menu
     const bl = e.target.closest('.lv-block');
     if (!bl || !liveBlocks[+bl.dataset.i]) return;
     e.preventDefault();
@@ -2026,7 +2077,7 @@
 
   document.addEventListener('mousedown', e => {
     if (!liveEdit) return;
-    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints')) return;
+    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints, .video-box')) return;
     if (e.target.closest('.lv-block, #liveAdd')) return; // handled in the click handler
     finishLiveEdit();
   });
@@ -5144,11 +5195,12 @@
   }
 
   // ---------- Server settings (administrators only) ----------
+  async function reloadApp() { if (state.dirty) await save(); location.reload(); }
   async function openServer() {
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
-    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
     const SOURCE = { env: tx('environment variable'), json: 'settings.json', default: tx('Default') };
     const row = (name, value, source) => `<tr><td><code>${esc(name)}</code></td><td class="sv-val">${esc(value)}</td><td>${source}</td></tr>`;
     const m = modal({
@@ -5161,6 +5213,8 @@
           ${f.select('trustProxy', tx('Reverse proxy reports the visitors’ address'), [['false', tx('No')], ['true', tx('Yes')], ['auto', tx('Only from the local network')]], tx('Affects the lock after wrong passwords. “Yes” only if the port can be reached exclusively through the proxy.'))}
         </div>
         ${d.viaProxy && d.values.trustProxy === 'false' ? `<div class="u-warn"><svg><use href="#i-shield"/></svg><div>${tx('<b>This page is served through a reverse proxy.</b> As long as this is set to “No”, all visitors count as one address: five wrong passwords from anyone slow down new devices of all users. Choose “Yes” if the port can only be reached through the proxy.')}</div></div>` : ''}
+        <div class="section-label">${tx('Notes')}</div>
+        ${f.select('videoEmbeds', tx('Play videos in notes'), [['youtube,vimeo', tx('YouTube and Vimeo')], ['youtube', tx('YouTube only')], ['vimeo', tx('Vimeo only')], ['off', tx('Off')]], tx('For <code>![Title](address)</code>. A video is only loaded after a click. The platform then learns the IP address of the visitor and the address of this server. If turned off, notes only show a link.'))}
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5182,8 +5236,11 @@
       const now = { force };
       for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
       save.disabled = true; m.err(''); say(tx('Saving …'));
-      try { await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved')); loadMe().catch(() => {}); }
-      catch (e) {
+      try {
+        await api('PUT', '/api/settings/general', now); m.close(); toast(tx('Saved'));
+        if (now.videoEmbeds && now.videoEmbeds !== d.values.videoEmbeds) return await reloadApp();   // the security policy of an open page can't change
+        loadMe().catch(() => {});
+      } catch (e) {
         say(''); m.err(e.message); q('.m-body').scrollTop = 0;
         if (e.status === 422) { force = true; save.textContent = tx('Save anyway'); }
       } finally { save.disabled = false; }

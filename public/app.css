@@ -293,6 +293,25 @@ kbd {
 .md input[type=checkbox]:checked::after { content: ""; width: 9px; height: 5px; border: 2px solid var(--on-accent, #fff); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
 .md hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }
 .md img { max-width: 100%; border-radius: 8px; }
+/* Videos: placeholder in the note, player in a small window (below all dialogs, so that it never covers them) */
+.md a.video-card {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; width: min(100%, 560px); aspect-ratio: 16 / 9; padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--hover); color: var(--text); text-decoration: none; overflow: hidden;
+}
+.md a.video-card:hover { border-color: var(--accent); }
+.vc-play { flex: 1; display: grid; place-items: center; min-height: 0; }
+.vc-play svg { width: 56px; height: 56px; padding: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); fill: currentColor; }
+.vc-text { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; line-height: 1.4; }
+.vc-text b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-text small { flex: none; color: var(--text-3); }
+.video-box {
+  position: fixed; z-index: 46; right: 18px; bottom: 56px; width: min(520px, calc(100vw - 24px)); overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow-lg);
+}
+.video-box header { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; font-size: 13px; }
+.video-box header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-box iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+@media (max-width: 860px) { .video-box { right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); } }
 .md table { border-collapse: collapse; width: 100%; font-size: .93em; display: block; overflow-x: auto; }
 .md th, .md td { border: 1px solid var(--border); padding: 7px 12px; text-align: left; }
 /* Alignment from the dash line (:--- / :---: / ---:) */

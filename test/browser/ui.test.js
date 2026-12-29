@@ -127,6 +127,94 @@ ui('Notes: malicious code does not run, diagrams and formulas are drawn', async 
   assert.equal(await page.locator('#preview script, #preview iframe, #preview [onerror], #preview [onload]').count(), 0);
 });
 
+// Stands in for the platforms: a player that tries everything a hijacked one could try
+const PLAYER = `<!DOCTYPE html><body>player<script>
+  const r = { url: location.href, referrer: document.referrer, blocked: [] };
+  for (const [name, run] of Object.entries({
+    document: () => parent.document.title, cookie: () => parent.document.cookie, storage: () => parent.localStorage.length, app: () => parent.MDN_VIDEO.parse,
+    navigate: () => { top.location.href = 'https://evil.example/'; },
+  })) try { run(); } catch { r.blocked.push(name); }
+  console.log('PLAYER ' + JSON.stringify(r));
+</script>`;
+ui('Videos: nothing before the click, locked-in player outside the note, keeps playing while writing', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), ID = 'aqz-KE-bpKQ', bad = 'window.attacked=1';
+  await s.put('/api/file', { path: 'secret-name.md', content: [
+    'Start', `![My <b>film</b> "x" onx=1](https://youtu.be/${ID}?t=90)`, `![](https://vimeo.com/123456789)`, `![x"><img src=x onerror=${bad}>](https://youtu.be/${ID})`,
+    `![Channel](https://youtube.com.evil.example/watch?v=${ID})`,
+    `<a class="video-card" id="fake" href="https://evil.example/embed"><b>Fake</b></a>`, `<a class="video-card" href="javascript:${bad}">Script</a>`,
+    `<iframe src="https://www.youtube-nocookie.com/embed/${ID}"></iframe>`, `<div id="videoBox" class="video-box">Imitation</div>`, 'End',
+  ].join('\n\n') }, admin.cookie);
+  const page = await open(s, admin.cookie), asked = [], players = [];
+  await page.context().route(u => u.origin !== s.url, r => {
+    asked.push(r.request().url());
+    return r.request().isNavigationRequest() ? r.fulfill({ contentType: 'text/html', body: PLAYER }) : r.abort();
+  });
+  page.on('console', m => { if (m.text().startsWith('PLAYER ')) players.push(JSON.parse(m.text().slice(7))); });
+  await page.goto(s.url + '/#/secret-name.md'); await page.reload();
+  await page.waitForSelector('#preview >> text=End');
+  await page.waitForTimeout(300);
+  assert.deepEqual([...new Set(asked)], [`https://youtube.com.evil.example/watch?v=${ID}`], 'only the ordinary image is requested, nothing from the platforms');
+  assert.equal(await page.locator('#preview iframe, #preview [onerror], #videoBox').count(), 0);
+
+  // Click → player
+  const cards = page.locator('#preview a.video-card');
+  assert.match(await cards.first().textContent(), /My <b>film<\/b> "x" onx=1.*YouTube · from 1:30/);
+  await cards.first().click();
+  await until(() => players.length, 'player');
+  assert.deepEqual(players[0], { url: `https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&rel=0&start=90`, referrer: s.url + '/', blocked: ['document', 'cookie', 'storage', 'app', 'navigate'] });
+  assert.equal(page.url(), s.url + '/#/secret-name.md');
+  assert.equal(await page.locator('#videoBox header b').textContent(), 'My <b>film</b> "x" onx=1');
+  assert.equal(await page.evaluate(() => document.querySelector('#videoBox').parentNode === document.body), true);
+
+  // It is not loaded again while the note is redrawn or another view is opened
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]');
+  await page.click('#live >> text=Start'); await page.keyboard.type('More '); await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.equal(players.length, 1);
+  await page.click('#live a.video-card >> nth=1');
+  await until(() => players.length === 2, 'second player');
+  assert.equal(players[1].url, 'https://player.vimeo.com/video/123456789?autoplay=1&dnt=1');
+  assert.equal(await page.locator('#videoBox').count(), 1, 'only one at a time');
+
+  // Windows of the app are above the player, and it is gone as soon as someone goes to a password field
+  await menu(page, 'My account');
+  const covered = () => page.evaluate(() => { const r = document.querySelector('#videoBox iframe').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('.overlay'); });
+  await page.waitForSelector('#modal input[type=password]');
+  assert.equal(await covered(), true);
+  await page.locator('#modal input[type=password]').first().focus();
+  assert.equal(await page.locator('#videoBox').count(), 0);
+  await page.keyboard.press('Escape');
+
+  // Imitations in the note don't open anything else, and the browser refuses other pages even if one got into the page
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.click('#live a.video-card >> text=Fake')]);
+  await tab.close();
+  assert.equal(await page.locator('#videoBox').count(), 0);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#live a.video-card')].some(a => a.protocol === 'javascript:')), false);
+  const refused = await page.evaluate(async list => {
+    const out = []; document.addEventListener('securitypolicyviolation', e => out.push(e.violatedDirective));
+    for (const src of list) { const f = document.createElement('iframe'); f.src = src; document.body.append(f); await new Promise(r => setTimeout(r, 100)); f.remove(); }
+    return out;
+  }, ['https://evil.example/', 'https://www.youtube-nocookie.com/redirect?q=x', 'https://www.youtube.com/embed/x', 'https://vimeo.com/1', 'data:text/html,x', s.url + '/login']);
+  assert.deepEqual(refused, Array(6).fill('frame-src'));
+  assert.equal(await page.evaluate(() => window.attacked), undefined);
+  assert.equal(players.length, 2);
+});
+
+ui('Videos turned off: only a link, the open page is reloaded', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie), asked = [];
+  await s.put('/api/file', { path: 'v.md', content: '![Film](https://youtu.be/aqz-KE-bpKQ)' }, admin.cookie);
+  await page.context().route(u => u.origin !== s.url, r => { asked.push(r.request().url()); return r.abort(); });
+  await page.goto(s.url + '/#/v.md'); await page.reload();
+  await page.waitForSelector('#preview a.video-card');
+  await menu(page, 'Server');
+  await page.selectOption('#sv-videoEmbeds', 'vimeo');
+  await page.click('[data-save]');
+  await page.waitForSelector('#preview a:not(.video-card) >> text=Film');
+  assert.equal(await page.locator('#preview img, #preview a.video-card').count(), 0);
+  assert.equal(await page.getAttribute('#preview a', 'href'), 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+  assert.deepEqual(asked, []);
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

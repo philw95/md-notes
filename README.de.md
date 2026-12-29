@@ -104,6 +104,8 @@
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
+- **Videos von YouTube und Vimeo:** `![Titel](https://youtu.be/…)` zeigt einen Player. Vor einem Klick wird nichts von der Plattform geladen,
+  danach läuft das Video in einem kleinen Fenster, während du weiterliest und weiterschreibst (siehe [Videos](#videos))
 - Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
 - **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
   - **Aufbau:** *Nahtlos* (alle Bereiche bündig, klassisch und platzsparend) oder
@@ -324,6 +326,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `SESSION_DAYS` | `sessionDays` | `30` | Wie viele Tage man angemeldet bleibt | Anmeldung |
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
+| `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Plattformen, deren [Videos](#videos) in Notizen abgespielt werden können: `youtube,vimeo`, nur eine davon oder `off` | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
@@ -409,6 +412,9 @@ Notizen werden nie übersetzt. Die Start-Notiz entsteht in der Sprache der Perso
   über die ganze Seite gelegte Elemente und IDs der App sind in Notizen nicht möglich. Als zweite Schutzschicht führt der Browser
   nur Skripte dieser App aus (Content Security Policy). Verändert ein vorgeschalteter Dienst die Seite, z. B. Cloudflare
   „Rocket Loader“, schalte diese Funktion dort ab.
+- **Videos:** Der Player gehört nicht zur Notiz. Die App prüft die Adresse, übernimmt daraus nur die ID des Videos und die Startzeit und setzt
+  die Adresse des Players selbst zusammen. Der Browser darf nur die Player der erlaubten Plattformen laden, und zwar so eingesperrt, dass sie
+  weder an Notizen noch an die Sitzung kommen und die Seite nicht austauschen können. Er schließt sich, sobald jemand in ein Passwortfeld geht.
 - **SSO:** Bestehende Konten werden nur über einen Einmal-Link verknüpft oder über eine E-Mail-Adresse, die ein Administrator eingetragen hat
   (nicht über eine selbst eingetragene oder vom Anbieter nicht bestätigte). Kann man seine Adresse beim Anbieter selbst ändern, schalte die
   Verknüpfung per E-Mail aus (`OIDC_LINK_EMAIL=false`). SSO-Konten können sich nicht selbst ein Passwort geben,
@@ -749,6 +755,21 @@ Danach bleibt sie im Browser-Cache. Fehler in der Diagramm-Syntax werden direkt 
 Formeln (`$$ … $$`) werden innerhalb von Diagrammen nicht gesetzt, sondern erscheinen dort als Text.
 Syntax-Referenz: https://mermaid.js.org/intro/
 
+## Videos
+
+```markdown
+![Titel](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m30s)
+![Titel](https://vimeo.com/1084537#t=90s)
+```
+
+Geschrieben wie ein Bild, so wie in Obsidian. Die Notiz zeigt einen Platzhalter mit dem Titel. Erst wenn jemand darauf klickt, wird das Video geladen,
+bei YouTube über die Variante mit weniger Cookies (`youtube-nocookie.com`), bei Vimeo mit „Do not track“. Es läuft in einem kleinen Fenster, das offen
+bleibt, während du schreibst oder eine andere Notiz öffnest.
+
+Nach dem Klick erfährt die Plattform die IP-Adresse des Besuchers, um welches Video es geht und die Adresse deines Servers (ohne den Namen der Notiz,
+YouTube verlangt das). Willst du das nicht, schalte Videos unter *Server* oder mit `VIDEO_EMBEDS=off` aus. Notizen zeigen dann einen normalen Link.
+Schon geöffnete Seiten bemerken die Änderung nach dem Neuladen.
+
 ## Spoiler und Kommentare
 
 Beides sind normale Markdown-Konstrukte und bleiben in anderen Programmen lesbar bzw. unsichtbar:
@@ -857,7 +878,8 @@ zip.js           ZIP-Archiv für den Ordner-Download (ohne Zusatzpakete)
 i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
-public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe)
+public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe,
+                 video.js = Plattformen für Videos)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.de.md = Deutsch)

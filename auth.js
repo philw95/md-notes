@@ -809,7 +809,7 @@ function generalView(req) {
     viaProxy: !!req.headers['x-forwarded-for'],
   };
 }
-const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
+const ONE_OF = { serverLang: LANGS, videoEmbeds: ['youtube,vimeo', 'youtube', 'vimeo', 'off'], require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
 // Checks what the app sends and returns what really changes
 function cleanGeneral(req, b) {
   const next = {}, origin = str(req.headers.origin);   // address shown in the browser – regardless of what a proxy reports
@@ -1337,7 +1337,7 @@ async function handleApi(req, res, url, user) {
   const p = url.pathname, m = req.method;
 
   if (p === '/api/me' && m === 'GET') {
-    json(res, 200, { version, user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
+    json(res, 200, { version, user: { ...publicUser(user), passkeyList: passkeyList(req, user) }, loginMethods: [...ways], passkeys: !!passkeysHere(req), require2fa: general.require2fa, videoEmbeds: general.videoEmbeds, oidc: OIDC.enabled ? { name: OIDC.name, linkEmail: OIDC.linkEmail } : null });
     return true;
   }
   if (p === '/api/me' && m === 'POST') {

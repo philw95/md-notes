@@ -366,7 +366,7 @@ body { background: var(--app-bg, var(--bg)); background-attachment: fixed; }
   --app-bg: var(--bg);
   --frame-bg: color-mix(in srgb, var(--sidebar), var(--text) 7%);
 }
-[data-design="mono"] .md a { text-decoration: underline; text-underline-offset: 3px; }
+[data-design="mono"] .md a:not(.video-card) { text-decoration: underline; text-underline-offset: 3px; }
 [data-design="mono"] .tag-pill, [data-design="mono"] .tag-chip, [data-design="mono"] .md a.hashtag { --tag-h: 0; filter: grayscale(1); }
 
 /* ---- Brutal ---- */

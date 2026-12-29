@@ -820,6 +820,10 @@ ist also nötig.
 
 Das geht nur, wenn MD Notes über **https://** geöffnet ist (oder auf demselben Computer über `http://localhost`).
 
+**Android:** Die Leiste ganz unten am Bildschirm bekommt die Farbe des Designs, das du unter *Darstellung* gewählt hast. Android merkt sie sich beim
+Installieren. Änderst du später das Design oder wechselst zwischen hell und dunkel, zieht die Leiste erst nach, wenn Chrome die App aktualisiert, meist
+innerhalb von etwa einem Tag. Mit einer Neuinstallation geht es sofort.
+
 ## Spoiler und Kommentare
 
 Beides sind normale Markdown-Konstrukte und bleiben in anderen Programmen lesbar bzw. unsichtbar:

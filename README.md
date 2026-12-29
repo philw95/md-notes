@@ -762,6 +762,9 @@ MD Notes then has its own icon and window. Nothing changes otherwise: you are st
 
 This only works if MD Notes is opened over **https://** (or on the same computer via `http://localhost`).
 
+**Android:** the bar at the very bottom of the screen gets the colour of the design you have chosen under *Appearance*. Android remembers it when installing. If you change the design or
+switch between light and dark later, the bar only follows when Chrome updates the app, usually within a day or so. Installing it again makes it immediate.
+
 ## Spoilers and comments
 
 Both are normal Markdown constructs and stay readable or invisible in other apps:

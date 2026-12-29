@@ -386,6 +386,26 @@ ui('Can be installed as an app, already on the login page', async open => {
   }
 });
 
+ui('Installed app: the bar of the phone gets the colour of the chosen design', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForSelector('#dashboard h1');
+  const manifest = async cookie => { const r = await s.get('/manifest.webmanifest', cookie); assert.match(r.headers.get('content-type'), /^application\/manifest\+json/); return r.body; };
+  for (const cookie of [undefined, admin.cookie]) assert.ok(!('theme_color' in await manifest(cookie)), 'nothing chosen yet: the bar follows the phone');
+  const designs = [...new Set([...fs.readFileSync(path.join(__dirname, '../../public/designs.css'), 'utf8').matchAll(/^\[data-design="([a-z]+)"\] \{/gm)].map(m => m[1]))];
+  assert.equal(designs.length, 13);
+  for (const design of designs) for (const theme of ['light', 'dark']) {
+    await s.post('/api/me', { prefs: { design, theme } }, admin.cookie);
+    const { theme_color: color, background_color: splash } = await manifest(admin.cookie);
+    assert.match(color, /^#[0-9a-f]{6}$/, `${design} ${theme}`);
+    assert.equal(splash, color);
+    if (design === 'glas') continue;   // see-through
+    const shown = await page.evaluate(([d, t]) => { const h = document.documentElement; h.dataset.design = d; h.dataset.theme = t; return getComputedStyle(document.querySelector('#rail')).backgroundColor; }, [design, theme]);
+    assert.equal(`rgb(${color.slice(1).match(/../g).map(x => parseInt(x, 16)).join(', ')})`, shown, `${design} ${theme}`);
+  }
+  assert.ok(!('theme_color' in await manifest(undefined)), 'strangers learn nothing about the account');
+});
+
 ui('Writing in the editor ends up in the file', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'new.md', content: 'Start' }, admin.cookie);

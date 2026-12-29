@@ -1169,6 +1169,20 @@ function deliver(req, res, c, ext) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+// Description of the app for installing it. Android colours the bar at the bottom of the screen with theme_color (older versions of
+// Chrome with background_color) and ignores what the page sets later. That's why the colour comes from the design in the account.
+// Without a choice there, the app follows the light or dark setting of the phone, and so does the bar if no colour is given.
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.webmanifest'), 'utf8'));
+const barColors = new Map();   // “neon dark” → colour of the bar with the icons
+for (const [, design, dark, rules] of fs.readFileSync(path.join(PUBLIC_DIR, 'designs.css'), 'utf8').matchAll(/^\[data-design="([a-z0-9-]+)"\](\[data-theme="dark"\])? \{([^}]*)\}/gm)) {
+  const color = /--system-bar:\s*(#[0-9a-f]{6});/i.exec(rules) || /--sidebar:\s*(#[0-9a-f]{6});/i.exec(rules);
+  if (color && !barColors.has(`${design} ${dark ? 'dark' : 'light'}`)) barColors.set(`${design} ${dark ? 'dark' : 'light'}`, color[1]);
+}
+function sendManifest(req, res) {
+  const { design = 'standard', theme } = auth.getUser(req)?.prefs || {}, color = barColors.get(`${design} ${theme}`);
+  send(res, 200, { ...MANIFEST, ...(color ? { theme_color: color, background_color: color } : {}) }, { 'Content-Type': MIME['.webmanifest'] });
+}
+
 async function serveFile(res, abs, root) {
   if (abs !== root && !abs.startsWith(root + path.sep)) return send(res, 403, tx('Forbidden'));
   try {
@@ -1212,7 +1226,8 @@ async function handle(req, res) {
     // Public: login page and sign-in routes
     if (await auth.handlePublic(req, res, url, f => serveStatic(req, res, path.join(PUBLIC_DIR, f)))) return;
     if (url.pathname === '/lang.js') return serveLang(req, res);
-    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg', '/manifest.webmanifest', ...APP_ICONS].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
+    if (url.pathname === '/manifest.webmanifest') return sendManifest(req, res);
+    if (['/app.css', '/designs.css', '/login.js', '/totp-ui.js', '/passkey-ui.js', '/vendor/qrcode.js', '/favicon.svg', ...APP_ICONS].includes(url.pathname)) return await serveStatic(req, res, path.join(PUBLIC_DIR, url.pathname));
 
     const user = auth.getUser(req);
     if (!user) {

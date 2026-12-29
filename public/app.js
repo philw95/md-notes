@@ -5653,14 +5653,16 @@
   // Browsers only offer this if the page itself scrolls, here it is the areas in it. Works on the home page and when reading –
   // not while editing, where a finger selects text or moves paragraphs
   {
-    const PULL = 80;   // px the hint has to come down
+    const PULL = 80, HOLD = 250;   // px the hint has to come down, and ms it has to stay there: a quick swipe is not enough
+    const way = () => Math.min(300, Math.max(180, innerHeight / 3));   // px for the finger, about a third of the screen
     const hint = document.createElement('div');
     hint.className = 'pull-hint'; hint.innerHTML = '<svg><use href="#i-refresh"/></svg>';
-    let from = null, pulled = 0, busy = false;
+    let from = null, busy = false, timer = null;
+    const ready = () => hint.classList.contains('ready');
     const show = px => {
-      pulled = px;
       if (px && !hint.isConnected) document.body.append(hint);
-      hint.classList.toggle('ready', px >= PULL);
+      if (px < PULL) { clearTimeout(timer); timer = null; hint.classList.remove('ready'); }
+      else timer ||= setTimeout(() => hint.classList.add('ready'), HOLD);
       hint.style.setProperty('--pull', px + 'px'); hint.style.setProperty('--turn', px * 3 + 'deg');
     };
     const stop = () => { from = null; hint.classList.remove('busy'); show(0); };
@@ -5686,9 +5688,9 @@
           from.on = true;
         }
         if (e.cancelable) e.preventDefault();
-        show(Math.min(PULL * 1.4, Math.max(0, dy - 8) * .5));   // slower than the finger, so that it doesn't happen by accident
+        show(Math.min(PULL * 1.25, Math.max(0, dy - 8) / way() * PULL));
       }, { passive: false });
-      pane.addEventListener('touchend', () => { if (!from || busy) return; from = null; if (pulled >= PULL) reload(); else stop(); });
+      pane.addEventListener('touchend', () => { if (!from || busy) return; from = null; if (ready()) reload(); else stop(); });
       pane.addEventListener('touchcancel', () => { if (!busy) stop(); });
     }
   }

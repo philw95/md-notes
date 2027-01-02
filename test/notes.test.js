@@ -91,6 +91,13 @@ const CAL = '\u{1F4C5}';
 test('Due dates: found, set, changed and removed in the same way everywhere', () => {
   const { dueOf, withDue, isDay } = require('../public/tasks');
   for (const [text, due] of [[`a ${CAL} 2027-01-10`, '2027-01-10'], [`${CAL}\uFE0F2027-01-10 a`, '2027-01-10'], ['a \u{1F5D3} 2027-01-10 b', '2027-01-10'], [`a ${CAL} 2027-02-30`, ''], [`a ${CAL} 2027-01-100`, ''], ['a 2027-01-10', '']]) assert.equal(dueOf(text), due, text);
+  // Other ways to write it. 1/2/2027 is not clear, and a time or an amount is no year
+  for (const [date, due] of [['27.01.2027', '2027-01-27'], ['5.1.2027', '2027-01-05'], ['5. 1. 2027', '2027-01-05'], ['27.01.27', '2027-01-27'], ['2027/1/5', '2027-01-05'], ['2027.01.05', '2027-01-05'], ['2027-1-5', '2027-01-05'], ['27.01.2027.', '2027-01-27'],
+    ['30.02.2027', ''], ['27.13.2027', ''], ['1/2/2027', ''], ['27.01.', ''], ['27.01. 12 Uhr', ''], ['27.01. 1200 Euro', ''], ['27.01.20271', '']]) assert.equal(dueOf(`a ${CAL} ${date} b`), due, date);
+  assert.equal(withDue(`a ${CAL} 5.1.2027 b`, '2027-02-01'), `a ${CAL} 01.02.2027 b`, 'the new date is written in the same way');
+  assert.equal(withDue(`a ${CAL} 2027/1/5`, '2027-02-01'), `a ${CAL} 2027-02-01`);
+  assert.equal(withDue(`a ${CAL} 27.01.2027 #tag`, ''), 'a #tag');
+  assert.equal(withDue(`a ${CAL} 27.1.27`, '2027-01-27'), `a ${CAL} 27.1.27`, 'the same day stays as it was written');
   assert.equal(withDue('a  ', '2027-01-10'), `a ${CAL} 2027-01-10  `, 'two spaces at the end are a line break');
   assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, '2027-02-01'), `a ${CAL} 2027-02-01 #tag`);
   assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, ''), 'a #tag');
@@ -113,6 +120,9 @@ test('Tasks: all open and done ones with date and tags, without templates and ot
   const list = async (u, done) => (await s.get('/api/tasks?done=' + done, u.cookie)).body.tasks;
   const open = await list(bob, 0);
   assert.equal(open.length, 124);
+  await write(s, bob, 'dots.md', `- [ ] dots ${CAL} 2.1.2027`);
+  assert.equal((await list(bob, 0)).find(t => t.text.startsWith('dots')).due, '2027-01-02');
+  fs.rmSync(path.join(s.notes, 'dots.md'));
   assert.deepEqual(open.filter(t => t.path === 'dir/a.md').map(t => [t.line, t.due, t.tags]), [[3, '2027-01-01', ['home', 'garden/beds']], [11, '', ['home']]]);
   assert.deepEqual((await list(bob, 1)).map(t => t.text), ['finished']);
   assert.ok((await list(alice, 0)).some(t => t.text === 'secret'));

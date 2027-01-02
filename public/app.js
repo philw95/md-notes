@@ -1046,10 +1046,10 @@
         return `<a href="#" class="wikilink${hit ? '' : ' missing'}" data-wiki="${esc(t.target)}" title="${hit ? esc(hit.path) : tx('Create new note')}">${esc(t.label)}</a>`;
       },
     }, {
-      // Due date of a task: 📅 2027-01-10. decorate() turns it into a button, outside of tasks it stays as it is
+      // Due date of a task: 📅 2027-01-10 or 10.01.2027. decorate() turns it into a button, outside of tasks it stays as it is
       name: 'due', level: 'inline',
-      start: src => { const m = MDN_TASKS.DUE.exec(src); return m ? m.index : undefined; },
-      tokenizer(src) { const m = MDN_TASKS.DUE.exec(src); if (m && !m.index && MDN_TASKS.isDay(m[1])) return { type: 'due', raw: m[0], due: m[1] }; },
+      start: src => MDN_TASKS.findDue(src)?.at,
+      tokenizer(src) { const d = MDN_TASKS.findDue(src); if (d && !d.at && d.due) return { type: 'due', raw: d.raw, due: d.due }; },
       renderer: t => `<span class="due-raw" data-due="${t.due}">${esc(t.raw)}</span>`,
     }, {
       name: 'hashtag', level: 'inline',

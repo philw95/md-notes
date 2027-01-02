@@ -771,6 +771,9 @@ Tasks are normal Markdown, and a date is part of the line:
 This is the format of the plugin “Tasks” for Obsidian, so both understand it. You don’t have to type it: click the date of a task (or the small calendar next to a task without one) on the
 page *Tasks* or in the note. While editing, there is a button in the toolbar (*Extras*) and *List & quote → Due date …* in the right-click menu.
 
+- If you type the date, it may also look like this: `📅 10.01.2027`, `10.1.2027`, `10.1.27` or `2027/1/10`. Choosing another day in the calendar keeps the way with dots. The plugin for Obsidian only
+  understands `2027-01-10`. `10/1/2027` is not supported, because this is January in some countries and October in others.
+- A date only counts with the calendar sign in front of it. Otherwise, “Reply to the letter of 12.12.2026” would be overdue.
 - The page *Tasks* and the home page show what is overdue or due today first. A dot on the symbol in the icon bar says that there is something like that.
 - The filter for tags finds tags in the task itself and those in the front matter of its note.
 - Other details of that plugin (repeating tasks, priorities, start dates) stay in the text but have no function here.

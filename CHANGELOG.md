@@ -9,7 +9,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Typing `[[` suggests notes, the ones edited last first. After `[[Note#`, it suggests the headings of this note. If there are several notes with the same name, the folder is added. Private notes are only suggested in private notes, because others would read their names in shared ones
 - Find and replace in the text editor and in Split: `Ctrl+F` and `Ctrl+H` (on a Mac `⌘F` and `⌥⌘F`), also in the right-click and ⋯ menus. As in VS Code, there are options for upper and lower case (`Alt+C`), whole words (`Alt+W`) and regular expressions (`Alt+R`, with `$1` for groups in the replacement). The search of the browser only found what was near the visible lines in long notes. "Replace all" can be undone in one step
 - Page with all tasks (new symbol in the icon bar): open and done ones, ordered by due date, with filters for folders and tags
-- Due dates for tasks: chosen in a small calendar on the task page, in the note or with the new button in the toolbar. In the file, the date is written as `📅 2027-01-10`, as in the plugin "Tasks" for Obsidian
+- Due dates for tasks: chosen in a small calendar on the task page, in the note or with the new button in the toolbar. In the file, the date is written as `📅 2027-01-10`, as in the plugin "Tasks" for Obsidian. Typed dates such as `📅 10.01.2027` or `📅 10.1.27` are understood too
 - The trash can be emptied automatically: "Server" or `TRASH_DAYS` sets after how many days something in it is deleted forever. Off by default, nothing changes with the update
 
 **Changed**

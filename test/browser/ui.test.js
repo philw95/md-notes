@@ -836,11 +836,12 @@ ui('Page with all tasks: groups, filters, ticking and dates', async open => {
 
 ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
-  fs.writeFileSync(file, [`Not a task ${CAL} 2020-01-01`, '', `- [ ] one ${CAL} 2020-01-01`, `- [x] two ${CAL} 2020-01-01`, '  - [ ] below', '', `> - [ ] quote ${CAL} ${dayFrom(0)}`, '', 'buy milk'].join('\n'));
+  fs.writeFileSync(file, [`Not a task ${CAL} 2020-01-01`, '', `- [ ] one ${CAL} 2020-01-01`, `- [x] two ${CAL} 2020-01-01`, '  - [ ] below', '', `> - [ ] quote ${CAL} ${dayFrom(0)}`, '', 'buy milk', '', `- [ ] dots ${CAL} 5.1.2020`].join('\n'));
   const page = await open(s, admin.cookie);
   await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview .due');
-  assert.deepEqual(await page.$$eval('#preview .due', x => x.map(e => e.className + ':' + e.textContent)), ['due over:Jan 1, 2020', 'due:Jan 1, 2020', 'due today:Today']);
+  assert.deepEqual(await page.$$eval('#preview .due', x => x.map(e => e.className + ':' + e.textContent)), ['due over:Jan 1, 2020', 'due:Jan 1, 2020', 'due today:Today', 'due over:Jan 5, 2020']);
   assert.match(await page.textContent('#preview p'), /Not a task .* 2020-01-01/u);
+  await page.click('#preview .due >> text=Jan 5'); await page.click('.date-pop >> text=Today'); await until(() => line(10) === `- [ ] dots ${CAL} ${dayFrom(0).split('-').reverse().join('.')}`, 'written in the same way');
   await page.click('#preview .due.over'); await page.click('.date-pop >> text=Today'); await until(() => line(2) === `- [ ] one ${CAL} ${dayFrom(0)}`, 'from Read');
   await page.waitForSelector('#preview li .due.today');
   await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.click('#live blockquote .due'); await page.click('.date-pop >> text=Tomorrow');

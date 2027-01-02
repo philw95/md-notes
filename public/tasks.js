@@ -1,10 +1,13 @@
-/* MD Notes – due dates of tasks: “- [ ] Water the tomatoes 📅 2027-01-10”. Written as in the plugin “Tasks” for Obsidian.
+/* MD Notes – due dates of tasks: “- [ ] Water the tomatoes 📅 2027-01-10”. Written as in the plugin “Tasks” for Obsidian,
+   typed dates may also look like 10.01.2027, 10.1.2027, 10.1.27 or 2027/1/10. Not 10/1/2027: that is another day in the USA.
    Used by the interface and by the server, so both always find and write the date in the same way. */
 (root => {
   'use strict';
 
-  // The calendar emoji may be followed by an invisible character that only says “show as a picture”
-  const DUE = /(?:\u{1F4C5}|\u{1F4C6}|\u{1F5D3})\uFE0F?[ \t]*(\d{4}-\d{2}-\d{2})(?!\d)/u;
+  // The calendar emoji may be followed by an invisible character that only says “show as a picture”.
+  // Year first: 1 year, 3 month, 4 day · day first: 5 day, 6 month, 7 year · short year: 8 day, 9 month, 10 year (without spaces, “10.1. 12 o’clock” is no year)
+  const DUE = new RegExp('(?:\\u{1F4C5}|\\u{1F4C6}|\\u{1F5D3})\\uFE0F?[ \\t]*(?:'
+    + '(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})|(\\d{1,2})\\. ?(\\d{1,2})\\. ?((?:19|20)\\d{2})|(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2}))(?!\\d)', 'u');
   const ICON = '\u{1F4C5}';
 
   // Is “2027-02-30” a day that exists?
@@ -13,18 +16,27 @@
     const d = new Date(s + 'T00:00:00Z');
     return !isNaN(d) && d.toISOString().slice(0, 10) === s;
   };
-  // '' = no date
-  const dueOf = text => { const m = DUE.exec(text); return m && isDay(m[1]) ? m[1] : ''; };
-  // Text of a task with another date, or without one if due is empty. Spaces at the end stay (two of them are a line break)
-  const withDue = (text, due) => {
-    if (dueOf(text) === due) return text;   // also keeps the way it was written
+  // First date in a text: { at, raw, due, dots } or null. due: always like 2027-01-10, '' if this day doesn't exist · dots: written like 10.01.2027
+  const findDue = text => {
     const m = DUE.exec(text);
-    if (m) return (due ? text.slice(0, m.index) + `${ICON} ${due}` : text.slice(0, m.index).trimEnd()) + text.slice(m.index + m[0].length);
-    if (!due) return text;
+    if (!m) return null;
+    const [y, mo, d] = m[1] ? [m[1], m[3], m[4]] : m[5] ? [m[7], m[6], m[5]] : ['20' + m[10], m[9], m[8]];
+    const day = `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    return { at: m.index, raw: m[0], due: isDay(day) ? day : '', dots: !m[1] };
+  };
+  // '' = no date
+  const dueOf = text => findDue(text)?.due || '';
+  // Text of a task with another date, or without one if due is empty. Whoever writes 10.01.2027 gets the new date like this, too.
+  // Spaces at the end stay (two of them are a line break)
+  const withDue = (text, due) => {
+    const old = findDue(text);
+    if ((old?.due || '') === due) return text;   // also keeps the way it was written
+    const date = `${ICON} ${old?.dots ? due.split('-').reverse().join('.') : due}`;
+    if (old) return (due ? text.slice(0, old.at) + date : text.slice(0, old.at).trimEnd()) + text.slice(old.at + old.raw.length);
     const body = text.trimEnd();
-    return `${body}${body ? ' ' : ''}${ICON} ${due}${text.slice(body.length)}`;
+    return `${body}${body ? ' ' : ''}${date}${text.slice(body.length)}`;
   };
 
-  const api = { DUE, isDay, dueOf, withDue };
+  const api = { isDay, findDue, dueOf, withDue };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.MDN_TASKS = api;
 })(this);

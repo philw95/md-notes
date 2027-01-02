@@ -154,7 +154,7 @@ window.MDN_HELP = [
   "tips": [
    "Häkchen lassen sich in Lesen/Live direkt anklicken – die Datei wird dabei geändert.",
    "Die Seite „Aufgaben“ in der Icon-Leiste zeigt alle Aufgaben aus allen Notizen, mit Filtern.",
-   "Fälligkeit: mit dem Kalender-Knopf in der Werkzeugleiste oder per Klick auf das Datum. Im Text steht sie als `📅 2027-01-10`."
+   "Fälligkeit: mit dem Kalender-Knopf in der Werkzeugleiste oder per Klick auf das Datum. Im Text steht sie als `📅 2027-01-10`, `📅 10.01.2027` geht auch."
   ],
   "insert": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen"
  },

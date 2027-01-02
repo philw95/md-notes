@@ -154,7 +154,7 @@ window.MDN_HELP = [
   "tips": [
    "You can tick boxes directly in Read/Live – this changes the file.",
    "The page “Tasks” in the icon bar shows all tasks from all notes, with filters.",
-   "Due date: with the calendar button in the toolbar or a click on the date. In the text, it is written as `📅 2027-01-10`."
+   "Due date: with the calendar button in the toolbar or a click on the date. In the text, it is written as `📅 2027-01-10`, and `📅 10.01.2027` works as well."
   ],
   "insert": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish"
  },

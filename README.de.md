@@ -106,18 +106,20 @@
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
   (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
-- Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt
+- Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt. `[[Notiz#Überschrift]]` führt direkt zu einer Überschrift,
+  `[[#Überschrift]]` zu einer in derselben Notiz
 - **Links bleiben heil:** Benennst du eine Notiz, ein Bild oder einen Ordner um oder verschiebst sie, werden alle Links darauf angepasst – Wiki-Links
   und Markdown-Links, in allen Notizen. Gerade geöffnete Notizen werden geändert, ohne jemanden beim Schreiben zu stören. Privates bleibt privat:
   Freigegebene Notizen erfahren nie, wo eine private liegt (oder hin verschoben wurde)
-- Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken
+- Rückverweise: unter jeder Notiz steht, welche anderen Notizen auf sie verlinken, ob mit Wiki-Links oder Markdown-Links
 - Aufgabenlisten `- [ ]`: Häkchen lassen sich direkt in der Vorschau setzen
 - **Bilder einfügen** über den Bild-Knopf: **hochladen** (landet in `attachments/`), ein vorhandenes Bild **aus den Notizen**
   auswählen (mit Vorschaubildern und Suche) oder **per Link** von einer Webadresse einbinden (mit Vorschau);
   außerdem per **Strg+V**, Drag & Drop vom Rechner oder aus dem Dateibaum
 - **Videos von YouTube, Vimeo und PeerTube:** `![Titel](https://youtu.be/…)` wird zu einem Link mit Play-Zeichen. Vor einem Klick wird nichts von der Plattform geladen,
   danach läuft das Video in einem kleinen Fenster, während du weiterliest und weiterschreibst (siehe [Videos](#videos))
-- Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“
+- Schnellsuche **Strg+K** über Dateinamen und Volltext, inklusive „neue Notiz anlegen“. Findet Notizen, in denen alle Wörter vorkommen, egal wo.
+  Wörter in Anführungszeichen (`"neuer Schlauch"`) müssen nebeneinander stehen
 - **Aussehen frei wählbar** (Konto-Menü → „Darstellung“):
   - **Aufbau:** *Nahtlos* (alle Bereiche bündig, klassisch und platzsparend) oder
     *Karten* (jeder Bereich schwebt als eigene Karte mit Abstand und Schatten – auch die Notiz selbst liegt in Lesen, Live und Text als eigene Karte)

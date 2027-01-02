@@ -576,6 +576,66 @@ ui('Ticks end up in the right line, also with tasks in boxes and lists', async o
   await until(() => fs.readFileSync(file, 'utf8') === text.join('\n'), 'saved');
 });
 
+ui('Links to headings: other notes and the same one, missing notes are created without the heading', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer'), gap = '\n\n' + 'Text\n\n'.repeat(60);
+  const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);
+  await write('dir/Plan.md', ['# Plan', '## Pro & Contra', '### Costs', '## Goal (2027)', '### Costs', '##### Deep', 'End'].join(gap) + gap);
+  await write('Start.md', `[[Plan#Goal (2027)]] [[Plan#Goal (2027)#Costs|costs]] [md](dir/Plan.md#pro--contra) [[Plan#Deep|deep]] [[Plan#Nothing|nothing]] [[#Below|own]] [anchor](#below) [[New#Part|new]] [[Ticket #12]]${gap}## Below${gap}`);
+  const page = await open(s, admin.cookie), link = t => page.click(`#preview a >> text="${t}"`);
+  // Is this heading at the top of the visible note?
+  const at = (h, n = 0) => page.waitForFunction(([h, n]) => {
+    const el = [...document.querySelectorAll('#preview :is(h1,h2,h3,h4,h5,h6)')].filter(x => x.textContent === h)[n], top = document.querySelector('#previewPane').getBoundingClientRect().top;
+    return el && Math.abs(el.getBoundingClientRect().top - top - 16) < 3;
+  }, [h, n]);
+  const start = async () => { await page.click('.tree-item[data-path="Start.md"]'); await page.waitForSelector('#preview a >> text=own'); };
+  await start();
+  assert.deepEqual(await page.locator('#preview a.missing').allTextContents(), ['new', 'Ticket #12']);
+  for (const [text, ...where] of [['Plan#Goal (2027)', 'Goal (2027)'], ['costs', 'Costs', 1], ['md', 'Pro & Contra'], ['deep', 'Deep']]) { await link(text); await at(...where); await start(); }
+  for (const text of ['own', 'anchor']) { await link(text); await at('Below'); await page.evaluate(() => { document.querySelector('#previewPane').scrollTop = 0; }); }
+  await link('nothing');
+  await page.waitForSelector('text=This note has no heading “Nothing”.');
+  assert.equal(await page.textContent('#preview h1'), 'Plan');
+  // Viewers only get a message
+  const viewer = await open(s, vera.cookie);
+  await viewer.click('.tree-item[data-path="Start.md"]'); await viewer.click('#preview a >> text="new"');
+  await viewer.waitForSelector('text=This note does not exist yet.');
+  await start(); await link('new');
+  await page.waitForSelector('.tree-item[data-path="New.md"]');
+  assert.deepEqual(fs.readdirSync(s.notes).filter(f => f.endsWith('.md')).sort(), ['New.md', 'Start.md', 'Welcome.md']);
+});
+
+ui('Home page: all open tasks can be shown and ticked', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'todo.md');
+  await s.put('/api/file', { path: 'todo.md', content: Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n') }, admin.cookie);
+  fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
+  const page = await open(s, admin.cookie), count = n => page.waitForFunction(n => document.querySelectorAll('.db-task').length === n, n);
+  await count(8);
+  assert.match(await page.textContent('.db-head p'), /120 open tasks/);
+  await page.click('text=+ 112 more'); await count(120);
+  await page.click('.db-task:has-text("task 119") input'); await count(119);   // the list stays open
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] task 119$/);
+  await page.click('text=Show fewer'); await count(8);
+  await page.waitForSelector('text=+ 111 more');
+});
+
+ui('Search: words in any order, all of them are marked', async open => {
+  const s = await startServer(), admin = await s.setupAdmin();
+  await s.put('/api/file', { path: 'Garden hose.md', content: 'x' }, admin.cookie);
+  await s.put('/api/file', { path: 'b.md', content: 'Water for <b> the\n\ntomatoes' }, admin.cookie);
+  const page = await open(s, admin.cookie), marks = sel => page.locator(sel + ' mark').allTextContents();
+  await page.keyboard.press('Control+k'); await page.fill('#paletteInput', 'hose garden');
+  await page.waitForSelector('.p-item mark');
+  assert.deepEqual(await marks('.p-item'), ['Garden', 'hose']);
+  await page.fill('#paletteInput', 'tomatoes water');
+  await page.waitForSelector('.p-sub mark');
+  assert.deepEqual(await marks('.p-sub'), ['Water', 'tomatoes']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+f'); await page.fill('#panelSearch', 'the < water');
+  await page.waitForSelector('.pn-hit mark');
+  assert.deepEqual(await marks('.pn-hit'), ['Water', '<', 'the']);
+  assert.equal(await page.locator('.pn-hit b').count(), 0);
+});
+
 ui('Two notes clicked quickly: the last one is opened', async open => {
   const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
   for (const n of ['a', 'b']) fs.writeFileSync(path.join(s.notes, n + '.md'), '# Note ' + n);

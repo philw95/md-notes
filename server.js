@@ -160,7 +160,30 @@ async function userMdFiles(user) {
   return list;
 }
 
-function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+// ---------- Full-text search ----------
+
+// Words of a search, all of them have to be in the note. Words in quotes belong together. The same as in app.js
+const searchWords = q => [...new Set([...q.toLowerCase().matchAll(/["\u201c-\u201e]([^"\u201c-\u201e]+)["\u201c-\u201e]|\S+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean))].slice(0, 20);
+// Which lines of a hit are shown (3 at most)? Those with the whole search text, then those with all words. If there are none:
+// as few lines as possible that show as many of the words as possible
+function searchLines(text, whole, words) {
+  const exact = [], all = [], some = [], lines = text.split('\n');
+  for (let i = 0; i < lines.length && exact.length < 3; i++) {
+    const l = lines[i].toLowerCase();
+    if (l.includes(whole)) { exact.push(i); continue; }
+    const has = words.filter(w => l.includes(w));
+    if (has.length === words.length) all.push(i); else if (has.length) some.push({ i, has });
+  }
+  const show = [...exact, ...all].slice(0, 3);
+  for (const missing = new Set(words); !exact.length && !all.length && show.length < 3;) {
+    let best = null, most = 0;
+    for (const s of some) { const n = s.has.filter(w => missing.has(w)).length; if (n > most) { most = n; best = s; } }
+    if (!best) break;
+    show.push(best.i);
+    best.has.forEach(w => missing.delete(w));
+  }
+  return show.sort((a, b) => a - b).map(i => ({ line: i + 1, text: lines[i].trim().slice(0, 200) }));
+}
 
 // ---------- Last edited (who + when) ----------
 
@@ -380,22 +403,6 @@ function commentHead(inner) {
   const i = line.indexOf('·'), who = line.slice(1, i < 0 ? undefined : i);
   if (line[0] !== '@' || !who) return null;
   return { who: who.trim(), date: i < 0 ? '' : line.slice(i + 1).trim(), rest: nl < 0 ? '' : inner.slice(nl + 1) };
-}
-// Does the line contain [[target]] or [[target|text]]?
-function linksTo(line, names) {
-  for (let pos = 0, e; (e = line.indexOf(']]', pos)) >= 0; pos = e + 2) {
-    const seg = line.slice(pos, e), close = seg.lastIndexOf(']');
-    for (let i = seg.indexOf('[['); i >= 0;) {
-      let from = i + 2;
-      while (seg[from] === '[') from++;
-      i = seg.indexOf('[[', from);
-      const part = seg.slice(from, i < 0 ? seg.length : i), bar = part.indexOf('|');
-      if (bar < 0 && i >= 0) continue;                       // no link ends here
-      if (close >= from + Math.max(bar, 0)) continue;        // single “]” are not allowed inside a link
-      if (names.has((bar < 0 ? part : part.slice(0, bar)).toLowerCase())) return true;
-    }
-  }
-  return false;
 }
 
 function extractTags(text) {
@@ -942,37 +949,34 @@ async function api(req, res, url, user) {
 
   // Full-text search
   if (p === '/api/search' && m === 'GET') {
-    const term = (q.get('q') || '').trim().slice(0, 200);
-    if (!term) return send(res, 200, { results: [] });
-    const re = new RegExp(escapeRegExp(term), 'i');
-    const results = [];
+    const whole = (q.get('q') || '').trim().slice(0, 200).toLowerCase(), words = searchWords(whole);
+    if (!words.length) return send(res, 200, { results: [] });
+    const found = [];
+    let good = 0;
     for (const abs of await userMdFiles(user)) {
-      const rel = relPath(abs), nameHit = re.test(rel);
-      if (results.length >= 100 && !nameHit) continue;   // enough hits in the text – but still find notes by their name
+      const rel = relPath(abs), name = rel.toLowerCase(), nameHit = words.every(w => name.includes(w));
+      if (good >= 100 && !nameHit) continue;   // enough hits in the text – but still find notes by their name
       let content; try { content = await notefile.readText(abs); } catch { continue; }
-      const lines = content.split('\n');
-      const hits = [];
-      for (let i = 0; i < lines.length && hits.length < 3; i++) {
-        if (re.test(lines[i])) hits.push({ line: i + 1, text: lines[i].trim().slice(0, 200) });
-      }
-      if (nameHit || hits.length) results.push({ path: rel, nameHit, hits });
+      const text = content.toLowerCase();
+      if (!words.every(w => name.includes(w) || text.includes(w))) continue;
+      const rank = nameHit ? 2 : words.length === 1 || text.includes(whole) ? 1 : 0;   // the words next to each other count more than far apart
+      if (rank) good++;
+      found.push({ rank, path: rel, nameHit, hits: searchLines(content, whole, words) });
     }
-    results.sort((a, b) => (b.nameHit - a.nameHit));
-    return send(res, 200, { results: results.slice(0, 100) });
+    found.sort((a, b) => b.rank - a.rank);
+    return send(res, 200, { results: found.slice(0, 100).map(({ rank, ...r }) => r) });
   }
 
-  // Backlinks: which notes link to [[name]]
+  // Backlinks: which notes have a link that leads to this one? Exactly those where a click on it would open this note
   if (p === '/api/backlinks' && m === 'GET') {
-    const target = (q.get('path') || '').replace(/\.md$/i, '');
-    const base = target.split('/').pop();
-    const names = new Set([target.toLowerCase(), base.toLowerCase()]);
+    const target = q.get('path') || '', to = /\.md$/i.test(target) ? target : target + '.md';
+    const all = [...flat(await buildTree(privAbs(user))), ...flat(await buildTree(NOTES_DIR))], files = links.index(all);   // order as in /api/tree
     const results = [];
-    for (const abs of await userMdFiles(user)) {
-      const rel = relPath(abs);
-      if (rel.replace(/\.md$/i, '') === target) continue;
-      let content; try { content = await notefile.readText(abs); } catch { continue; }
-      const line = content.includes('[[') && content.split('\n').find(l => linksTo(l, names));
-      if (line) results.push({ path: rel, text: line.trim().slice(0, 200) });
+    for (const rel of all) {
+      if (rel === to || !/\.md$/i.test(rel)) continue;
+      let content; try { content = await notefile.readText(sysPath(rel)); } catch { continue; }
+      const line = content.includes('[') ? links.lineTo(content, { from: rel, to, files }) : null;
+      if (line !== null) results.push({ path: rel, text: line.trim().slice(0, 200) });
     }
     return send(res, 200, { results });
   }
@@ -1036,7 +1040,7 @@ async function api(req, res, url, user) {
         if (/^\s*(```|~~~)/.test(l)) { fence = !fence; continue; }
         if (fence) continue;
         const tm = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.*)$/.exec(l);
-        if (tm && tasks.length < 100) tasks.push({ path: f.rel, line: i, text: tm[1].trim(), mtime: f.mtime });
+        if (tm) tasks.push({ path: f.rel, line: i, text: tm[1].trim(), mtime: f.mtime });
         if (/^ {0,3}<!--/.test(l)) {
           let j = i;
           while (!lines[j].includes('-->') && j + 1 < lines.length) j++;
@@ -1051,7 +1055,8 @@ async function api(req, res, url, user) {
     }
     tasks.sort((a, b) => b.mtime - a.mtime);
     const tags = [...tagCount].map(([tag, n]) => ({ tag, n })).sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
-    return send(res, 200, { notes: files.length, recent, tasks: tasks.slice(0, 30), taskCount: tasks.length, comments, tags });
+    const shown = Math.max(0, parseInt(q.get('tasks'), 10)) || 30;   // how many the page wants to show
+    return send(res, 200, { notes: files.length, recent, tasks: tasks.slice(0, shown), taskCount: tasks.length, comments, tags });
   }
 
   // Tick a task in a note (checks that the line still matches)

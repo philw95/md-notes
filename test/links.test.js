@@ -25,7 +25,7 @@ test('Renamed note: every way to write a link, texts and everything else stay', 
     ['[a](Old.md) [b](Old.md#part "Title") [c](<Old.md>)', '[a](New%20name.md) [b](New%20name.md#part "Title") [c](<New%20name.md>)'], ['[r]: Old.md "x"', '[r]: New%20name.md "x"'],
     ['> - [ ] [[Old]] ==x== #tag', '> - [ ] [[New name]] ==x== #tag'], ['---\nup: "[[Old]]"\n---', '---\nup: "[[New name]]"\n---'], ['[![i](x.png)](Old.md)', '[![i](x.png)](New%20name.md)'],
   ]) assert.equal(run(before, o), after);
-  for (const same of ['[[Other]] [[Missing]] [[Old', '`[[Old]]` and ``a ` [[Old]]``', '```\n[[Old]]\n```', '~~~~md\n```\n[[Old]]\n~~~~', 'Old, Old.md, [Old], [^1]: Old.md', '[x](https://example.com/Old.md) [y](/Old.md) [z](#Old.md)', '[[Old#part]]', '[[|Old]] [[Old|]] [[]]'])
+  for (const same of ['[[Other]] [[Missing]] [[Old', '`[[Old]]` and ``a ` [[Old]]``', '```\n[[Old]]\n```', '~~~~md\n```\n[[Old]]\n~~~~', 'Old, Old.md, [Old], [^1]: Old.md', '[x](https://example.com/Old.md) [y](/Old.md) [z](#Old.md)', '[[#Old]]', '[[Old #1]] [[Old#]]', '[[|Old]] [[Old|]] [[]]'])
     assert.equal(run(same, o), same);
   assert.equal(run('```\n[[Old]]\n```\n[[Old]]', o), '```\n[[Old]]\n```\n[[New name]]', 'after a code block, it goes on');
 });
@@ -42,8 +42,23 @@ test('Moving: links in the note itself, folders, images, names that occur twice'
   assert.equal(run('[[Other]] [o](b/Other.md)', { files, from: 'b/Other.md', to: 'b/a]b.md' }), '[[Other]] [o](b/a%5Db.md)', 'can not be written as a wiki link');
 });
 
+test('Links to headings: the note is adapted, the heading stays', () => {
+  const o = { files: ['Old.md', 'Other.md'], from: 'Old.md', to: 'dir/New.md' };
+  assert.equal(run('[[Old#Part]] [[Old#A#B|text]] [[old.md#Pro/Contra]] [a](Old.md#part)', o), '[[New#Part]] [[New#A#B|text]] [[New.md#Pro/Contra]] [a](dir/New.md#part)');
+  // The path is added because the name alone would lead to another note
+  assert.equal(run('[[Same#Part]]', { files: ['a/Note.md', 'b/Same.md'], from: 'a/Note.md', to: 'a/Same.md' }), '[[b/Same#Part|Same#Part]]');
+  // Names with a “#” of their own
+  assert.equal(run('[[C#]] [[C#Tips]] [[C#Tips#Part]]', { files: ['C.md', 'C#.md', 'C#Tips.md'], from: 'C#Tips.md', to: 'Tricks.md' }), '[[C#]] [[Tricks]] [[Tricks#Part]]');
+  const at = (target, ...files) => { const r = links.index(files).wiki(target, ''); return r && [r.path, r.heading]; };
+  assert.deepEqual(at('Plan#Pro/Contra', 'Contra.md', 'x/Plan.md'), ['x/Plan.md', 'Pro/Contra'], 'the “/” belongs to the heading');
+  assert.deepEqual(at('C#/Basics', 'C#/Basics.md', 'C.md'), ['C#/Basics.md', '']);
+  assert.equal(at('Ticket #12', 'Ticket.md'), null, 'a name, not a heading');
+  assert.equal(at('#Part', 'Part.md'), null, 'a place in the same note');
+});
+
 test('Deliberately odd notes do not slow anything down', () => {
   const start = Date.now();
+  for (const x of ['a#', '#', 'a/#b', '[[a#b]]']) links.lineTo(`[[${x.repeat(200000)}]]`, { from: 'n.md', to: 'x.md', files: links.index(['a.md']) });
   for (const x of ['[', '[[', '](<', '](', '](( ', '[[a|', '> ', '` `` ', '[a]', '\\', '[x]: ', '~~~\n', '[[a]]', '[a](b)']) links.find(x.repeat(200000));
   assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
 });
@@ -63,7 +78,22 @@ test('Server: all notes are adapted, the result says how many', async () => {
   assert.equal(await read(s, alice, 'Projects/Big plan.md'), '# Plan\n![p](../attachments/p.png)');
   assert.equal(fs.readFileSync(win, 'utf8'), 'one\r\n[[Big plan]]\r\n');
   assert.equal(fs.statSync(path.join(s.notes, 'c.md')).mtimeMs, untouched, 'other notes are not written');
-  assert.deepEqual((await s.get('/api/backlinks?path=' + enc('Projects/Big plan.md'), alice.cookie)).body.results.map(r => r.path).sort(), ['a.md', 'win.md']);
+  assert.deepEqual((await s.get('/api/backlinks?path=' + enc('Projects/Big plan.md'), alice.cookie)).body.results.map(r => r.path).sort(), ['a.md', 'sub/b.md', 'win.md']);
+});
+
+test('Backlinks: exactly the notes where a click leads to this one', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob'), A = `.private/${alice.id}/`;
+  const back = async (user, p) => (await s.get('/api/backlinks?path=' + enc(p), user.cookie)).body.results.map(r => r.path).sort();
+  for (const [p, text] of Object.entries({
+    'A/Plan.md': '[[Plan]] [self](Plan.md)', 'B/Plan.md': '', 'wiki.md': 'x\n- see [[A/Plan|the plan]] today', 'heading.md': '[[A/Plan#Goal]]', 'md.md': '[Plan](A/Plan.md "Title") and [[Missing]]', 'B/up.md': '[x](../A/Plan.md#goal)',
+    'name.md': '[[Plan]]', 'B/near.md': '[[Plan]]', 'code.md': '```\n[[A/Plan]]\n```\n`[[A/Plan]]` [x](https://example.com/A/Plan.md)', [A + 'mine.md']: '[[A/Plan]]',
+  })) await write(s, alice, p, text);
+  // [[Plan]] in folder B means the note next to it, elsewhere the first one
+  assert.deepEqual(await back(bob, 'A/Plan.md'), ['B/up.md', 'heading.md', 'md.md', 'name.md', 'wiki.md']);
+  assert.deepEqual(await back(alice, 'A/Plan.md'), [A + 'mine.md', 'B/up.md', 'heading.md', 'md.md', 'name.md', 'wiki.md']);
+  assert.deepEqual(await back(bob, 'B/Plan.md'), ['B/near.md']);
+  const { results } = (await s.get('/api/backlinks?path=A/Plan.md', bob.cookie)).body;
+  assert.equal(results.find(r => r.path === 'wiki.md').text, '- see [[A/Plan|the plan]] today');
 });
 
 test('Private notes: adapted as well, but nobody learns anything about them', async () => {

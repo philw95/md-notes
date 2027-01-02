@@ -822,13 +822,30 @@
   }
 
   // ---------- Markdown preview ----------
-  function resolveWiki(target) {
-    const t = target.trim().replace(/\.md$/i, '').toLowerCase();
-    const md = state.files.filter(f => f.md);
-    return md.find(f => stripMd(f.path).toLowerCase() === t)
-      || (state.current && md.find(f => stripMd(f.path).toLowerCase() === joinPath(dirname(state.current.path), t).toLowerCase()))
-      || md.find(f => stripMd(f.name).toLowerCase() === basename(t));
+  // [[Note#Heading]] → [['Note#Heading', ''], ['Note', 'Heading']]. Names may contain a “#” themselves, so the longest one comes first.
+  // A “#” next to a space or at the end belongs to the name (“Ticket #12”, “C#”). The same as splitHeading in links.js
+  function splitHeading(target) {
+    const out = [[target, '']];
+    for (let i = target.indexOf('#', 1); i > 0 && out.length <= 10; i = target.indexOf('#', i + 1)) {
+      if (!/[\s#]/.test(target[i - 1]) && /[^\s#/]/.test(target[i + 1] || ' ')) out.splice(1, 0, [target.slice(0, i), target.slice(i + 1)]);
+    }
+    return out;
   }
+  // Note and heading that a wiki link leads to. The server finds them in the same way (links.js)
+  function findWiki(target) {
+    const md = state.files.filter(f => f.md), parts = splitHeading(target.trim()), shortest = parts[parts.length - 1][0].length;
+    for (const [note, heading] of parts) {
+      const t = stripMd(note).toLowerCase();
+      const file = md.find(f => stripMd(f.path).toLowerCase() === t)
+        || (state.current && md.find(f => stripMd(f.path).toLowerCase() === joinPath(dirname(state.current.path), t).toLowerCase()))
+        || (t.lastIndexOf('/') <= shortest && md.find(f => stripMd(f.name).toLowerCase() === basename(t)));   // not with a “/” in the heading
+      if (file) return { file, heading };
+    }
+    return null;
+  }
+  const resolveWiki = target => findWiki(target)?.file;
+  // [[#Heading]]: a place in the same note
+  const ownHeading = target => (/^#[^\s#]/.test(target.trim()) ? target.trim().slice(1) : '');
 
   marked.use({
     gfm: true, breaks: false,
@@ -840,7 +857,8 @@
         if (m) return { type: 'wikilink', raw: m[0], target: m[1].trim(), label: (m[2] || m[1]).trim() };
       },
       renderer(t) {
-        const hit = resolveWiki(t.target);
+        const hit = resolveWiki(t.target), own = !hit && ownHeading(t.target);
+        if (own) return `<a href="#" class="wikilink" data-heading="${esc(own)}">${esc(t.label)}</a>`;
         return `<a href="#" class="wikilink${hit ? '' : ' missing'}" data-wiki="${esc(t.target)}" title="${hit ? esc(hit.path) : tx('Create new note')}">${esc(t.label)}</a>`;
       },
     }, {
@@ -1135,6 +1153,8 @@
     }).join('') + '</dl>';
   }
 
+  const headingSlug = text => text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
   // Post-processing of rendered Markdown (images, links, tasks)
   function decorate(root) {
     const noteDir = state.current ? dirname(state.current.path) : '';
@@ -1145,8 +1165,8 @@
     root.querySelectorAll(':not(pre) > code').forEach(c => { c.title = tx('Click to copy'); });
     // Headings: anchor IDs
     const used = new Map();
-    root.querySelectorAll('h1, h2, h3, h4').forEach(h => {
-      let id = 'h-' + (h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'abschnitt');
+    root.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(h => {
+      let id = 'h-' + (headingSlug(h.textContent) || 'abschnitt');
       const n = used.get(id) || 0; used.set(id, n + 1);
       if (n) id += '-' + (n + 1);
       h.id = id;
@@ -1159,9 +1179,9 @@
     root.querySelectorAll('a[href]:not(.wikilink):not(.hashtag):not(.tag-pill)').forEach(a => {
       const href = a.getAttribute('href');
       if (/^[a-z]+:/i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; return; }
-      if (href.startsWith('#')) { if (!a.dataset.anchor && href.length > 1) a.dataset.anchor = href.slice(1); return; }
-      const target = normalizePath(joinPath(noteDir, safeDecode(href.split('#')[0])));
-      if (/\.md$/i.test(target)) a.dataset.note = target;
+      if (href.startsWith('#')) { if (!a.dataset.anchor && href.length > 1) a.dataset.heading = safeDecode(href.slice(1)); return; }
+      const cut = href.indexOf('#'), target = normalizePath(joinPath(noteDir, safeDecode(cut < 0 ? href : href.slice(0, cut))));
+      if (/\.md$/i.test(target)) { a.dataset.note = target; if (cut >= 0) a.dataset.heading = safeDecode(href.slice(cut + 1)); }
       else { a.href = '/files/' + encPath(target); a.target = '_blank'; }
     });
     root.querySelectorAll('input[type=checkbox]').forEach(cb => {
@@ -2210,7 +2230,8 @@
     if (!a) return false;
     if (a.dataset.tag) { e.preventDefault(); openTag(a.dataset.tag); return true; }
     if (a.dataset.wiki) { e.preventDefault(); openWiki(a.dataset.wiki); return true; }
-    if (a.dataset.note) { e.preventDefault(); const hit = state.files.find(f => f.path === a.dataset.note); hit ? openFile(hit.path) : createNote(a.dataset.note); return true; }
+    if (a.dataset.note) { e.preventDefault(); const hit = state.files.find(f => f.path === a.dataset.note); hit ? openFile(hit.path, { heading: a.dataset.heading }) : createNote(a.dataset.note); return true; }
+    if (a.dataset.heading) { e.preventDefault(); goToHeading(a.dataset.heading); return true; }
     return !!a.getAttribute('href') && a.getAttribute('href') !== '#';
   }
   $('#preview').addEventListener('click', handleContentClick);
@@ -2261,11 +2282,12 @@
 
 
   async function openWiki(target) {
-    const hit = resolveWiki(target);
-    if (hit) return openFile(hit.path);
+    const hit = findWiki(target);
+    if (hit) return openFile(hit.file.path, { heading: hit.heading });
     if (!canWrite()) return toast(tx('This note does not exist yet.'));
-    const dir = target.includes('/') ? '' : dirname(state.current?.path || '');
-    await createNote(joinPath(dir, target));
+    const note = splitHeading(target).pop()[0];   // [[New#Heading]] creates “New”
+    const dir = note.includes('/') ? '' : dirname(state.current?.path || '');
+    await createNote(joinPath(dir, note));
   }
 
   const countWords = t => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
@@ -2461,9 +2483,9 @@
 
   // ---------- Open files ----------
   let openTurn = 0;
-  async function openFile(p, { force = false, line, keepView = false } = {}) {
+  async function openFile(p, { force = false, line, heading, keepView = false } = {}) {
     const turn = ++openTurn;   // several notes clicked quickly: the last one counts, no matter which answer arrives first
-    if (!force && state.current?.path === p) { if (line) jumpTo(line); return; }
+    if (!force && state.current?.path === p) { if (line) jumpTo(line); else if (heading) goToHeading(heading); return; }
     if (liveEdit) finishLiveEdit(false);
     if (state.dirty) await save();
     const file = state.files.find(f => f.path === p);
@@ -2506,6 +2528,7 @@
       document.title = stripMd(basename(r.path)) + ' – MD Notes';
       closeSidebarMobile();
       if (line) jumpTo(line);
+      else if (heading) goToHeading(heading, false);
       else if ((state.view === 'edit' || state.view === 'split') && !matchMedia('(pointer: coarse)').matches) setTimeout(() => cm.focus(), 0);
       setTimeout(() => cm.refresh(), 0);
     } catch (e) {
@@ -3392,8 +3415,9 @@
 
   function fuzzyScore(q, s) {
     q = q.toLowerCase(); s = s.toLowerCase();
-    const idx = s.indexOf(q);
+    const words = searchWords(q), idx = s.indexOf(q);
     if (idx >= 0) return 1000 - idx - s.length * .1 + (s.lastIndexOf('/') < idx ? 200 : 0);
+    if (words.length && words.every(w => s.includes(w))) return 500 - s.length * .1;   // all words, in any order
     let si = 0, score = 0;
     for (const ch of q) {
       const f = s.indexOf(ch, si);
@@ -3412,11 +3436,15 @@
   }
   function closePalette() { pal.el.hidden = true; }
 
+  // Words of a search, all of them have to be in the note. Words in quotes belong together. The same as in server.js
+  const searchWords = q => [...new Set([...q.toLowerCase().matchAll(/["\u201c-\u201e]([^"\u201c-\u201e]+)["\u201c-\u201e]|\S+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean))].slice(0, 20);
+  // Marks the whole search text or, if it isn't there, every word of it
   function highlight(text, q) {
-    if (!q) return esc(text);
-    const i = text.toLowerCase().indexOf(q.toLowerCase());
-    if (i < 0) return esc(text);
-    return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+    const low = text.toLowerCase(), whole = q.trim().toLowerCase();
+    const marks = (whole && low.includes(whole) ? [whole] : searchWords(q)).sort((a, b) => b.length - a.length);
+    if (!marks.length) return esc(text);
+    const re = new RegExp('(' + marks.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+    return text.split(re).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join('');
   }
 
   function drawPalette(groups) {
@@ -4452,7 +4480,24 @@
     }
     return -1;
   }
-  function scrollToHeading(id) {
+  // Target of a link such as [[Note#Heading]], [[Note#Heading#Heading below it]] or [text](Note.md#heading)
+  function goToHeading(heading, smooth = true) {
+    const all = [...activeRoot().querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(h => h.id);
+    const bare = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');   // other apps and GitHub leave out some characters
+    let at = -1;
+    for (const part of heading.split('#').filter(s => s.trim())) {
+      const slug = headingSlug(part), next = all.slice(at + 1);
+      let i = next.findIndex(h => h.id === part || headingSlug(h.textContent) === slug);
+      if (i < 0) i = next.findIndex(h => h.id === 'h-' + slug);   // the second heading with the same text ends with “-2”
+      if (i < 0) i = next.findIndex(h => bare(h.textContent) === bare(part));
+      if (i < 0) { at = -1; break; }
+      at += i + 1;
+    }
+    if (at >= 0) scrollToHeading(all[at].id, smooth);
+    else if (activeRoot().querySelector('#' + CSS.escape(heading))) scrollToHeading(heading, smooth);
+    else toast(tx`This note has no heading “${heading}”.`);
+  }
+  function scrollToHeading(id, smooth = true) {
     if (state.view === 'edit') {
       const h = ol.heads.find(x => x.id === id);
       if (!h) return;
@@ -4477,7 +4522,7 @@
         cm.scrollTo(null, Math.max(0, cm.heightAtLine(line, 'local') - 16));
         cm.setCursor({ line, ch: 0 });
       }
-    } else pane.scrollTo({ top, behavior: 'smooth' });
+    } else pane.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
     if (/^fn/.test(id)) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
     setActive(id);
   }
@@ -4593,8 +4638,13 @@
 
   // ---------- Home page (dashboard) & open comments ----------
   let overview = null;
+  const TASKS = 8, MORE_TASKS = 200;   // tasks on the home page, and how many a click on “more” adds
+  let taskLimit = TASKS, overviewTurn = 0;
   async function loadOverview() {
-    try { overview = await api('GET', '/api/dashboard'); } catch { return; }
+    const turn = ++overviewTurn;
+    let o; try { o = await api('GET', '/api/dashboard?tasks=' + taskLimit); } catch { return; }
+    if (turn !== overviewTurn) return;   // a later request is already on its way, maybe with more tasks
+    overview = o;
     renderComments();
     if (!state.current) renderDashboard();
   }
@@ -4643,10 +4693,11 @@
         <span class="avatar sm" style="background:${avatarColor(who)}" title="${esc(who)}">${esc(initialsOf(who))}</span>
         <span class="db-time" title="${esc(fmtDate(le.time || r.mtime))}">${esc(relTime(le.time || r.mtime))}</span></button>`;
     }).join('') : `<div class="pn-empty">${tx('No notes yet.')}</div>`;
-    const tasks = o.tasks.length ? o.tasks.slice(0, 8).map((t, i) => `
+    const tasks = o.tasks.length ? o.tasks.map((t, i) => `
       <div class="db-row db-task"><input type="checkbox" data-task="${i}" ${canWrite() ? '' : 'disabled'} aria-label="${tx('Done')}">
         <span class="db-main"><b>${esc(t.text.replace(/[*_`~]/g, '').replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_\-/]*/gu, '').trim())}${(t.text.match(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu) || []).map(m => { const k = m.trim().slice(1).toLowerCase(); return ` <span class="tag-pill" data-tag="${esc(k)}" style="--tag-h:${tagHue(k)}">${esc(k)}</span>`; }).join('')}</b></span><button class="db-src" data-open="${esc(t.path)}" data-line="${t.line + 1}">${esc(stripMd(basename(t.path)))}</button></div>`).join('')
-      + (o.taskCount > 8 ? `<div class="db-more">${tx`+ ${o.taskCount - 8} more`}</div>` : '')
+      + (o.taskCount > TASKS ? `<div class="db-more">${o.taskCount > o.tasks.length ? `<button type="button" data-more-tasks>${tx`+ ${o.taskCount - o.tasks.length} more`}</button>` : ''}${
+        o.tasks.length > TASKS ? `<button type="button" data-fewer-tasks>${tx('Show fewer')}</button>` : ''}</div>` : '')
       : `<div class="pn-empty">${tx('All done. 🎉')}</div>`;
     const comments = o.comments.length ? o.comments.slice(0, 4).map((k, i) => `
       <button class="db-cmt" data-cmt="${i}"><span>${esc(k.author || tx('Comment'))} · ${esc(stripMd(basename(k.path)))}</span><b>${esc(k.text.split('\n')[0]) || tx('(empty)')}</b></button>`).join('')
@@ -4680,6 +4731,8 @@
     if (t.closest('#dbSearch')) return openPalette();
     if (t.closest('#dbNew')) return newNotePrompt('');
     if (t.closest('#dbJournal')) return openJournal();
+    const more = t.closest('[data-more-tasks]');
+    if (more || t.closest('[data-fewer-tasks]')) { taskLimit = more ? taskLimit + MORE_TASKS : TASKS; return loadOverview(); }
     const tag = t.closest('[data-tag]'); if (tag) return openTag(tag.dataset.tag);
     const cmt = t.closest('[data-cmt]'); if (cmt) return openComment(overview.comments[+cmt.dataset.cmt]);
     const op = t.closest('[data-open]'); if (op) return openFile(op.dataset.open, op.dataset.line ? { line: +op.dataset.line } : {});

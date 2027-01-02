@@ -892,7 +892,9 @@ button.db-row:hover + .db-row { border-top-color: transparent; }
 .db-task .db-main b { font-weight: 450; }
 .db-src { border: 0; background: none; font-size: 12px; color: var(--accent-text); padding: 2px 4px; border-radius: 5px; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .db-src:hover { background: var(--accent-soft); }
-.db-more { font-size: 12px; color: var(--text-3); padding: 6px; }
+.db-more { display: flex; gap: 6px; padding: 4px 0; }
+.db-more button { border: 0; background: none; font-size: 12px; color: var(--accent-text); padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.db-more button:hover { background: var(--accent-soft); }
 .db-cmt { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--warn); background: none; padding: 5px 10px; margin: 8px 0; border-radius: 0; }
 .db-cmt:hover { background: var(--hover); }
 .db-cmt span { display: block; font-size: 12px; color: var(--text-3); }

@@ -286,6 +286,7 @@ window.MDN_HELP = [
   "md": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt.",
   "tips": [
    "Der Ordner kann mit angegeben werden: `[[Projekte/Website]]`.",
+   "Direkt zu einer Überschrift: `[[Willkommen#Überschrift]]` oder `[[#Überschrift]]` in derselben Notiz.",
    "Unter jeder Notiz steht, welche anderen auf sie verlinken (Rückverweise)."
   ],
   "insert": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt."

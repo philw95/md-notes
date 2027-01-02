@@ -948,6 +948,24 @@ ui('Search: words in any order, all of them are marked', async open => {
   assert.equal(await page.locator('.pn-hit b').count(), 0);
 });
 
+ui('The page itself can not be moved, so the bar at the top is never cut off', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await s.put('/api/file', { path: 'long.md', content: '# Long\n\n' + 'Text\n\n'.repeat(200) }, admin.cookie);
+  // Tries to move it, like a browser that wants to show something or restores the position after reloading
+  const check = async where => assert.deepEqual(await page.evaluate(() => {
+    const all = [document.documentElement, document.body];
+    for (const e of all) { e.scrollTop = 50; e.scrollLeft = 50; } window.scrollTo(50, 50);
+    const r = document.querySelector('#app').getBoundingClientRect();
+    return [r.top, r.left, r.height - innerHeight, document.documentElement.scrollHeight - innerHeight];
+  }), [0, 0, 0, 0], where);
+  for (const size of [{ width: 1200, height: 1000 }, { width: 1200, height: 450 }, { width: 390, height: 700 }]) {
+    await page.setViewportSize(size); await page.goto(s.url + '/#/'); await page.reload(); await page.waitForSelector('#dashboard h1'); await check('home ' + size.width);
+    await page.goto(s.url + '/#/long.md'); await page.reload(); await page.waitForSelector('#preview h1'); await check('note ' + size.width);
+    await page.click('#btnEdit');
+    for (const view of ['live', 'edit']) { await page.click(`#viewSeg [data-view=${view}]`); await check(view + ' ' + size.width); }
+  }
+});
+
 ui('Two notes clicked quickly: the last one is opened', async open => {
   const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
   for (const n of ['a', 'b']) fs.writeFileSync(path.join(s.notes, n + '.md'), '# Note ' + n);

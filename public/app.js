@@ -487,7 +487,7 @@
   function showWhitespace(ed) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'ws-marks'); svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML = '<path class="ws-dots"/><path class="ws-tabs"/>';
+    svg.innerHTML = '<path class="ws-dots" d=""/><path class="ws-tabs" d=""/>';
     ed.display.lineSpace.append(svg);
     const [dotPath, tabPath] = svg.children, n = x => x.toFixed(1);
     let frame = 0;

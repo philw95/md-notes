@@ -296,8 +296,6 @@
   let liveEd = null;
   const E = () => liveEd || cm;
 
-  // ---------- Emoji suggestions ----------
-  let eh = null; // { ed, from, items, sel, el, keys }
   function emojiMatches(q) {
     if (!q) return EMOJI_POPULAR.map(n => ({ name: n, emoji: EMOJI_MAP.get(n) })).filter(x => x.emoji);
     const a = [], b = [], c = [];
@@ -311,58 +309,132 @@
     a.sort((x, y) => score(x) - score(y)); b.sort((x, y) => score(x) - score(y));
     return [...a, ...b, ...c].slice(0, 8);
   }
-  function closeEmojiHint() {
-    if (!eh) return;
-    eh.ed.removeKeyMap(eh.keys); eh.el.remove(); eh = null;
+  // ---------- Suggestions while typing: emoji after “:”, notes and headings after “[[” ----------
+  // The window is the same for both. kind: who opened it · items: [{ html, pick }]
+  let hint = null; // { kind, ed, from, items, sel, el, keys, foot }
+  function closeHint(kind) {
+    if (!hint || (kind && hint.kind !== kind)) return;
+    hint.ed.removeKeyMap(hint.keys); hint.el.remove(); hint = null;
+  }
+  function showHint(kind, ed, from, items, foot) {
+    if (!items.length) return closeHint(kind);
+    if (!hint || hint.ed !== ed || hint.kind !== kind) {
+      closeHint();
+      const el = document.createElement('div');
+      el.className = 'type-hint ' + kind + '-hint';
+      el.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pickHint(+b.dataset.i); });
+      document.body.appendChild(el);
+      const keys = {
+        Up: () => moveHint(-1), Down: () => moveHint(1),
+        Enter: () => pickHint(hint.sel), Tab: () => pickHint(hint.sel), Esc: () => closeHint(),
+      };
+      ed.addKeyMap(keys);
+      hint = { kind, ed, el, keys };
+    }
+    Object.assign(hint, { from, items, foot, sel: 0 });
+    drawHint();
+  }
+  function drawHint() {
+    const { ed, el, items, from, foot } = hint;
+    el.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === hint.sel ? 'on' : ''}">${x.html}</button>`).join('') + `<div class="eh-foot">${foot}</div>`;
+    const p = ed.cursorCoords(from, 'window');
+    el.style.left = Math.max(6, Math.min(p.left, innerWidth - el.offsetWidth - 10)) + 'px';
+    const below = p.bottom + 6, h = el.offsetHeight;
+    el.style.top = (below + h > innerHeight - 8 ? Math.max(6, p.top - h - 6) : below) + 'px';
+    el.querySelector('.on').scrollIntoView({ block: 'nearest' });
+  }
+  function moveHint(d) { hint.sel = (hint.sel + d + hint.items.length) % hint.items.length; drawHint(); }
+  function pickHint(i) {
+    if (!hint) return;
+    const { ed, from, items } = hint;
+    closeHint();
+    items[i].pick(ed, from);
+    ed.focus();
   }
   function emojiHint(ed, force) {
     const c = ed.getCursor(), before = ed.getLine(c.line).slice(0, c.ch);
     const m = (force ? /()(:([a-z0-9_+\-]*))$/ : /(^|[\s(\[>*_~])(:([a-z0-9_+\-]*))$/).exec(before);
-    if (!m || (!force && m[3].length < 2) || /\bcomment\b/.test(ed.getTokenTypeAt(c) || '')) return closeEmojiHint(); // not in code
-    const items = emojiMatches(m[3]);
-    if (!items.length) return closeEmojiHint();
-    const from = { line: c.line, ch: c.ch - m[2].length };
-    if (!eh || eh.ed !== ed) {
-      closeEmojiHint();
-      const el = document.createElement('div');
-      el.className = 'emoji-hint';
-      el.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pickEmoji(+b.dataset.i); });
-      document.body.appendChild(el);
-      const keys = {
-        Up: () => moveEmoji(-1), Down: () => moveEmoji(1),
-        Enter: () => pickEmoji(eh.sel), Tab: () => pickEmoji(eh.sel), Esc: () => closeEmojiHint(),
-      };
-      ed.addKeyMap(keys);
-      eh = { ed, el, keys };
+    if (!m || (!force && m[3].length < 2) || inCode(ed, c)) return closeHint('emoji');
+    showHint('emoji', ed, { line: c.line, ch: c.ch - m[2].length }, emojiMatches(m[3]).map(x => ({
+      html: `<span class="eh-e">${x.emoji}</span><span class="eh-n">:${esc(x.name)}:</span>`,
+      pick: (ed, from) => ed.replaceRange(x.emoji, from, ed.getCursor(), '+input'),   // the emoji itself – this way every other app can read it too
+    })), tx('↑↓ select · Enter insert · Esc close'));
+  }
+  const inCode = (ed, pos) => /\bcomment\b/.test(ed.getTokenTypeAt(pos) || '');
+
+  // Headings of a text: [{ level, text, link }]. link: what comes after the “#” in a link
+  function headingsOf(text) {
+    const out = [], lines = text.replace(FM_RE, '').split('\n'), seen = new Set(), above = [];
+    let fence = null;
+    for (const t of lines) {
+      const f = t.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+      const m = !fence && t.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/), name = m && headingText(m[2]);
+      if (!name) continue;
+      const level = m[1].length, plain = name.replace(/[[\]|#]+/g, ' ').replace(/\s+/g, ' ').trim(), slug = headingSlug(plain);   // these characters can't be part of a link
+      while (above.length && above[above.length - 1].level >= level) above.pop();
+      // The same heading once more: the one above it says which one is meant
+      if (slug) out.push({ level, text: name, link: seen.has(slug) && above.length ? above[above.length - 1].plain + '#' + plain : plain });
+      seen.add(slug);
+      above.push({ level, plain });
     }
-    Object.assign(eh, { from, items, sel: 0 });
-    drawEmojiHint();
+    return out;
   }
-  function drawEmojiHint() {
-    const { ed, el, items, from } = eh;
-    el.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === eh.sel ? 'on' : ''}"><span class="eh-e">${x.emoji}</span><span class="eh-n">:${esc(x.name)}:</span></button>`).join('')
-      + `<div class="eh-foot">${tx('↑↓ select · Enter insert · Esc close')}</div>`;
-    const p = ed.cursorCoords(from, 'window');
-    el.style.left = Math.min(p.left, innerWidth - 250) + 'px';
-    const below = p.bottom + 6, h = el.offsetHeight;
-    el.style.top = (below + h > innerHeight - 8 ? p.top - h - 6 : below) + 'px';
+  let hintNote = null;   // headings of the note that was asked for last: { path, mtime, heads }
+  async function headingsIn(file) {
+    if (file.path === state.current?.path) return headingsOf(cm.getValue());
+    if (hintNote?.path !== file.path || hintNote.mtime !== file.mtime) hintNote = { path: file.path, mtime: file.mtime, heads: headingsOf((await api('GET', '/api/file?path=' + encodeURIComponent(file.path))).content) };
+    return hintNote.heads;
   }
-  function moveEmoji(d) { eh.sel = (eh.sel + d + eh.items.length) % eh.items.length; drawEmojiHint(); }
-  function pickEmoji(i) {
-    if (!eh) return;
-    const { ed, from, items } = eh, it = items[i];
-    closeEmojiHint();
-    // Insert the emoji itself – this way every other app can read it too
-    ed.replaceRange(it.emoji, from, ed.getCursor(), '+input');
-    ed.focus();
+  // Notes for “[[text”. Private notes are not suggested in shared ones: others would read their names there
+  function noteMatches(q) {
+    const here = state.current?.path || '';
+    let files = state.files.filter(f => f.md && f.path !== here && !/[[\]|]/.test(stripMd(f.path)) && (!isPrivate(f.path) || isPrivate(here)));
+    if (!q) return files.sort((a, b) => b.mtime - a.mtime).slice(0, 8);
+    const score = f => { const n = fuzzyScore(q, stripMd(f.name)); return n >= 300 ? n + 100 : fuzzyScore(q, stripMd(displayPath(f.path))); };
+    return files.map(f => ({ f, s: score(f) })).filter(x => x.s >= 300)   // only whole words or parts of them, not single letters in the right order
+      .sort((a, b) => b.s - a.s || b.f.mtime - a.f.mtime).slice(0, 8).map(x => x.f);
   }
-  function attachEmojiHints(ed) {
+  let noteHintTurn = 0;
+  async function noteHint(ed) {
+    const turn = ++noteHintTurn, c = ed.getCursor(), line = ed.getLine(c.line), m = /\[\[([^[\]|]*)$/.exec(line.slice(0, c.ch));
+    if (!m || ed.somethingSelected() || inCode(ed, c)) return closeHint('note');
+    const q = m[1], from = { line: c.line, ch: c.ch - q.length };
+    // Replaces what is there up to the “]]” or “|”, and continues after the link
+    const pick = text => (ed, from) => {
+      const rest = ed.getLine(from.line).slice(ed.getCursor().ch), old = /^[^[\]|]*(?=\]\]|\|)/.exec(rest), closed = old && rest[old[0].length] === ']';
+      const to = { line: from.line, ch: ed.getCursor().ch + (old ? old[0].length : 0) };
+      ed.replaceRange(text + (old ? '' : ']]'), from, to, '+input');
+      ed.setCursor({ line: from.line, ch: from.ch + text.length + (closed || !old ? 2 : 0) });
+    };
+    const notes = q.startsWith('#') ? [] : noteMatches(q);
+    // “[[Note#”: headings of this note, unless the “#” is part of a name
+    const hash = q.indexOf('#'), file = hash > 0 ? resolveWiki(q.slice(0, hash)) : hash === 0 ? state.files.find(f => f.path === state.current?.path) : null;
+    if (file && !notes.some(f => stripMd(f.name).toLowerCase().startsWith(q.toLowerCase()))) {
+      let heads; try { heads = await headingsIn(file); } catch { heads = []; }
+      if (turn !== noteHintTurn) return;   // someone went on typing in the meantime
+      const words = searchWords(q.slice(hash + 1));
+      return showHint('note', ed, from, heads.filter(h => words.every(w => h.text.toLowerCase().includes(w))).slice(0, 50).map(h => ({
+        html: `<span class="eh-l">H${h.level}</span><span class="eh-t">${highlight(h.text, q.slice(hash + 1))}</span>`, pick: pick(q.slice(0, hash + 1) + h.link),
+      })), tx('↑↓ select · Enter insert · Esc close'));
+    }
+    showHint('note', ed, from, notes.map(f => {
+      const short = stripMd(f.name), dir = displayPath(dirname(f.path));
+      return { html: `<svg><use href="#${isPrivate(f.path) ? 'i-lock' : 'i-file'}"/></svg><span class="eh-t">${highlight(short, q)}</span>${dir ? `<span class="eh-d">${esc(dir)}</span>` : ''}`, pick: pick(wikiNameOf(f.path)) };
+    }), tx('↑↓ select · Enter insert · # heading · Esc close'));
+  }
+  // How a link names a note: with the folder if its name alone leads to another one
+  const wikiNameOf = path => { const short = stripMd(basename(path)); return resolveWiki(short)?.path === path ? short : stripMd(path); };
+
+  function attachHints(ed) {
     ed.on('inputRead', (c, ch) => { if (ch.origin === '+input' || ch.origin === '*compose') emojiHint(c, false); });
-    ed.on('change', (c, ch) => { if (eh && eh.ed === c && ch.origin === '+delete') emojiHint(c, false); });
-    ed.on('cursorActivity', c => { if (eh && eh.ed === c) { const p = c.getCursor(); if (p.line !== eh.from.line || p.ch < eh.from.ch) closeEmojiHint(); } });
-    ed.on('blur', () => setTimeout(() => { if (eh && eh.ed === ed && !ed.hasFocus()) closeEmojiHint(); }, 120));
+    ed.on('change', (c, ch) => { if (hint?.kind === 'emoji' && hint.ed === c && ch.origin === '+delete') emojiHint(c, false); });
+    // The second “[” is added together with the closing brackets, this is not reported as input
+    ed.on('changes', (c, list) => { if (c.hasFocus() && list.some(x => ['+input', '*compose', '+delete'].includes(x.origin))) noteHint(c); });
+    ed.on('cursorActivity', c => { if (hint && hint.ed === c) { const p = c.getCursor(); if (p.line !== hint.from.line || p.ch < hint.from.ch || (hint.kind === 'note' && /[\]|]/.test(c.getLine(p.line).slice(hint.from.ch, p.ch)))) closeHint(); } });
+    ed.on('blur', () => { noteHintTurn++; setTimeout(() => { if (hint && hint.ed === ed && !ed.hasFocus()) closeHint(); }, 120); });
   }
-  attachEmojiHints(cm);
+  attachHints(cm);
   cm.on('cursorActivity', () => { updateHeadLabel(); updateCursorSoon(); });
   function wrap(before, after = before, placeholder = '') {
     const ed = E();
@@ -469,7 +541,11 @@
       ed.setSelection({ line: c.line, ch: start }, { line: c.line, ch: start + 8 });
       ed.focus();
     },
-    wikilink: () => wrap('[[', ']]', tx('note')),
+    wikilink: () => {
+      const ed = E(), hinted = !ed.somethingSelected() && noteMatches('').length;
+      wrap('[[', ']]', hinted ? '' : tx('note'));
+      if (hinted) noteHint(ed);
+    },
     image: () => openImageDialog(),
     table: () => insertBlock(`${tx('| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |')}\n`, 2, 10),
     codeblock: () => { const ed = E(); const sel = ed.getSelection(); if (sel) { ed.replaceSelection('```\n' + sel + '\n```'); ed.focus(); } else insertBlock('```\n\n```\n', 4); },
@@ -1153,6 +1229,8 @@
     }).join('') + '</dl>';
   }
 
+  // Heading as it is shown, without the characters of Markdown
+  const headingText = raw => raw.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => EMOJI_MAP.get(k) || x).trim();
   const headingSlug = text => text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
   // Post-processing of rendered Markdown (images, links, tasks)
@@ -2094,7 +2172,7 @@
     ed.on('cursorActivity', presenceAtCursor);
     ed.on('cursorActivity', updateHeadLabel);
     ed.on('cursorActivity', updateCursorSoon);
-    attachEmojiHints(ed);
+    attachHints(ed);
     ed.on('contextmenu', editorContextMenu);
     // Every change in the block is transferred to the main text directly (-> autosave, shared history)
     ed.on('change', (c, ch) => {
@@ -2864,9 +2942,7 @@
     if (!state.current || type === 'dir') return null;
     if (/\.md$/i.test(path)) {
       // Note → wiki link; with the folder if several notes have the same name, so that the link is unambiguous
-      const short = stripMd(basename(path));
-      const hit = resolveWiki(short);
-      return `[[${hit && hit.path === path ? short : stripMd(path)}]]`;
+      return `[[${wikiNameOf(path)}]]`;
     }
     const rel = encPath(relativePath(dirname(state.current.path), path)).replace(/%2F/g, '/');
     const name = basename(path).replace(/\.[^.]+$/, '');
@@ -4389,7 +4465,7 @@
       if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
       const m = !fence && t.match(/^\s{0,3}(#{1,3})\s+(.*?)\s*#*\s*$/);
       if (!m) continue;
-      const text = m[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => EMOJI_MAP.get(k) || x).trim();
+      const text = headingText(m[2]);
       if (!text) continue;
       const line = i;
       out.push({ tagName: 'H' + m[1].length, id: 'src-' + line, textContent: text, line,

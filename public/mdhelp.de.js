@@ -285,6 +285,7 @@ window.MDN_HELP = [
   "desc": "Doppelte eckige Klammern mit dem Namen einer Notiz.",
   "md": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt.",
   "tips": [
+   "Einfach `[[` tippen: Es erscheint eine Liste deiner Notizen. Nach `#` zeigt sie die Überschriften der Notiz.",
    "Der Ordner kann mit angegeben werden: `[[Projekte/Website]]`.",
    "Direkt zu einer Überschrift: `[[Willkommen#Überschrift]]` oder `[[#Überschrift]]` in derselben Notiz.",
    "Unter jeder Notiz steht, welche anderen auf sie verlinken (Rückverweise)."

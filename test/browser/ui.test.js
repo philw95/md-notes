@@ -604,6 +604,53 @@ ui('Links to headings: other notes and the same one, missing notes are created w
   assert.deepEqual(fs.readdirSync(s.notes).filter(f => f.endsWith('.md')).sort(), ['New.md', 'Start.md', 'Welcome.md']);
 });
 
+ui('Typing [[ suggests notes, and headings after #', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), id = (await s.get('/api/me', admin.cookie)).body.user.id, file = path.join(s.notes, 'Start.md');
+  const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);
+  await write('a/Plan.md', '# Plan\n\n## Goal\n\n### Costs\n\n```\n# no heading\n```\n\n## C# [Tips] | more\n\n### Costs'); await write('b/Plan.md', 'x'); await write('Garden hose.md', 'x');
+  await write(`.private/${id}/Diary.md`, 'x'); await write(`.private/${id}/Own.md`, '');
+  await write('Start.md', '\n\n[[Gar]] end\n\n`[[`');
+  const page = await open(s, admin.cookie), names = () => page.locator('.note-hint .eh-t').allTextContents(), line = n => page.evaluate(n => document.querySelector('.CodeMirror').CodeMirror.getLine(n), n);
+  const at = (l, ch) => page.evaluate(([l, ch]) => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setCursor(l, ch); }, [l, ch]);
+  await edit(page, 'Start.md');
+  await at(0, 0); await page.keyboard.type('See [[');
+  await page.waitForSelector('.note-hint');
+  assert.deepEqual((await names()).sort(), ['Garden hose', 'Plan', 'Plan', 'Welcome'], 'neither this note nor private ones');
+  await page.keyboard.type('pla'); await page.waitForFunction(() => document.querySelectorAll('.note-hint .eh-t').length === 2);
+  // The name alone means a/Plan, the other one gets its folder
+  const other = (await page.locator('.note-hint .eh-d').allTextContents()).indexOf('b');
+  if (other) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter'); await page.keyboard.type(' and [[hose gar'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Tab'); await page.keyboard.type('.');
+  assert.equal(await line(0), 'See [[b/Plan]] and [[Garden hose]].');
+  // Headings, also those with characters that are not possible in a link and the same one twice
+  await at(1, 0); await page.keyboard.type('[[Plan#');
+  await page.waitForFunction(() => document.querySelectorAll('.note-hint .eh-l').length === 5);
+  assert.deepEqual(await names(), ['Plan', 'Goal', 'Costs', 'C# [Tips] | more', 'Costs']);
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  assert.equal(await line(1), '[[Plan#C Tips more#Costs]]');
+  // Inside an existing link: the whole name is replaced
+  await at(2, 3); await page.keyboard.type('a'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Enter'); await page.keyboard.type('!');
+  assert.equal(await line(2), '[[Garden hose]]! end');
+  await at(4, 3); await page.keyboard.type('P'); await page.waitForTimeout(200);
+  assert.equal(await page.locator('.note-hint').count(), 0, 'not in code');
+  // Escape only closes the suggestions, a new name can still be written
+  await at(3, 0); await page.keyboard.type('[[W'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.note-hint').count(), 0);
+  await page.keyboard.type('xy]]'); assert.equal(await line(3), '[[Wxy]]');
+  await until(() => fs.readFileSync(file, 'utf8').includes('[[Plan#C Tips more#Costs]]\n[[Garden hose]]!'), 'saved');
+  // The link leads to the second “Costs”
+  await page.click('#btnRead'); await page.click('#preview a >> text=Costs'); await page.waitForSelector('#preview h1 >> text=Plan');
+  assert.equal(await page.locator('text=This note has no heading').count(), 0);
+  // In a private note, private ones are suggested as well. The button in the toolbar opens the list too, in Live as well
+  await page.evaluate(p => { location.hash = '#/' + p; }, `.private/${id}/Own.md`); await page.reload();
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.waitForTimeout(300);
+  if (!await page.locator('.live .CodeMirror').count()) await page.click('#liveAdd');
+  await page.waitForSelector('.live .CodeMirror'); await page.click('[data-cmd=wikilink]'); await page.waitForSelector('.note-hint');
+  assert.ok((await names()).includes('Diary'));
+  await page.keyboard.type('dia'); await page.keyboard.press('Enter');
+  await until(() => fs.readFileSync(path.join(s.notes, '.private', id, 'Own.md'), 'utf8').includes('[[Diary]]'), 'saved from Live');
+});
+
 ui('Home page: all open tasks can be shown and ticked', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'todo.md');
   await s.put('/api/file', { path: 'todo.md', content: Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n') }, admin.cookie);

@@ -101,7 +101,8 @@
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
   (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
-- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click. `[[Note#Heading]]` leads straight to a heading, `[[#Heading]]` to one in the same note
+- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click. `[[Note#Heading]]` leads straight to a heading, `[[#Heading]]` to one in the same note.
+  Typing `[[` suggests notes, and after `#` the headings of the note. Private notes are only suggested in private ones
 - **Links stay intact:** if you rename or move a note, an image or a folder, all links to it are adapted – wiki links and Markdown links, in all notes. Notes that are open right now
   are changed without disturbing anyone writing in them. Private notes stay private: shared notes never learn where one is (or was moved to)
 - Backlinks: below every note you can see which other notes link to it, with wiki links or Markdown links

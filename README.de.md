@@ -107,7 +107,8 @@
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
   (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt. `[[Notiz#Überschrift]]` führt direkt zu einer Überschrift,
-  `[[#Überschrift]]` zu einer in derselben Notiz
+  `[[#Überschrift]]` zu einer in derselben Notiz. Beim Tippen von `[[` werden Notizen vorgeschlagen, nach `#` die Überschriften der Notiz.
+  Private Notizen werden nur in privaten vorgeschlagen
 - **Links bleiben heil:** Benennst du eine Notiz, ein Bild oder einen Ordner um oder verschiebst sie, werden alle Links darauf angepasst – Wiki-Links
   und Markdown-Links, in allen Notizen. Gerade geöffnete Notizen werden geändert, ohne jemanden beim Schreiben zu stören. Privates bleibt privat:
   Freigegebene Notizen erfahren nie, wo eine private liegt (oder hin verschoben wurde)

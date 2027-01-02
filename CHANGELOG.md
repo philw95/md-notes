@@ -2,6 +2,12 @@
 
 All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
 
+## Unreleased
+
+**New**
+
+- Typing `[[` suggests notes, the ones edited last first. After `[[Note#`, it suggests the headings of this note. If there are several notes with the same name, the folder is added. Private notes are only suggested in private notes, because others would read their names in shared ones
+
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 
 **New**

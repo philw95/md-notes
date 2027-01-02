@@ -285,6 +285,7 @@ window.MDN_HELP = [
   "desc": "Double square brackets with the name of a note.",
   "md": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it.",
   "tips": [
+   "Just type `[[`: a list of your notes appears. After `#`, it shows the headings of the note.",
    "You can include the folder: `[[Projects/Website]]`.",
    "Straight to a heading: `[[Welcome#Heading]]`, or `[[#Heading]]` in the same note.",
    "Below every note you can see which other notes link to it (backlinks)."

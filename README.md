@@ -823,7 +823,7 @@ via the versions. Both can also be inserted with the toolbar.
 | Focus mode on/off         | Ctrl + . (Esc also leaves it) |
 | Leave a live block        | Esc / Ctrl + Enter |
 | Bold / italic / link      | Ctrl + B / I / L  |
-| Indent lists              | Tab / Shift + Tab |
+| Make a list item part of the one above / move it out, indent code | Tab / Shift + Tab |
 | Rename (in the file tree) | F2                |
 
 On a Mac, use ⌘ instead of Ctrl.

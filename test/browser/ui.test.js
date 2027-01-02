@@ -692,6 +692,53 @@ ui('Find and replace: also outside the visible lines, undone in one step, others
 });
 
 const CAL = '\u{1F4C5}', dayFrom = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
+  fs.writeFileSync(file, 'x');
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  // “|” is the cursor, two of them are a selection
+  const run = async (text, ...keys) => {
+    await page.evaluate(text => {
+      const cm = document.querySelector('.CodeMirror').CodeMirror, [a, b = 0, c] = text.split('|').map(x => x.length);
+      cm.setValue(text.replace(/\|/g, '')); cm.focus(); cm.setSelection(cm.posFromIndex(a), cm.posFromIndex(c === undefined ? a : a + b));
+    }, text);
+    for (const k of keys) await page.keyboard.press(k);
+    return page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  };
+  for (const [what, before, key, after] of [
+    ['bullet', '- a\n- b|', 'Tab', '- a\n  - b'],
+    ['numbers: three spaces, counted anew', '1. a\n2. b|\n3. c\n4. d', 'Tab', '1. a\n   1. b\n2. c\n3. d'],
+    ['and back', '1. a\n   1. b|\n   2. x\n2. c\n3. d', 'Shift+Tab', '1. a\n2. b\n   1. x\n3. c\n4. d'],
+    ['two digits', '9. a\n10. b\n- c|', 'Tab', '9. a\n10. b\n    - c'],
+    ['to the others that are already there', '1. a\n     - x\n2. b|', 'Tab', '1. a\n     - x\n     1. b'],
+    ['after one with a number', '1. a\n   1. x\n2. b|', 'Tab', '1. a\n   1. x\n   2. b'],
+    ['indented too little before', '1. a\n  2. b|', 'Tab', '1. a\n   1. b'],
+    ['task', '- [ ] a\n- [ ] b|', 'Tab', '- [ ] a\n  - [ ] b'],
+    ['with tabs', '- a\n\t- b\n\t- c|', 'Tab', '- a\n\t- b\n\t\t- c'],
+    ['with tabs, back', '- a\n\t- b\n\t\t- c|', 'Shift+Tab', '- a\n\t- b\n\t- c'],
+    ['several', '1. a\n|2. b\n3. c|\n4. d', 'Tab', '1. a\n   1. b\n   2. c\n2. d'],
+    ['several with one below', '- a\n|- b\n  - c\n|- d', 'Tab', '- a\n  - b\n    - c\n- d'],
+    ['empty lines in between', '1. a\n\n   text\n\n2. b|', 'Tab', '1. a\n\n   text\n\n   1. b'],
+    ['own numbers stay', '1. a\n1. b|\n1. c', 'Tab', '1. a\n   1. b\n1. c'],
+    ['first item', '- a|', 'Tab', '  - a'], ['another list', '- a\n\ntext\n\n- b|', 'Tab', '- a\n\ntext\n\n  - b'], ['already at the start', '- a|', 'Shift+Tab', '- a'],
+    ['text', 'ab|', 'Tab', 'ab  '],
+    ['Makefile', '```make\nall:\n\techo|\n```', 'Enter', '```make\nall:\n\techo\n\t\n```'],
+    ['Makefile, another rule', '```make\nall:\n\techo\nx:\n|\n```', 'Tab', '```make\nall:\n\techo\nx:\n\t\n```'],
+    ['code without tabs', '```js\nif (x) {\n|\n```', 'Tab', '```js\nif (x) {\n  \n```'],
+    ['several lines of code', '```\n\ta\n|b\nc|\n```', 'Tab', '```\n\ta\n\tb\n\tc\n```'], ['and back', '```\n\ta\n|\tb\n  c|\n```', 'Shift+Tab', '```\n\ta\nb\nc\n```'],
+    ['list in code', '```yaml\na:\n- b\n- c|\n```', 'Tab', '```yaml\na:\n- b\n  - c\n```'],
+    ['Enter in a list with tabs', '- a\n\t- b|', 'Enter', '- a\n\t- b\n\t- '],
+  ]) assert.equal(await run(before, key), after, what);
+  // Undone in one step, and the same in a block of the live view
+  const text = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  await run('1. a\n2. b|\n3. c'); await page.waitForTimeout(1200); await page.keyboard.press('Tab'); assert.equal(await text(), '1. a\n   1. b\n2. c');
+  await page.keyboard.press('Control+z'); await until(async () => await text() === '1. a\n2. b\n3. c', 'undone');
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live li >> text=b'); await page.waitForSelector('.live .CodeMirror');
+  await page.evaluate(() => document.querySelector('.live .CodeMirror').CodeMirror.setCursor(1, 4)); await page.keyboard.press('Tab');
+  await until(() => fs.readFileSync(file, 'utf8') === '1. a\n   1. b\n2. c', 'nested in Live');
+  await page.click('#btnRead'); assert.equal(await page.locator('#preview ol ol li').textContent(), 'b');
+});
+
 ui('Page with all tasks: groups, filters, ticking and dates', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer'), file = path.join(s.notes, 'house/todo.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
   const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);

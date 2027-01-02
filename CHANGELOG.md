@@ -17,6 +17,12 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Home page: overdue tasks and those due today come first, "+ 12 more" leads to the page with all tasks
 - Phone: the switch for light and dark is now in the account menu, its place in the bar belongs to the tasks
 
+**Fixed**
+
+- Tab in a numbered list: the item now really becomes part of the one above it. Two spaces were not enough for that in Markdown. The numbers are adapted, and lists that are indented with tabs get tabs
+- Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces
+- Tags of tasks on the home page no longer stretch over the whole line
+
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 
 **New**

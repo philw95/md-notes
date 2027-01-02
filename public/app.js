@@ -267,9 +267,9 @@
     historyEventDelay: 1000,
     spellcheck: true, inputStyle: 'contenteditable',
     extraKeys: {
-      Enter: 'newlineAndIndentContinueMarkdownList',
-      Tab: c => c.somethingSelected() ? c.indentSelection('add') : listIndent(c, 1) || c.replaceSelection('  '),
-      'Shift-Tab': c => c.somethingSelected() ? c.indentSelection('subtract') : listIndent(c, -1),
+      Enter: c => enterKey(c),
+      Tab: c => tabKey(c, 1),
+      'Shift-Tab': c => tabKey(c, -1),
       'Ctrl-B': () => cmd.bold(), 'Cmd-B': () => cmd.bold(),
       'Ctrl-I': () => cmd.italic(), 'Cmd-I': () => cmd.italic(),
       'Ctrl-L': () => cmd.link(), 'Cmd-L': () => cmd.link(),
@@ -285,11 +285,101 @@
   cm.on('fold', () => requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea()));
   cm.on('unfold', () => requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea()));
 
-  function listIndent(c, dir) {
-    const cur = c.getCursor(), line = c.getLine(cur.line);
-    if (!/^\s*([-*+]|\d+[.)])\s/.test(line)) return false;
-    c.indentLine(cur.line, dir > 0 ? 'add' : 'subtract');
+  // ---------- Tab, Shift+Tab and Enter: lists and code ----------
+  // Width on the screen: in Markdown, a tab goes up to the next multiple of 4
+  const widthOf = s => { let n = 0; for (const ch of s) n += ch === '\t' ? 4 - n % 4 : 1; return n; };
+  // “  2. text” → where it starts (col) and where its text starts (inner). What is to be below it has to be indented as far as inner
+  function listItem(text) {
+    const m = /^(\s*)([-*+]|\d+[.)])(\s+)/.exec(text);
+    if (!m) return null;
+    const col = widthOf(m[1]), marker = col + m[2].length, inner = widthOf(m[0]);
+    return { ws: m[1], col, inner: inner - marker > 4 ? marker + 1 : inner, num: parseInt(m[2], 10) };   // num: NaN without a number
+  }
+  // Items above a line, the nearest first, up to the first one that starts at column max or further left
+  function itemsAbove(c, line, max) {
+    const out = [];
+    let text = false;   // text at the start of a line still belongs to an item right above it, but not after an empty line
+    for (let i = line - 1; i >= 0; i--) {
+      const t = c.getLine(i), it = listItem(t);
+      if (it) { out.push(it); text = false; if (it.col <= max) break; }
+      else if (!t.trim()) { if (text) break; }
+      else if (/^(#{1,6}\s|```|~~~)/.test(t)) break;
+      else if (!/^\s/.test(t)) text = true;
+    }
+    return out;
+  }
+  const setNumber = (c, line, num) => { const m = /^(\s*)(\d+)/.exec(c.getLine(line)); if (m && +m[2] !== num) c.replaceRange(String(num), { line, ch: m[1].length }, { line, ch: m[0].length }, '+input'); };
+  // Numbers of the items that follow in column col, as long as they go on counting from “from”
+  function renumber(c, line, col, from, add) {
+    for (; line < c.lineCount(); line++) {
+      const t = c.getLine(line), it = listItem(t);
+      if (!t.trim() || (it ? it.col : widthOf(/^\s*/.exec(t)[0])) > col) continue;
+      if (!it || it.col < col || it.num !== from++) return;
+      setNumber(c, line, it.num + add);
+    }
+  }
+  // Makes list items part of the item above them (dir 1) or moves them out of it (-1). Returns false if the first line isn't an item
+  function listIndent(c, dir, first, last) {
+    const it = listItem(c.getLine(first));
+    if (!it) return false;
+    if (dir < 0 && !it.col) return true;
+    const above = itemsAbove(c, first, dir > 0 ? it.col : it.col - 1), tabs = [it, ...above].some(x => x.ws.includes('\t'));
+    let next = above[above.length - 1], ws, num = 1, count = true;
+    if (next && (next.col > it.col || (dir > 0 && it.col >= next.inner))) next = null;
+    if (dir > 0 && next) {
+      // Below the item before it. If that one already has others below it, exactly as far as those
+      const child = above[above.length - 2];
+      if (child && child.col >= next.inner) ws = child.ws;
+      else if (tabs) { ws = next.ws; do ws += '\t'; while (widthOf(ws) < next.inner); }
+      else ws = next.ws + ' '.repeat(next.inner - next.col);
+      const before = above.find(x => x.col === widthOf(ws));
+      if (before?.num >= 0) num = before.num + 1;
+    } else if (next) { ws = next.ws; if (next.num >= 0) num = next.num + 1; }
+    else { ws = dir > 0 ? it.ws + (tabs ? '\t' : '  ') : it.ws.replace(/\t$| {1,2}$/, ''); count = false; }   // nothing it could belong to
+    c.operation(() => {
+      let n = 0, old = it.num;
+      for (let i = first; i <= last; i++) {
+        const t = c.getLine(i), x = listItem(t), lead = /^\s*/.exec(t)[0];
+        if (!t.trim()) continue;
+        const now = lead.startsWith(it.ws) ? ws + lead.slice(it.ws.length) : dir > 0 ? ws : '';
+        c.replaceRange(now, { line: i, ch: 0 }, { line: i, ch: lead.length }, '+input');
+        if (count && x && x.col === it.col && x.num >= 0) { old = x.num; setNumber(c, i, num + n++); }
+      }
+      if (!n) return;
+      // The others keep counting without a gap
+      if (dir > 0) renumber(c, last + 1, it.col, old + 1, -n);
+      else { renumber(c, last + 1, it.col, old + 1, -old); renumber(c, last + 1, widthOf(ws), num, n); }
+    });
     return true;
+  }
+  const inFence = (c, line) => !!fencedLines(c)[line] && !FENCE_RE.test(c.getLine(line));
+  // A code block that is indented with tabs (e.g. a Makefile) gets tabs, every other one two spaces
+  function codeIndent(c, line) {
+    for (const step of [-1, 1]) for (let i = line; inFence(c, i); i += step) if (/^ *\t/.test(c.getLine(i))) return '\t';
+    return '  ';
+  }
+  function tabKey(c, dir) {
+    const from = c.getCursor('from'), to = c.getCursor('to'), many = c.somethingSelected();
+    const first = from.line, last = many && to.ch === 0 && to.line > first ? to.line - 1 : to.line;   // a line that is only touched doesn't count
+    if (inFence(c, first)) {
+      const unit = codeIndent(c, first);
+      if (dir > 0 && !many && !listItem(c.getLine(first))) return c.replaceSelection(unit);
+      return c.operation(() => {
+        for (let i = first; i <= last; i++) {
+          const t = c.getLine(i);
+          if (dir < 0) c.replaceRange('', { line: i, ch: 0 }, { line: i, ch: /^(?:\t| {0,2})/.exec(t)[0].length }, '+input');
+          else if (t.trim() || !many) c.replaceRange(unit, { line: i, ch: 0 }, null, '+input');
+        }
+      });
+    }
+    if (listIndent(c, dir, first, last)) return;
+    if (many) c.indentSelection(dir > 0 ? 'add' : 'subtract'); else if (dir > 0) c.replaceSelection('  ');
+  }
+  function enterKey(c) {
+    const p = c.getCursor(), t = c.getLine(p.line), ws = /^\s*/.exec(t)[0].slice(0, p.ch);
+    // The editor would turn tabs at the start of the line into spaces
+    if (ws.includes('\t') && !c.somethingSelected() && (inFence(c, p.line) || !listItem(t))) return c.replaceSelection('\n' + ws, null, '+input');
+    return c.execCommand('newlineAndIndentContinueMarkdownList');
   }
 
   // ---------- Toolbar commands ----------
@@ -2177,10 +2267,10 @@
             splitLiveBlock(); // immediately, so that characters typed quickly end up in the new paragraph too
             return;
           }
-          return c.execCommand('newlineAndIndentContinueMarkdownList');
+          return enterKey(c);
         },
-        Tab: c => c.somethingSelected() ? c.indentSelection('add') : listIndent(c, 1) || c.replaceSelection('  '),
-        'Shift-Tab': c => c.somethingSelected() ? c.indentSelection('subtract') : listIndent(c, -1),
+        Tab: c => tabKey(c, 1),
+        'Shift-Tab': c => tabKey(c, -1),
         Esc: () => finishLiveEdit(),
         'Ctrl-Z': () => undoSoon(), 'Cmd-Z': () => undoSoon(),
         'Ctrl-Y': () => redoSoon(), 'Shift-Ctrl-Z': () => redoSoon(), 'Shift-Cmd-Z': () => redoSoon(),

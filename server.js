@@ -1103,7 +1103,7 @@ async function api(req, res, url, user) {
     return send(res, 200, { tasks: out });
   }
 
-  // Change a task in a note: tick it (done) or give it another date (due, empty: none). Checks that the line still matches
+  // Change a task in a note: tick it (done) or give it another date (due, empty: none; format: how it is written, see public/tasks.js). Checks that the line still matches
   if (p === '/api/task' && m === 'POST') {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
@@ -1117,7 +1117,7 @@ async function api(req, res, url, user) {
       const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
       if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
       const box = dated && body.done === undefined ? mm[2] : body.done === false ? ' ' : 'x';   // only a new date: the tick stays as it is
-      lines[body.line] = mm[1] + box + mm[3] + (dated ? dates.withDue(mm[4], body.due) : mm[4]);
+      lines[body.line] = mm[1] + box + mm[3] + (dated ? dates.withDue(mm[4], body.due, dates.FORMATS.includes(body.format) ? body.format : 'iso') : mm[4]);
       await notefile.write(abs, lines.join('\n'), eol);
       touchMeta(relPath(abs), user);
       await collab.fileChanged(relPath(abs));

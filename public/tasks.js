@@ -16,27 +16,33 @@
     const d = new Date(s + 'T00:00:00Z');
     return !isNaN(d) && d.toISOString().slice(0, 10) === s;
   };
-  // First date in a text: { at, raw, due, dots } or null. due: always like 2027-01-10, '' if this day doesn't exist · dots: written like 10.01.2027
+  // First date in a text: { at, raw, due } or null. due: always like 2027-01-10, '' if this day doesn't exist
   const findDue = text => {
     const m = DUE.exec(text);
     if (!m) return null;
     const [y, mo, d] = m[1] ? [m[1], m[3], m[4]] : m[5] ? [m[7], m[6], m[5]] : ['20' + m[10], m[9], m[8]];
     const day = `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
-    return { at: m.index, raw: m[0], due: isDay(day) ? day : '', dots: !m[1] };
+    return { at: m.index, raw: m[0], due: isDay(day) ? day : '' };
   };
   // '' = no date
   const dueOf = text => findDue(text)?.due || '';
-  // Text of a task with another date, or without one if due is empty. Whoever writes 10.01.2027 gets the new date like this, too.
-  // Spaces at the end stay (two of them are a line break)
-  const withDue = (text, due) => {
+  // Ways to write a date that is chosen in the calendar. findDue understands all of them, the plugin for Obsidian only the first
+  const FORMATS = ['iso', 'dots', 'short'];   // 2027-01-10 · 10.01.2027 · 10.01.27
+  const writeDay = (day, format) => {
+    const [y, m, d] = day.split('-');
+    if (!/^(?:19|20)/.test(y)) return day;   // with dots, other years would not be found again
+    return format === 'dots' || (format === 'short' && !y.startsWith('20')) ? `${d}.${m}.${y}` : format === 'short' ? `${d}.${m}.${y.slice(2)}` : day;
+  };
+  // Text of a task with another date, or without one if due is empty. Spaces at the end stay (two of them are a line break)
+  const withDue = (text, due, format = 'iso') => {
     const old = findDue(text);
     if ((old?.due || '') === due) return text;   // also keeps the way it was written
-    const date = `${ICON} ${old?.dots ? due.split('-').reverse().join('.') : due}`;
+    const date = due && `${ICON} ${writeDay(due, format)}`;
     if (old) return (due ? text.slice(0, old.at) + date : text.slice(0, old.at).trimEnd()) + text.slice(old.at + old.raw.length);
     const body = text.trimEnd();
     return `${body}${body ? ' ' : ''}${date}${text.slice(body.length)}`;
   };
 
-  const api = { isDay, findDue, dueOf, withDue };
+  const api = { FORMATS, isDay, writeDay, findDue, dueOf, withDue };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.MDN_TASKS = api;
 })(this);

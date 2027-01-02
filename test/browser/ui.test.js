@@ -936,7 +936,7 @@ ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async 
   await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview .due');
   assert.deepEqual(await page.$$eval('#preview .due', x => x.map(e => e.className + ':' + e.textContent)), ['due over:Jan 1, 2020', 'due:Jan 1, 2020', 'due today:Today', 'due over:Jan 5, 2020']);
   assert.match(await page.textContent('#preview p'), /Not a task .* 2020-01-01/u);
-  await page.click('#preview .due >> text=Jan 5'); await page.click('.date-pop >> text=Today'); await until(() => line(10) === `- [ ] dots ${CAL} ${dayFrom(0).split('-').reverse().join('.')}`, 'written in the same way');
+  await page.click('#preview .due >> text=Jan 5'); await page.click('.date-pop >> text=Today'); await until(() => line(10) === `- [ ] dots ${CAL} ${dayFrom(0)}`, 'the format from the settings counts');
   await page.click('#preview .due.over'); await page.click('.date-pop >> text=Today'); await until(() => line(2) === `- [ ] one ${CAL} ${dayFrom(0)}`, 'from Read');
   await page.waitForSelector('#preview li .due.today');
   await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.click('#live blockquote .due'); await page.click('.date-pop >> text=Tomorrow');
@@ -950,6 +950,16 @@ ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async 
   await page.evaluate(() => { const ed = document.querySelector('.live .CodeMirror').CodeMirror; ed.setCursor(2, 5); });
   await page.click('[data-cmd=due]'); await page.click('.date-pop >> text=Today'); assert.equal(await page.locator('.live .CodeMirror').count(), 1);
   await until(() => line(4) === `  - [ ] below ${CAL} ${dayFrom(0)}`, 'from a live block');
+  // Another format: in the note and on the page with all tasks, saved in the account
+  await menu(page, 'Appearance'); assert.deepEqual(await page.locator('[data-due-format]').allTextContents(), ['2027-01-31', '31.01.2027', '31.01.27']);
+  await page.click('[data-due-format=dots]'); await page.click('#modal [data-cancel]');
+  await menu(page, 'Appearance'); assert.equal(await page.textContent('.dz-due-seg .on'), '2027-01-31', 'cancelled'); await page.click('[data-due-format=dots]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.dueFormat === 'dots', 'saved');
+  const dots = n => dayFrom(n).split('-').reverse().join('.');
+  await page.click('#btnRead'); await page.click('#preview blockquote .due'); await page.click('.date-pop >> text=Today'); await until(() => line(6) === `> - [ ] quote ${CAL} ${dots(0)}`, 'in the note');
+  const other = await open(s, admin.cookie); await other.click('[data-rail=tasks]'); await other.click('#tasksPage .db-task:has-text("below") .due'); await other.click('.date-pop >> text=Tomorrow');
+  await until(() => line(4) === `  - [ ] below ${CAL} ${dots(1)}`, 'on the page with all tasks, in another browser');
+  await other.waitForSelector('#tasksPage .db-task:has-text("below") .due >> text=Tomorrow');
 });
 
 ui('Search: words in any order, all of them are marked', async open => {

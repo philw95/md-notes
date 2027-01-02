@@ -781,7 +781,7 @@
       ed.focus();
       if (due === undefined || !ed.getWrapperElement().isConnected) return;
       const text = ed.getLine(line), m = TASK_RE.exec(text);
-      ed.replaceRange(m ? m[1] + MDN_TASKS.withDue(m[2], due) : MDN_TASKS.withDue(text.replace(/^(\s*)(?:(?:[-*+]|\d+[.)])\s+)?/, '$1- [ ] '), due), { line, ch: 0 }, { line, ch: text.length }, '+input');
+      ed.replaceRange(m ? m[1] + MDN_TASKS.withDue(m[2], due, dueFormat()) : MDN_TASKS.withDue(text.replace(/^(\s*)(?:(?:[-*+]|\d+[.)])\s+)?/, '$1- [ ] '), due, dueFormat()), { line, ch: 0 }, { line, ch: text.length }, '+input');
       ed.setCursor({ line, ch: ed.getLine(line).length });
     },
     wikilink: () => {
@@ -4223,6 +4223,9 @@
     showMenu(r.right, r.top - 6, [{ title: tx('The Tab key writes') },
       ...TAB_KEYS.map(x => ({ icon: x.id === currentTabKey() ? 'i-check' : 'i-none', label: x.name, action: () => setTabKey(x.id, true) }))], { above: true, alignRight: true });
   });
+  // How a due date is written that is chosen in the calendar
+  const dueFormat = () => { const f = store.get('dueFormat', 'iso'); return MDN_TASKS.FORMATS.includes(f) ? f : 'iso'; };
+  const setDueFormat = (f, save = false) => { store.set('dueFormat', f); if (save) savePrefs({ dueFormat: f }); };
   // Dividing line between the line numbers and the text (Text and Split)
   const gutterLine = () => document.documentElement.dataset.gutter !== 'plain';
   function setGutterLine(on) {
@@ -4344,6 +4347,7 @@
     if (typeof prefs.codeWrap === 'boolean' && prefs.codeWrap !== currentCodeWrap()) setCodeWrap(prefs.codeWrap);
     if (typeof prefs.gutterLine === 'boolean') setGutterLine(prefs.gutterLine);
     if (prefs.tabKey && prefs.tabKey !== currentTabKey()) setTabKey(prefs.tabKey);
+    if (prefs.dueFormat) setDueFormat(prefs.dueFormat);
     if (prefs.design && prefs.design !== currentDesign()) { setDesign(prefs.design); changed = true; }
     if (prefs.theme && prefs.theme !== document.documentElement.dataset.theme) { setTheme(prefs.theme); changed = true; }
     if (changed) rerenderDiagrams();
@@ -4360,7 +4364,7 @@
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), tab: currentTabKey(), version: versionOn };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), tab: currentTabKey(), due: dueFormat(), version: versionOn };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -4411,10 +4415,13 @@
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-tab"/></svg>${tx('The Tab key writes')}</span>
           <div class="seg dz-toc-seg dz-tab-seg">${TAB_KEYS.map(x => `<button type="button" data-tab-key="${x.id}">${esc(x.name)}</button>`).join('')}</div>
           <small class="dz-toc-note">${tx('Lists and code blocks that are already indented go on as they are. In YAML, it is always spaces.')}</small></div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-calendar"/></svg>${tx('The calendar writes due dates as')}</span>
+          <div class="seg dz-toc-seg dz-due-seg">${MDN_TASKS.FORMATS.map(f => `<button type="button" data-due-format="${f}">${MDN_TASKS.writeDay('2027-01-31', f)}</button>`).join('')}</div>
+          <small class="dz-toc-note">${tx('Typed dates are understood in every one of these ways. The plugin “Tasks” for Obsidian only understands the first one.')}</small></div>
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
           <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setTabKey(before.tab); setVersionShown(before.version); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setTabKey(before.tab); setDueFormat(before.due); setVersionShown(before.version); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -4449,6 +4456,9 @@
     const paintTab = () => m.box.querySelectorAll('[data-tab-key]').forEach(b => b.classList.toggle('on', b.dataset.tabKey === currentTabKey()));
     paintTab();
     m.box.querySelector('.dz-tab-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTabKey(b.dataset.tabKey); paintTab(); };
+    const paintDue = () => m.box.querySelectorAll('[data-due-format]').forEach(b => b.classList.toggle('on', b.dataset.dueFormat === dueFormat()));
+    paintDue();
+    m.box.querySelector('.dz-due-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setDueFormat(b.dataset.dueFormat); paintDue(); };
     const paintVersion = () => m.box.querySelectorAll('[data-version]').forEach(b => b.classList.toggle('on', b.dataset.version === (versionOn ? 'on' : 'off')));
     paintVersion();
     m.box.querySelector('.dz-version-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setVersionShown(b.dataset.version === 'on'); paintVersion(); };
@@ -4477,7 +4487,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), tabKey: currentTabKey(), showVersion: versionOn });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), tabKey: currentTabKey(), dueFormat: dueFormat(), showVersion: versionOn });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };
@@ -5368,7 +5378,7 @@
     const due = await pickDate(at.getBoundingClientRect(), MDN_TASKS.dueOf(m[2]));
     if (due === undefined) return;
     if (cm.getLine(line) !== text) return toast(tx('The task was changed in the meantime. Please reload.'), true);
-    undoStep(() => cm.replaceRange(m[1] + MDN_TASKS.withDue(m[2], due), { line, ch: 0 }, { line, ch: text.length }, 'due'));
+    undoStep(() => cm.replaceRange(m[1] + MDN_TASKS.withDue(m[2], due, dueFormat()), { line, ch: 0 }, { line, ch: text.length }, 'due'));
     renderView();
   }
 
@@ -5444,7 +5454,7 @@
     } else if (chip) {
       const task = list[+chip.parentNode.dataset.dueOf], due = await pickDate(chip.getBoundingClientRect(), task.due);
       if (due === undefined || due === task.due) return;
-      try { await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, due }); } catch (err) { toast(err.message, true); }
+      try { await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, due, format: dueFormat() }); } catch (err) { toast(err.message, true); }
       loadOverview();
     }
   }

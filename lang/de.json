@@ -396,6 +396,8 @@
  "The Tab key writes": "Die Tab-Taste schreibt",
  "What the Tab key writes: a real tab or 4 spaces": "Was die Tab-Taste schreibt: einen echten Tab oder 4 Leerzeichen",
  "Lists and code blocks that are already indented go on as they are. In YAML, it is always spaces.": "Listen und Codeblöcke, die schon eingerückt sind, gehen so weiter wie bisher. In YAML sind es immer Leerzeichen.",
+ "The calendar writes due dates as": "Der Kalender schreibt fällige Daten als",
+ "Typed dates are understood in every one of these ways. The plugin “Tasks” for Obsidian only understands the first one.": "Getippte Daten werden in jeder dieser Schreibweisen verstanden. Das Plugin „Tasks“ für Obsidian versteht nur die erste.",
  "Line numbers": "Zeilennummern",
  "With a dividing line": "Mit Trennlinie",
  "Without a line": "Ohne Linie",

@@ -836,8 +836,8 @@ Das ist das Format des Plugins „Tasks“ für Obsidian, beide verstehen es als
 Aufgabe ohne Datum), auf der Seite *Aufgaben* oder in der Notiz. Beim Bearbeiten gibt es dafür einen Knopf in der Werkzeugleiste (*Extras*) und im Rechtsklick-Menü
 *Liste & Zitat → Fälligkeit …*.
 
-- Tippst du das Datum selbst, darf es auch so aussehen: `📅 10.01.2027`, `10.1.2027`, `10.1.27` oder `2027/1/10`. Wählst du danach im Kalender einen anderen Tag, bleibt es bei der Schreibweise mit
-  Punkten. Das Plugin für Obsidian versteht nur `2027-01-10`. `10/1/2027` geht nicht, weil das je nach Land Januar oder Oktober bedeutet.
+- Tippst du das Datum selbst, darf es auch so aussehen: `📅 10.01.2027`, `10.1.2027`, `10.1.27` oder `2027/1/10`. Wie der Kalender ein Datum schreibt, wählst du unter „Darstellung“:
+  `2027-01-10` (Standard), `10.01.2027` oder `10.01.27`. Das Plugin für Obsidian versteht nur `2027-01-10`. `10/1/2027` geht nicht, weil das je nach Land Januar oder Oktober bedeutet.
 - Ein Datum zählt nur mit dem Kalenderzeichen davor. Sonst wäre „Brief vom 12.12.2026 beantworten“ überfällig.
 - Die Seite *Aufgaben* und die Startseite zeigen zuerst, was überfällig oder heute fällig ist. Ein Punkt am Symbol in der Icon-Leiste weist darauf hin.
 - Der Filter für Tags findet Tags in der Aufgabe selbst und solche im Kopfbereich (Front Matter) ihrer Notiz.

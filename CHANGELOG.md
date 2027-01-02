@@ -22,6 +22,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Tab in a list: the item now really becomes part of the one above it, always with 4 spaces. The 2 spaces used until now were not enough for numbered lists in Markdown. The numbers are adapted. If there are already items on this level that are indented in another way or with tabs, the new one is indented like them
 - Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces
 - Tags of tasks on the home page no longer stretch over the whole line
+- Quick search opened right after the start: file names and tags were missing until you went on typing
 
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 

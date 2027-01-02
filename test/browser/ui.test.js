@@ -861,11 +861,15 @@ ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async 
 ui('Search: words in any order, all of them are marked', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'Garden hose.md', content: 'x' }, admin.cookie);
-  await s.put('/api/file', { path: 'b.md', content: 'Water for <b> the\n\ntomatoes' }, admin.cookie);
+  await s.put('/api/file', { path: 'b.md', content: 'Water for <b> the\n\ntomatoes\n\n#house' }, admin.cookie);
   const page = await open(s, admin.cookie), marks = sel => page.locator(sel + ' mark').allTextContents();
+  // Searching right after the start: the hits appear as soon as the list of notes is there
+  await page.route(/api\/tree/, async r => { await new Promise(x => setTimeout(x, 1000)); await r.continue(); }); await page.reload();
   await page.keyboard.press('Control+k'); await page.fill('#paletteInput', 'hose garden');
   await page.waitForSelector('.p-item mark');
   assert.deepEqual(await marks('.p-item'), ['Garden', 'hose']);
+  await page.reload(); await page.keyboard.press('Control+k'); await page.fill('#paletteInput', '#house');
+  await page.waitForSelector('.p-item >> text=b');
   await page.fill('#paletteInput', 'tomatoes water');
   await page.waitForSelector('.p-sub mark');
   assert.deepEqual(await marks('.p-sub'), ['Water', 'tomatoes']);

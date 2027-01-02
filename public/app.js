@@ -5328,7 +5328,9 @@
       tags.files = r.files;
       const count = Object.create(null);   // count tags such as “constructor” too
       for (const t of Object.values(r.files).flat()) count[t] = (count[t] || 0) + 1;
+      const first = !tags.list.length;
       tags.list = Object.entries(count).map(([tag, n]) => ({ tag, n })).sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, LOC));
+      if (first && !pal.el.hidden && pal.input.value.trim().startsWith('#')) updatePalette();
       renderTags();
     } catch {}
   }
@@ -6322,6 +6324,7 @@
     checkGit();
     applyPanel();
     await refreshTree();
+    if (!pal.el.hidden) updatePalette();   // opened right after the start, before the notes were known
     const fromHash = safeDecode(location.hash.slice(2));
     if (fromHash && state.files.some(f => f.path === fromHash)) openFile(fromHash);
     else showEmpty(fromHash === 'tasks' ? 'tasks' : 'home');

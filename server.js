@@ -356,6 +356,18 @@ async function trashListAll() {
   return out.sort((a, b) => b.time - a.time);
 }
 
+// Deletes forever what has been in the trash for longer than set (“Server” or TRASH_DAYS). An entry without a known time stays
+async function expireTrash() {
+  const days = settings.general.trashDays, limit = Date.now() - days * 864e5;
+  if (!days) return;
+  await inOrder(async () => {
+    const old = (await trashListAll()).filter(i => i.time && i.time < limit);
+    if (!old.length) return;
+    await purgeTrash(old);
+    console.log(txLog`Trash: deleted ${old.length} items forever that were older than ${days} days.`);
+  }).catch(e => console.error(txLog('The trash could not be cleaned up:'), e.message));
+}
+
 // ---------- Tags ----------
 // Finds tags in the front matter (tags: [a, b] / tags: a, b / list) and in the text (#tag).
 
@@ -703,6 +715,7 @@ const collab = require('./collab')({
 
 // User deleted → remove their private notes for good (including trash entries and edit information)
 auth.setHooks({
+  settingsChanged: () => { expireTrash(); },
   async userDeleted(u) {
     if (!u || !u.id) return { files: 0 };
     const rel = privRel(u), abs = privAbs(u);
@@ -942,7 +955,7 @@ async function api(req, res, url, user) {
 
   // Trash: show, restore, delete forever
   if (p === '/api/trash' && m === 'GET') {
-    return send(res, 200, { items: await trashList(user) });
+    return send(res, 200, { items: await trashList(user), days: settings.general.trashDays });
   }
   if (p === '/api/trash/restore' && m === 'POST') {
     const body = await readBody(req);
@@ -1349,4 +1362,6 @@ async function checkWritable(dir, label) {
     console.log(txLog`MD Notes is running at http://${HOST}:${PORT}`);
     console.log(txLog`Notes folder: ${NOTES_DIR}`);
   });
+  expireTrash();
+  setInterval(expireTrash, 36e5).unref();
 })();

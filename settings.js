@@ -71,6 +71,8 @@ const GENERAL = {
   serverLang: { env: 'SERVER_LANG', dflt: 'en', read: readLang },
   // What can be played in notes: “youtube”, “vimeo”, names of PeerTube servers, or “off”. What can't be understood allows nothing
   videoEmbeds: { env: 'VIDEO_EMBEDS', dflt: Object.keys(PLATFORMS).join(), read: v => readAllowed(on(v) ? Object.keys(PLATFORMS) : v).allowed.join() || 'off' },
+  // Days until something in the trash is deleted forever, 0 = never. A typo must not delete anything: everything unknown counts as “never”
+  trashDays: { env: 'TRASH_DAYS', dflt: 0, read: v => (/^\d{1,4}$/.test(v) && Number(v) <= 3650 ? Number(v) : 0) },
   trustProxy: { env: 'TRUST_PROXY', dflt: 'false', read: v => (on(v) ? 'true' : /^auto$/i.test(v) ? 'auto' : 'false') },
 };
 const general = {};   // what currently applies

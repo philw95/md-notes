@@ -4523,8 +4523,8 @@
     const m = modal({ title: tx('Trash'), wide: true, body: `<div class="h-empty">${tx('Loading…')}</div>`, foot: `<button class="btn danger" data-empty>${tx('Empty trash')}</button>` });
     const emptyBtn = m.box.querySelector('[data-empty]');
     const load = async () => {
-      let items;
-      try { ({ items } = await api('GET', '/api/trash')); } catch (e) { m.box.querySelector('.m-body').innerHTML = `<div class="m-err">${esc(e.message)}</div>`; return; }
+      let items, days;
+      try { ({ items, days } = await api('GET', '/api/trash')); } catch (e) { m.box.querySelector('.m-body').innerHTML = `<div class="m-err">${esc(e.message)}</div>`; return; }
       emptyBtn.hidden = !items.length;
       m.box.querySelector('.m-body').innerHTML = items.length ? `<div class="trash-list">${items.map((it, i) => `
         <div class="trash-row" data-i="${i}"><svg><use href="#${it.dir ? 'i-folder' : /\.md$/i.test(it.path) ? 'i-file' : 'i-attach'}"/></svg>
@@ -4532,7 +4532,7 @@
           <span>${tx`${esc(displayDir(it.path))} · deleted ${esc(it.time ? relTime(it.time) : '')}${it.by ? tx` by ${esc(it.by)}` : ''}`}</span></div>
           <button class="btn" data-restore><svg style="width:15px;height:15px;vertical-align:-3px;margin-right:4px"><use href="#i-restore"/></svg>${tx('Restore')}</button>
           <button class="icon-btn" data-purge title="${tx('Delete forever')}"><svg><use href="#i-trash"/></svg></button></div>`).join('')}</div>
-          <p class="trash-note">${tx('Deleted files are in the hidden folder <code>.trash</code> of your notes folder. You can also find older versions in the Git history.')}</p>`
+          <p class="trash-note">${days ? `${days === 1 ? tx('After one day in the trash, files are deleted forever.') : tx`After ${days} days in the trash, files are deleted forever.`} ` : ''}${tx('Deleted files are in the hidden folder <code>.trash</code> of your notes folder. You can also find older versions in the Git history.')}</p>`
         : `<div class="trash-empty"><svg><use href="#i-trash"/></svg>${tx('The trash is empty.')}</div>`;
       m.box.querySelectorAll('.trash-row').forEach(row => {
         const it = items[+row.dataset.i];
@@ -5872,7 +5872,8 @@
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
-    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'trashDays', 'serverLang'], trash = String(d.values.trashDays);
+    const f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: { ...d.values, trashDays: trash } }, 'sv');
     // One value for all platforms: “youtube,vimeo,video.example.org”
     const videos = d.values.videoEmbeds.split(','), videoLocked = f.locked('videoEmbeds'), dis = videoLocked ? ' disabled' : '';
     const videoCheck = (k, p) => `<label class="pw-check so-check"><input type="checkbox" data-video="${k}"${videos.includes(k) ? ' checked' : ''}${dis}> <span>${p.name}</span></label>`;
@@ -5894,6 +5895,9 @@
         <div class="field"><label for="sv-videoEmbeds">${tx('PeerTube servers')}${videoLocked ? ` <small>(${esc(d.vars.videoEmbeds)})</small>` : ''}</label>
           <input id="sv-videoEmbeds" value="${esc(videos.filter(k => k !== 'off' && !MDN_VIDEO.PLATFORMS[k]).join(', '))}" placeholder="video.example.org, tube.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"${videoLocked ? ' readonly' : ''}>
           <div class="help">${tx('Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.')}</div></div>
+        <div class="section-label">${tx('Trash')}</div>
+        ${f.select('trashDays', tx('Delete forever'), [...new Set(['0', '7', '30', '90', '180', '365', trash])].sort((a, b) => a - b).map(n => [n, n === '0' ? tx('Never') : n === '1' ? tx('after 1 day') : tx`after ${n} days`]),
+          tx('Applies to everything in the trash, also to what is already in it and to the private notes of all users. Older versions of notes stay in the Git history.'))}
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5915,6 +5919,7 @@
     save.onclick = async () => {
       const now = { force };
       for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
+      if (now.trashDays !== undefined) now.trashDays = Number(now.trashDays);
       if (!videoLocked) now.videoEmbeds = [...m.box.querySelectorAll('[data-video]:checked')].map(x => x.dataset.video).concat(el('videoEmbeds').value).filter(x => x.trim()).join() || 'off';
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try {

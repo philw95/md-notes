@@ -43,7 +43,7 @@
 - **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
 - **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
 - **Pull down to reload** on the phone: at the very top of the home page or of a note you are reading
-- **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
+- **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever – also automatically after some time if you like (`TRASH_DAYS`)
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click
 - **New note:** in the dialog you choose **Shared** or **Only for me** (private area); your last choice is preselected
@@ -328,6 +328,7 @@ As long as the variable is **not set**, you change these values in the app, and 
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Sign-in |
 | `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server |
 | `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Where [videos](#videos) in notes may come from: `youtube`, `vimeo` and the names of PeerTube servers, e.g. `youtube,video.example.org`, or `off` | Server |
+| `TRASH_DAYS` | `trashDays` | `0` | After how many days something in the trash is deleted forever, `0` = never. Applies to the private notes of all users too, and to what is already in the trash. Older versions stay in the Git history | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in |
 | `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |

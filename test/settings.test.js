@@ -96,3 +96,38 @@ test('New SECRET_KEY: data is encrypted again, without the old one only recovery
   const moved = await startServer({ files: { 'users.json': s.read('users.json') }, env: { SECRET_KEY: next, SECRET_KEY_OLD: s.key } });
   assert.match(moved.log(), /2FA keys of 1 user/);
 });
+
+test('Trash: emptied automatically only if it is turned on, after a confirmation, typos delete nothing', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), index = path.join(s.notes, '.trash/.index.json');
+  const remove = async p => { await s.put('/api/file', { path: p, content: 'x', force: true }, bob.cookie); await s.request('DELETE', '/api/file?path=' + encodeURIComponent(p), { cookie: bob.cookie }); };
+  const inTrash = async () => (await s.get('/api/trash', bob.cookie)).body.items.map(i => i.path).sort();
+  const own = `.private/${bob.id}/old.md`;
+  for (const p of ['old.md', own, 'new.md', 'dir/old2.md']) await remove(p);
+  await s.request('DELETE', '/api/file?path=dir', { cookie: bob.cookie });
+  // Deleted 40 days ago. Without an entry in the index, the time is read from the name
+  const age = { 'old.md': 40, [own]: 40, 'dir/old2.md': 20 }, idx = JSON.parse(fs.readFileSync(index, 'utf8'));
+  for (const e of Object.values(idx)) if (age[e.path]) e.time -= age[e.path] * 864e5;
+  fs.writeFileSync(index, JSON.stringify(idx));
+  fs.writeFileSync(path.join(s.notes, '.trash', '2020-01-01T10-00-00-000Z__ancient.md'), 'x'); fs.writeFileSync(path.join(s.notes, '.trash', 'by hand.md'), 'x');
+  const all = ['ancient.md', 'by hand.md', 'dir', 'dir/old2.md', 'new.md', 'old.md', own].sort();
+  assert.deepEqual([(await general(s, admin)).values.trashDays, await inTrash()], [0, all]);
+  for (const wrong of [-1, 1.5, '30', 9999]) assert.equal((await save(s, admin, { trashDays: wrong })).status, 400, String(wrong));
+  const ask = await save(s, admin, { trashDays: 30 });
+  assert.equal(ask.status, 422); assert.match(ask.body.error, /30 days/);
+  await sleep(200); assert.deepEqual(await inTrash(), all, 'nothing happens without the confirmation');
+  assert.equal((await save(s, admin, { trashDays: 30, force: true })).status, 200);
+  const rest = ['by hand.md', 'dir', 'dir/old2.md', 'new.md'];
+  for (let i = 0; i < 50 && (await inTrash()).length > rest.length; i++) await sleep(50);
+  assert.deepEqual(await inTrash(), rest);
+  assert.equal(fs.readdirSync(path.join(s.notes, '.trash')).filter(f => f !== '.index.json').length, rest.length);
+  assert.equal((await s.get('/api/trash', bob.cookie)).body.days, 30);
+  assert.equal((await save(s, admin, { trashDays: 90 })).status, 200, 'a longer time needs no confirmation');
+  await s.stop();
+  // At startup, with the variable. A typo turns it off
+  for (const [value, days, left] of [['10 days', 0, rest], ['-5', 0, rest], ['10', 10, ['by hand.md', 'dir', 'new.md']]]) {
+    const again = await startServer({ dir: s.dir, env: { SECRET_KEY: s.key, TRASH_DAYS: value } });
+    await sleep(200);
+    assert.deepEqual([(await general(again, admin)).values.trashDays, (await again.get('/api/trash', bob.cookie)).body.items.map(i => i.path).sort()], [days, left], value);
+    await again.stop();
+  }
+});

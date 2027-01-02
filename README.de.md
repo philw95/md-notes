@@ -45,7 +45,7 @@
   Kommentare und Knöpfe fehlen
 - **Als App installieren** auf Handy und Computer, mit eigenem Symbol und ohne Browserleiste (siehe [Als App installieren](#als-app-installieren))
 - **Zum Neuladen herunterziehen** auf dem Handy: ganz oben auf der Startseite oder in einer Notiz, die du gerade liest
-- **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
+- **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen – auf Wunsch auch automatisch nach einiger Zeit (`TRASH_DAYS`)
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
 - **Neue Notiz:** im Dialog wählst du **Für alle** oder **Nur für mich** (privater Bereich); die letzte Wahl wird vorausgewählt
@@ -345,6 +345,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
 | `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Woher [Videos](#videos) in Notizen kommen dürfen: `youtube`, `vimeo` und die Namen von PeerTube-Servern, z. B. `youtube,video.example.org`, oder `off` | Server |
+| `TRASH_DAYS` | `trashDays` | `0` | Nach wie vielen Tagen etwas im Papierkorb endgültig gelöscht wird, `0` = nie. Gilt auch für private Notizen aller Benutzer und für das, was schon im Papierkorb liegt. Ältere Versionen bleiben in der Git-Historie | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |

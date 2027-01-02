@@ -257,7 +257,7 @@
 
   const cm = CodeMirror.fromTextArea($('#editor'), {
     foldOptions: { rangeFinder: CodeMirror.fold.mdnotes, widget: foldWidget, minFoldSize: 1, scanUp: false },
-    gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter'],
+    gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter', 'cm-gap'],   // cm-gap: room between the dividing line and the text
     mode: 'mdnotes',
     lineWrapping: true,
     autoCloseBrackets: { pairs: '()[]{}``**', explode: '' },
@@ -399,6 +399,72 @@
     if (one && ws.includes('\t') && !listItem(t)) return c.replaceSelection('\n' + ws, null, '+input');
     return c.execCommand('newlineAndIndentContinueMarkdownList');
   }
+
+  // ---------- Text editor: current line and indentation lines ----------
+  // Line with the cursor: its number is brighter, and it has a background as long as nothing is selected
+  const current = { line: null, back: false };
+  function markCurrentLine() {
+    const line = cm.getLineHandle(cm.getCursor().line), back = !cm.somethingSelected();
+    if (line === current.line && back === current.back) return;
+    if (current.line) { cm.removeLineClass(current.line, 'wrap', 'cm-current'); cm.removeLineClass(current.line, 'background', 'cm-current-back'); }
+    cm.addLineClass(line, 'wrap', 'cm-current');
+    if (back) cm.addLineClass(line, 'background', 'cm-current-back');
+    Object.assign(current, { line, back });
+  }
+  cm.on('cursorActivity', markCurrentLine);
+  markCurrentLine();
+
+  // For every line from … to: where the lines start that it belongs to. “- a”, “  - b”, “    - c” → [], [0], [0, 2].
+  // Other than lines at fixed distances, this is also right for lists and code with two or three spaces
+  function indentGuides(from, to) {
+    const lead = t => widthOf(/^\s*/.exec(t)[0]), out = new Map(), above = [];
+    let i = from, empty = [];
+    for (let n = 0; i > 0 && n < 1000 && /^(\s|$)/.test(cm.getLine(i)); n++) i--;   // back to the last line that isn't indented
+    for (; i < cm.lineCount() && (i <= to || (empty.length && i < to + 200)); i++) {
+      const t = cm.getLine(i);
+      if (!t.trim()) { empty.push(i); continue; }
+      const col = lead(t);
+      while (above.length && above[above.length - 1] >= col) above.pop();
+      for (const e of [...empty, i]) out.set(e, [...above]);   // empty lines belong to what goes on below them
+      empty = [];
+      above.push(col);
+    }
+    return out;
+  }
+  // Width of a text at the start of a line. Code has a font of its own if the editor is formatted
+  const fontWidths = new Map(), ruler = document.createElement('canvas').getContext('2d'), codeProbe = document.createElement('div');
+  codeProbe.className = 'cm-codeline'; codeProbe.style.cssText = 'position: absolute; visibility: hidden';
+  cm.getWrapperElement().append(codeProbe);
+  let fonts = {};   // only valid until the next update, the design or the appearance may change
+  function startWidth(line, text) {
+    const code = !!line.wrapClass?.includes('cm-codeline');
+    const font = fonts[code] ??= (c => `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`)(getComputedStyle(code ? codeProbe : cm.getWrapperElement()));
+    const key = font + '\n' + text;
+    if (!fontWidths.has(key)) { if (fontWidths.size > 500) fontWidths.clear(); ruler.font = font; fontWidths.set(key, ruler.measureText(text).width); }
+    return fontWidths.get(key);
+  }
+  // Long lines that are wrapped go on below the text of the list item, not at the very left
+  cm.on('renderLine', (ed, line, el) => {
+    const m = /^\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/.exec(line.text)[0];
+    if (!m || m === line.text) return;
+    const lead = /^\s*/.exec(m)[0], off = Math.round(startWidth(line, ' '.repeat(Math.min(40, widthOf(lead))) + m.slice(lead.length).replace(/\t/g, ' ')));
+    el.style.paddingLeft = off + 'px'; el.style.textIndent = -off + 'px';
+  });
+  const drawn = new WeakMap();   // element of a line → what is drawn there
+  // The lines are drawn as a background, so they have no gaps, also if a long line is wrapped. Only the lines that are on the page right now
+  function drawGuides() {
+    const view = cm.display.view.filter(v => v.text);
+    if (!view.length || !cm.getWrapperElement().offsetParent) return;
+    const guides = indentGuides(cm.getLineNumber(view[0].line), cm.getLineNumber(view[view.length - 1].line));
+    for (const v of view) {
+      const cols = guides.get(cm.getLineNumber(v.line)) || [], el = v.text;
+      const lines = cols.map(c => `linear-gradient(var(--guide), var(--guide)) ${Math.round(startWidth(v.line, ' '.repeat(c)))}px 0 / 1px 100% no-repeat`).join();
+      if ((drawn.get(el) || '') === lines) continue;
+      el.style.background = lines; drawn.set(el, lines);
+    }
+    fonts = {};
+  }
+  cm.on('update', drawGuides);
 
   // ---------- Toolbar commands ----------
   // They act on the editor that is currently active: main editor or live block
@@ -4061,6 +4127,13 @@
     b.title = on ? tx('Long lines in code blocks are wrapped – click to show them on one line') : tx('Long lines in code blocks stay on one line – click to wrap them');
     requestAnimationFrame(updatePageArea);
   }
+  // Dividing line between the line numbers and the text (Text and Split)
+  const gutterLine = () => document.documentElement.dataset.gutter !== 'plain';
+  function setGutterLine(on) {
+    document.documentElement.dataset.gutter = on ? 'line' : 'plain';
+    try { localStorage.setItem('mdn-gutter', on ? 'line' : 'plain'); } catch {}
+  }
+  setGutterLine((() => { try { return localStorage.getItem('mdn-gutter') !== 'plain'; } catch { return true; } })());
   $('#btnCodeWrap').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
   $('#btnCodeWrap').addEventListener('click', () => setCodeWrap(!currentCodeWrap(), true));
   setCodeWrap((() => { try { return localStorage.getItem('mdn-codewrap') === 'on'; } catch { return false; } })());
@@ -4172,6 +4245,7 @@
     if (prefs.width && prefs.width !== currentWidth()) setWidth(prefs.width);
     if (prefs.toc && prefs.toc !== currentToc()) setToc(prefs.toc);
     if (typeof prefs.codeWrap === 'boolean' && prefs.codeWrap !== currentCodeWrap()) setCodeWrap(prefs.codeWrap);
+    if (typeof prefs.gutterLine === 'boolean') setGutterLine(prefs.gutterLine);
     if (prefs.design && prefs.design !== currentDesign()) { setDesign(prefs.design); changed = true; }
     if (prefs.theme && prefs.theme !== document.documentElement.dataset.theme) { setTheme(prefs.theme); changed = true; }
     if (changed) rerenderDiagrams();
@@ -4188,7 +4262,7 @@
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), version: versionOn };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), version: versionOn };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -4233,10 +4307,13 @@
           <small class="dz-toc-note">${tx('Applies to Narrow, Normal and Wide – with “Full width” it is always collapsed.</small>')}</div>
         <div class="dz-sec">${tx('Appearance while editing')}</div>
         <div class="dz-es-wrap">${styleRow('ed', tx('Text editor'), edStyle)}${styleRow('live', 'Live', liveStyle)}</div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-olist"/></svg>${tx('Line numbers')}</span>
+          <div class="seg dz-toc-seg dz-gutter-seg"><button type="button" data-gutter-line="on">${tx('With a dividing line')}</button><button type="button" data-gutter-line="off">${tx('Without a line')}</button></div>
+          <small class="dz-toc-note">${tx('Applies to Text and Split.')}</small></div>
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
           <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setVersionShown(before.version); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setVersionShown(before.version); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -4265,6 +4342,9 @@
     const paintWrap = () => m.box.querySelectorAll('[data-wrap]').forEach(b => b.classList.toggle('on', b.dataset.wrap === (currentCodeWrap() ? 'on' : 'off')));
     paintWrap();
     m.box.querySelector('.dz-wrap-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCodeWrap(b.dataset.wrap === 'on'); paintWrap(); };
+    const paintGutter = () => m.box.querySelectorAll('[data-gutter-line]').forEach(b => b.classList.toggle('on', b.dataset.gutterLine === (gutterLine() ? 'on' : 'off')));
+    paintGutter();
+    m.box.querySelector('.dz-gutter-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setGutterLine(b.dataset.gutterLine === 'on'); paintGutter(); };
     const paintVersion = () => m.box.querySelectorAll('[data-version]').forEach(b => b.classList.toggle('on', b.dataset.version === (versionOn ? 'on' : 'off')));
     paintVersion();
     m.box.querySelector('.dz-version-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setVersionShown(b.dataset.version === 'on'); paintVersion(); };
@@ -4293,7 +4373,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), showVersion: versionOn });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), showVersion: versionOn });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };

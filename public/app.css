@@ -603,6 +603,18 @@ kbd {
 .CodeMirror-gutters { background: transparent; border-right: 0; }
 .CodeMirror-linenumber { color: var(--text-3); font: 12px/inherit var(--mono); padding: 0 12px 0 0; min-width: 28px; opacity: .7; text-align: right; }
 .CodeMirror-gutter-wrapper { user-select: none; }
+.CodeMirror-line > span > * { text-indent: 0; }   /* only the line itself is indented (see renderLine), not a tab or a cursor in it */
+/* Text and Split: dividing line, current line, indentation lines (drawn in app.js) */
+.CodeMirror { --guide: var(--border-strong); }
+.CodeMirror .cm-gap { width: 12px; }
+:root:not([data-gutter=plain]) .CodeMirror-gutter.CodeMirror-foldgutter { box-shadow: 1px 0 0 var(--border-strong); }
+/* Cards: the line only goes as far as the sheet (see placePageCard) */
+.view-edit .pg-sheet ~ .CodeMirror-gutters .CodeMirror-foldgutter.CodeMirror-gutter { clip-path: inset(12px -2px 12px 0); }
+[data-design=brutal] .CodeMirror { --guide: color-mix(in srgb, var(--text) 28%, transparent); }
+[data-design=brutal]:not([data-gutter=plain]) .CodeMirror-gutter.CodeMirror-foldgutter { box-shadow: 1px 0 0 color-mix(in srgb, var(--text) 45%, transparent); }
+.cm-current .CodeMirror-linenumber { color: var(--text); opacity: 1; font-weight: 600; }
+.CodeMirror-linebackground.cm-current-back { left: -11px; background: var(--hover); }   /* up to the dividing line */
+@media (max-width: 860px) { .CodeMirror .cm-gap { width: 8px; } .CodeMirror-linebackground.cm-current-back { left: -7px; } }
 .CodeMirror .cm-codeline .CodeMirror-linenumber, .CodeMirror-code > div:has(.cm-codeline) .CodeMirror-linenumber { font-size: 12px; }
 
 /* ===== Toolbar state ===== */

@@ -127,6 +127,7 @@
   - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – there or in the status bar while editing
   - **Colours & style:** 13 designs, each in light and dark – Warm, Clear, Nord, Glass, Paper, Mono, Brutal, Terminal, Solarized, Neon, Pastel, Forest, Ocean
   - **Long lines in code blocks:** on one line or wrapped
+  - **Line numbers** (Text and Split): with a dividing line to the text (default) or without. The current line is highlighted in both cases, and thin lines show what an indented line belongs to
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
 - **Version number** at the bottom of the icon bar (can be hidden under “Appearance”). A click, or “About MD Notes” in the account menu, shows the links to the

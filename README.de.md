@@ -138,6 +138,8 @@
   - **Farben & Stil:** 13 Designs, jeweils hell und dunkel – Warm, Klar, Nord, Glas, Papier, Mono, Brutal,
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
   - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
+  - **Zeilennummern** (Text und Geteilt): mit Trennlinie zum Text (Standard) oder ohne. Die aktuelle Zeile ist in beiden Fällen hervorgehoben, und feine Linien zeigen,
+    wozu eine eingerückte Zeile gehört
   Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
 - **Versionsnummer** unten in der Icon-Leiste (unter „Darstellung“ ausblendbar). Ein Klick darauf oder „Über MD Notes“ im Konto-Menü zeigt die Links zum
   GitHub-Repository und zu den Neuerungen dieser Version

@@ -762,6 +762,42 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
   await page.click('#btnRead'); assert.equal(await page.locator('#preview ol ol li').textContent(), 'b');
 });
 
+ui('Text editor: current line, indentation lines, dividing line can be turned off', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), long = 'word '.repeat(60).trim();
+  await s.put('/api/file', { path: 'a.md', content: ['# T', '- a', '  - b', '    - c', '', '      - d', 'text', '1. a', `    - ${long}`, '', '```make', 'all:', '\techo', '```', long].join('\n') }, admin.cookie);
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  const ed = fn => page.evaluate(`(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; return (${fn})(cm); })()`);
+  // Number of lines in front of every line of the text
+  const drawn = want => page.waitForFunction(want => JSON.stringify([...document.querySelectorAll('#editorPane pre.CodeMirror-line')].map(e => (getComputedStyle(e).backgroundImage.match(/linear-gradient/g) || []).length)) === want, JSON.stringify(want));
+  await drawn([0, 0, 1, 2, 3, 3, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  // They are where the lines above begin, and change with them
+  const places = await ed(`cm => [0, 2, 4].map(ch => Math.round(cm.charCoords({ line: 3, ch }, 'window').left - cm.charCoords({ line: 3, ch: 0 }, 'window').left))`);
+  assert.deepEqual(await page.$$eval('#editorPane pre.CodeMirror-line', x => getComputedStyle(x[5]).backgroundPositionX.split(', ').map(v => Math.round(parseFloat(v)))), places);
+  await ed(`cm => cm.replaceRange('', { line: 2, ch: 0 }, { line: 2, ch: 2 })`); await drawn([0, 0, 0, 1, 2, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  // Wrapped: goes on below the text of the item. Places and clicks are still right, tabs as well
+  const check = await ed(`cm => {
+    const at = (line, ch) => cm.charCoords({ line, ch }, 'window'), first = at(8, 6), n = cm.getLine(8).length, rows = {};
+    for (let ch = 6; ch < n; ch++) { const c = at(8, ch); (rows[Math.round(c.top)] ||= []).push(c.left); }
+    const back = [7, 90, 180, n - 1].every(ch => { const c = at(8, ch), p = cm.coordsChar({ left: c.left + 1, top: (c.top + c.bottom) / 2 }, 'window'); return p.line === 8 && p.ch === ch; });
+    return { rows: Object.keys(rows).length, same: Object.values(rows).every(r => Math.abs(r[0] - first.left) < 1.5), back, tab: Math.abs(at(12, 1).left - at(12, 0).left - 4 * (at(8, 1).left - at(8, 0).left)) < 1.5, plain: Math.abs(at(14, 0).left - at(6, 0).left) < 1 };
+  }`);
+  assert.ok(check.rows > 1); assert.deepEqual({ ...check, rows: 0 }, { rows: 0, same: true, back: true, tab: true, plain: true });
+  // Current line: the background is gone as long as something is selected
+  const now = () => page.$$eval('.cm-current .CodeMirror-linenumber', x => x.map(e => e.textContent).join()), back = () => page.locator('.cm-current-back').count();
+  await ed(`cm => { cm.focus(); cm.setCursor(5, 0); }`); assert.deepEqual([await now(), await back()], ['6', 1]);
+  await page.keyboard.press('Shift+ArrowDown'); assert.deepEqual([await now(), await back()], ['7', 0]);
+  await page.click('.tree-item[data-path="Welcome.md"]'); await page.click('#btnEdit'); assert.deepEqual([await now(), await back()], ['1', 1], 'another note');
+  // Dividing line: on by default, can be turned off, is saved in the account
+  const line = p => p.evaluate(() => getComputedStyle(document.querySelector('.CodeMirror-gutter.CodeMirror-foldgutter')).boxShadow !== 'none');
+  assert.equal(await line(page), true);
+  await menu(page, 'Appearance'); await page.click('[data-gutter-line=off]'); assert.equal(await line(page), false, 'visible right away');
+  await page.click('#modal [data-cancel]'); assert.equal(await line(page), true, 'cancelled');
+  await menu(page, 'Appearance'); await page.click('[data-gutter-line=off]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.gutterLine === false, 'saved');
+  const other = await open(s, admin.cookie); await other.waitForFunction(() => document.documentElement.dataset.gutter === 'plain');
+  assert.equal(await line(other), false);
+});
+
 ui('Find and replace with regular expressions: groups, whole words, several lines, invalid patterns', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
   fs.writeFileSync(file, 'x');

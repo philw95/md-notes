@@ -2494,7 +2494,7 @@
   // In Read and Live, the whole note is on the page. There, Ctrl+F stays the search of the browser.
   const find = { el: $('#find'), text: $('#findText'), matches: [], re: null, overlay: null, mark: null, start: null };
   const canFind = () => !!state.current && (state.view === 'edit' || state.view === 'split');
-  const findCase = () => $('#findCase').getAttribute('aria-pressed') === 'true';
+  const findOption = id => $(id).getAttribute('aria-pressed') === 'true';   // '#findCase', '#findWord'
   // First match that starts at pos or later
   function matchFrom(pos) {
     let a = 0, b = find.matches.length;
@@ -2527,7 +2527,10 @@
     const q = find.text.value;
     if (find.overlay) cm.removeOverlay(find.overlay);
     find.overlay = null;
-    find.re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'), findCase() ? 'gu' : 'giu') : null;
+    let source = q.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    // Whole words: no letter or digit next to the match. An end that isn't a letter itself, e.g. “(x)”, may be next to anything
+    if (findOption('#findWord')) source = (/^[\p{L}\p{N}_]/u.test(q) ? '(?<![\\p{L}\\p{M}\\p{N}_])' : '') + source + (/[\p{L}\p{M}\p{N}_]$/u.test(q) ? '(?![\\p{L}\\p{M}\\p{N}_])' : '');
+    find.re = q ? new RegExp(source, findOption('#findCase') ? 'gu' : 'giu') : null;
     if (find.re) {
       const re = new RegExp(find.re);
       find.overlay = { token(stream) {
@@ -2612,7 +2615,10 @@
   find.text.addEventListener('input', () => runFind());
   find.el.addEventListener('keydown', e => {
     if (e.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+    // As in VS Code. On a Mac, Alt turns the letters into other characters, so look at the key itself as well
+    const option = e.altKey && !e.ctrlKey && !e.metaKey && { c: '#findCase', w: '#findWord' }[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase()];
+    if (option) { e.preventDefault(); toggleFind(option); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
     else if (e.key === 'Enter' && e.target === find.text) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
     else if (e.key === 'Enter' && e.target === $('#findWith')) { e.preventDefault(); replaceOne(); }
   });
@@ -2622,7 +2628,8 @@
   $('#findAll').addEventListener('click', replaceAll);
   $('#findClose').addEventListener('click', () => closeFind());
   $('#findMore').addEventListener('click', () => { showReplace($('#findReplace').hidden); (($('#findReplace').hidden || !find.text.value) ? find.text : $('#findWith')).focus(); });
-  $('#findCase').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', !findCase()); runFind(); });
+  const toggleFind = id => { $(id).setAttribute('aria-pressed', !findOption(id)); runFind(); };
+  for (const id of ['#findCase', '#findWord']) $(id).addEventListener('click', () => toggleFind(id));
   // Someone writes: the matches are somewhere else now
   cm.on('changes', () => { if (!find.el.hidden) { collectMatches(); drawFind(); } });
   cm.on('cursorActivity', () => { if (!find.el.hidden && find.re) drawFind(); });

@@ -668,6 +668,16 @@ ui('Find and replace: also outside the visible lines, undone in one step, others
   await page.click('#findCase'); await page.click('#findText'); await count('1 of 3');
   // Special characters mean themselves
   await page.fill('#findText', '(x)'); await count('1 of 1');
+  // Whole words only, umlauts are letters too. The options have the shortcuts of VS Code
+  const set = text => page.evaluate(t => document.querySelector('.CodeMirror').CodeMirror.setValue(t), text), original = await value();
+  const total = n => page.waitForFunction(n => document.querySelector('#findCount').textContent.endsWith(' of ' + n), n);
+  await set('art Art start \u00e4rt art\u00e4 art_1 art-1 (art)'); await page.fill('#findText', 'art'); await page.keyboard.press('Alt+c'); await total(7);
+  await page.click('#findWord'); await total(4);
+  await page.focus('#findText'); await page.keyboard.press('Alt+c'); await total(3);
+  await page.fill('#findText', '(art)'); await total(1); await page.fill('#findText', 'art');
+  await page.click('#findMore'); await page.fill('#findWith', 'X'); await page.click('#findAll'); assert.equal(await value(), 'X Art start \u00e4rt art\u00e4 art_1 X-1 (X)');
+  await page.focus('#findText'); await page.keyboard.press('Alt+w'); assert.equal(await page.getAttribute('#findWord', 'aria-pressed'), 'false');
+  await page.click('#findMore'); await set(original);
   await page.fill('#findText', 'zzz'); await count('No results');
   // Replace one, then all – the text is not a pattern either
   await page.keyboard.press('Escape'); await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+h');

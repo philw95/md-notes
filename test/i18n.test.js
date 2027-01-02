@@ -37,7 +37,7 @@ function skipExpression(src, i) {   // returns the position of the closing brack
   return i;
 }
 const htmlTexts = page => [...read(page).replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, '').matchAll(/>([^<]+)(?=<)|\s(?:title|placeholder|aria-label|alt)="([^"]+)"/g)].map(m => (m[1] ?? m[2]).trim()).filter(x => /\p{L}{2}/u.test(x));
-const SAME = new Set(['MD Notes', 'Navigation', 'Tags', 'Live', 'Text', 'Markdown', 'Code', 'GitHub', 'Extras', 'Aa', 'Enter', 'Esc', 'OK']);   // the same in both languages
+const SAME = new Set(['MD Notes', 'Navigation', 'Tags', 'Live', 'Text', 'Markdown', 'Code', 'GitHub', 'Extras', 'Aa', 'ab', 'Enter', 'Esc', 'OK']);   // the same in both languages
 
 test('Every text has a German translation, and none is left over', () => {
   const used = new Set(SCRIPTS.flatMap(f => keysOf(read(f))));

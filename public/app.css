@@ -212,8 +212,10 @@ kbd {
 .find-more svg { transition: transform .15s; }
 .find-more { margin-top: 1px; }
 .find-more[aria-expanded=true] svg { transform: rotate(90deg); }
-#findCase span { font-size: 12px; font-weight: 600; }
-#findCase[aria-pressed=true] { background: var(--active); color: var(--accent-text); }
+#findCase span, #findWord span { font-size: 12px; font-weight: 600; }
+#findWord span { position: relative; line-height: 1; top: -1.5px; }
+#findWord span::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -4px; height: 4px; border: solid currentColor; border-width: 0 1.3px 1.3px; }   /* like a bracket below the word */
+:is(#findCase, #findWord)[aria-pressed=true] { background: var(--active); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
 .workspace.has-minimap.view-edit .find { right: 24px; }
 .workspace.ol-docked.view-edit .find { right: 296px; }
 .CodeMirror .CodeMirror-line .cm-searching { background: var(--mark) !important; border-radius: 2px !important; }

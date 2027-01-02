@@ -153,7 +153,8 @@ window.MDN_HELP = [
   "md": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish",
   "tips": [
    "You can tick boxes directly in Read/Live – this changes the file.",
-   "All open tasks from all notes are on the home page."
+   "The page “Tasks” in the icon bar shows all tasks from all notes, with filters.",
+   "Due date: with the calendar button in the toolbar or a click on the date. In the text, it is written as `📅 2027-01-10`, and `📅 10.01.2027` works as well."
   ],
   "insert": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish"
  },
@@ -285,6 +286,7 @@ window.MDN_HELP = [
   "desc": "Double square brackets with the name of a note.",
   "md": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it.",
   "tips": [
+   "Just type `[[`: a list of your notes appears. After `#`, it shows the headings of the note.",
    "You can include the folder: `[[Projects/Website]]`.",
    "Straight to a heading: `[[Welcome#Heading]]`, or `[[#Heading]]` in the same note.",
    "Below every note you can see which other notes link to it (backlinks)."

@@ -11,6 +11,7 @@ const passkey = require('./passkey');
 const vaultLib = require('./vault');
 const settings = require('./settings');
 const { readAllowed } = require('./public/video');
+const { FORMATS } = require('./public/tasks');
 const { version } = require('./package.json');
 const { LANGS, tx, txLog } = require('./i18n');
 const { replace } = require('./notefile');
@@ -813,7 +814,7 @@ function generalView(req) {
 const ONE_OF = { serverLang: LANGS, require2fa: ['admin', 'all', 'off'], cookieSecure: ['auto', 'true', 'false'], trustProxy: ['auto', 'true', 'false'] };
 // Checks what the app sends and returns what really changes
 function cleanGeneral(req, b) {
-  const next = {}, origin = str(req.headers.origin);   // address shown in the browser – regardless of what a proxy reports
+  const next = {}, why = [], origin = str(req.headers.origin);   // why: what has to be confirmed first (force) · origin: address shown in the browser – regardless of what a proxy reports
   for (const k of Object.keys(settings.server)) if (b[k] !== undefined) throw new HttpError(409, tx`${settings.server[k].name} can only be changed on the server (environment variable or settings.json).`);
   for (const [k, g] of Object.entries(settings.GENERAL)) {
     if (b[k] === undefined) continue;
@@ -821,6 +822,9 @@ function cleanGeneral(req, b) {
     if (ONE_OF[k]) { if (!ONE_OF[k].includes(b[k])) throw new HttpError(400, tx('Invalid setting.')); next[k] = b[k]; }
     else if (k === 'sessionDays') {
       if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 365) throw new HttpError(400, tx('The session length must be between 1 and 365 days.'));
+      next[k] = b[k];
+    } else if (k === 'trashDays') {
+      if (!Number.isInteger(b[k]) || b[k] < 0 || b[k] > 3650) throw new HttpError(400, tx('Invalid setting.'));
       next[k] = b[k];
     } else if (k === 'totpIssuer') next[k] = oneLine(b[k], 40);
     else if (k === 'videoEmbeds') {
@@ -841,20 +845,22 @@ function cleanGeneral(req, b) {
   // With “always”, the browser discards the sign-in cookie on http:// – then nobody could get in via this address any more
   if (next.cookieSecure === 'true' && !origin.startsWith('https://')) throw new HttpError(400, tx('“Always” can only be turned on if you have opened MD Notes over https://.'));
   if (next.cookieSecure === 'false' && origin.startsWith('https://')) throw new HttpError(400, tx('“Never” is not possible while you use MD Notes over https://: the sign-in cookie would then also be sent unencrypted. “Automatic” is right here.'));
+  if (next.trashDays && (!general.trashDays || next.trashDays < general.trashDays))
+    why.push(tx`Everything that has been in the trash for more than ${next.trashDays} days is then deleted forever right away, also the private notes of other users in it.`);
   // New public address: SSO and passkeys will then only work there. A wrong one would disable both.
   if (next.baseUrl) {
-    const host = new URL(next.baseUrl).hostname, why = [];
+    const host = new URL(next.baseUrl).hostname;
     if (next.baseUrl !== origin) {
       if (!allow('password')) throw new HttpError(400, tx`You have opened MD Notes at ${origin || tx('another address')}. Because passwords are turned off, the new address can only be changed if you enter it there. This makes sure that it works.`);
       why.push(tx`You have opened MD Notes at ${origin || tx('another address')}. SSO and passkeys will then only work at ${next.baseUrl}.`);
     }
     const stuck = db.users.filter(u => !u.disabled && !pwOf(u) && !u.oidc && keysOf(u).length && !keysOf(u).some(k => k.rpId === host));
     if (stuck.length) why.push(tx`${stuck.length === 1 ? tx('One account has') : stuck.length + ` ${tx('accounts have')}`} no password and only passkeys for another address (${stuck.slice(0, 5).map(u => u.username).join(', ')}${stuck.length > 5 ? ' …' : ''}). They could no longer get in until you reset their access.`);
-    if (why.length && b.force !== true) throw new HttpError(422, why.join(' '));
   }
+  if (why.length && b.force !== true) throw new HttpError(422, why.join(' '));
   return next;
 }
-function applyGeneral() { settings.loadGeneral(); capSessions(); saveSessions(); }
+function applyGeneral() { settings.loadGeneral(); capSessions(); saveSessions(); hooks.settingsChanged?.(); }
 async function saveGeneral(req, b, by) {
   const next = cleanGeneral(req, b);
   if (!Object.keys(next).length) return;
@@ -1382,6 +1388,9 @@ async function handleApi(req, res, url, user) {
       if (['schmal', 'normal', 'breit', 'voll'].includes(b.prefs.width)) pr.width = b.prefs.width;
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
       if (typeof b.prefs.codeWrap === 'boolean') pr.codeWrap = b.prefs.codeWrap;
+      if (typeof b.prefs.gutterLine === 'boolean') pr.gutterLine = b.prefs.gutterLine;
+      if (['tab', 'spaces'].includes(b.prefs.tabKey)) pr.tabKey = b.prefs.tabKey;
+      if (FORMATS.includes(b.prefs.dueFormat)) pr.dueFormat = b.prefs.dueFormat;
       if (typeof b.prefs.showVersion === 'boolean') pr.showVersion = b.prefs.showVersion;
       if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;

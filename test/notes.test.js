@@ -87,14 +87,73 @@ test('Search: all words have to be in the note, no matter where', async () => {
   for (const q of ['tomatoes missing', '" "', ' ']) assert.deepEqual(await names(q), [], q);
 });
 
-test('Home page: every open task is counted, as many as requested are sent', async () => {
-  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
-  fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
-  await write(s, bob, 'todo.md', Array.from({ length: 150 }, (_, i) => `- [ ] task ${i}`).join('\n'));
-  for (const [query, sent] of [['', 30], ['?tasks=8', 8], ['?tasks=208', 150], ['?tasks=-1', 30], ['?tasks=x', 30]]) {
-    const { tasks, taskCount } = (await s.get('/api/dashboard' + query, bob.cookie)).body;
-    assert.deepEqual([taskCount, tasks.length], [150, sent], query);
+const CAL = '\u{1F4C5}';
+test('Due dates: found, set, changed and removed in the same way everywhere', () => {
+  const { dueOf, withDue, isDay } = require('../public/tasks');
+  for (const [text, due] of [[`a ${CAL} 2027-01-10`, '2027-01-10'], [`${CAL}\uFE0F2027-01-10 a`, '2027-01-10'], ['a \u{1F5D3} 2027-01-10 b', '2027-01-10'], [`a ${CAL} 2027-02-30`, ''], [`a ${CAL} 2027-01-100`, ''], ['a 2027-01-10', '']]) assert.equal(dueOf(text), due, text);
+  // Other ways to write it. 1/2/2027 is not clear, and a time or an amount is no year
+  for (const [date, due] of [['27.01.2027', '2027-01-27'], ['5.1.2027', '2027-01-05'], ['5. 1. 2027', '2027-01-05'], ['27.01.27', '2027-01-27'], ['2027/1/5', '2027-01-05'], ['2027.01.05', '2027-01-05'], ['2027-1-5', '2027-01-05'], ['27.01.2027.', '2027-01-27'],
+    ['30.02.2027', ''], ['27.13.2027', ''], ['1/2/2027', ''], ['27.01.', ''], ['27.01. 12 Uhr', ''], ['27.01. 1200 Euro', ''], ['27.01.20271', '']]) assert.equal(dueOf(`a ${CAL} ${date} b`), due, date);
+  // How a new date is written does not depend on the old one, and every way is understood again
+  for (const [format, date] of [[undefined, '2027-02-01'], ['iso', '2027-02-01'], ['dots', '01.02.2027'], ['short', '01.02.27'], ['x', '2027-02-01']]) {
+    for (const old of ['a b', `a ${CAL} 5.1.2027`, `a ${CAL} 2027-01-05`]) assert.match(withDue(old, '2027-02-01', format), new RegExp(` ${CAL} ${date}$`, 'u'), format);
+    assert.equal(dueOf(withDue('a', '2027-02-01', format)), '2027-02-01');
   }
+  assert.equal(dueOf(withDue('a', '2127-02-01', 'short')), '2127-02-01', 'two digits are only enough for this century');
+  assert.equal(withDue(`a ${CAL} 2027/1/5`, '2027-02-01'), `a ${CAL} 2027-02-01`);
+  assert.equal(withDue(`a ${CAL} 27.01.2027 #tag`, ''), 'a #tag');
+  assert.equal(withDue(`a ${CAL} 27.1.27`, '2027-01-27'), `a ${CAL} 27.1.27`, 'the same day stays as it was written');
+  assert.equal(withDue('a  ', '2027-01-10'), `a ${CAL} 2027-01-10  `, 'two spaces at the end are a line break');
+  assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, '2027-02-01'), `a ${CAL} 2027-02-01 #tag`);
+  assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, ''), 'a #tag');
+  assert.equal(withDue('a', ''), 'a');
+  assert.equal(withDue('a \u{1F5D3}2027-01-10', '2027-01-10'), 'a \u{1F5D3}2027-01-10', 'nothing to change');
+  assert.equal(withDue(`a ${CAL} 2027-02-30`, '2027-02-28'), `a ${CAL} 2027-02-28`, 'a day that does not exist is replaced');
+  for (const x of ['2027-1-1', '2027-13-01', '', null, '2027-01-01T00:00']) assert.equal(isDay(x), false, String(x));
+  const start = Date.now();
+  withDue(' '.repeat(300000) + `x ${CAL} 2027-01-10`, ''); dueOf(`${CAL} `.repeat(100000));
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('Tasks: all open and done ones with date and tags, without templates and other people’s private notes', async () => {
+  const s = await startServer(), admin = await s.setupAdmin(), alice = await s.addUser(admin, 'alice'), bob = await s.addUser(admin, 'bob'), vera = await s.addUser(admin, 'vera', 'viewer');
+  fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
+  await write(s, alice, `.private/${alice.id}/p.md`, '- [ ] secret');
+  await write(s, alice, 'Templates/t.md', '- [ ] template');
+  await write(s, alice, 'dir/a.md', ['---', 'tags: [home]', '---', `- [ ] late ${CAL} 2027-01-01 #garden/beds`, '- [x] finished', '```', '- [ ] code', '```', '<!-- @x', '- [ ] comment', '-->', '1. [ ] number', `> - [ ] quote`].join('\n'));
+  await write(s, alice, 'b.md', `- [ ] soon ${CAL} 2027-01-05\n- [ ] now ${CAL} 2027-01-03\n` + Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n'));
+  const list = async (u, done) => (await s.get('/api/tasks?done=' + done, u.cookie)).body.tasks;
+  const open = await list(bob, 0);
+  assert.equal(open.length, 124);
+  await write(s, bob, 'dots.md', `- [ ] dots ${CAL} 2.1.2027`);
+  assert.equal((await list(bob, 0)).find(t => t.text.startsWith('dots')).due, '2027-01-02');
+  fs.rmSync(path.join(s.notes, 'dots.md'));
+  assert.deepEqual(open.filter(t => t.path === 'dir/a.md').map(t => [t.line, t.due, t.tags]), [[3, '2027-01-01', ['home', 'garden/beds']], [11, '', ['home']]]);
+  assert.deepEqual((await list(bob, 1)).map(t => t.text), ['finished']);
+  assert.ok((await list(alice, 0)).some(t => t.text === 'secret'));
+  // Home page: everything is counted, what is due comes first
+  const home = async day => (await s.get('/api/dashboard?today=' + day, bob.cookie)).body;
+  const o = await home('2027-01-03');
+  assert.deepEqual([o.taskCount, o.dueCount, o.tasks.length], [124, 2, 8]);
+  assert.deepEqual(o.tasks.slice(0, 3).map(t => t.text.split(' ')[0]), ['late', 'now', 'soon']);
+  assert.equal((await home('2026-12-31')).dueCount, 0);
+  // Changing the date
+  const change = (u, body) => s.post('/api/task', { path: 'dir/a.md', line: 11, text: 'number', ...body }, u.cookie);
+  assert.equal((await change(vera, { due: '2027-03-01' })).status, 403);
+  for (const due of ['2027-02-30', 'x', null, 5]) assert.equal((await change(bob, { due })).status, 400, String(due));
+  assert.equal((await change(bob, { due: '2027-03-01' })).status, 200);
+  assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], `1. [ ] number ${CAL} 2027-03-01`);
+  assert.equal((await change(bob, { due: '' })).status, 409, 'the text is a different one now');
+  for (const [format, date] of [['dots', '02.03.2027'], ['short', '03.03.27'], ['<x>', '2027-03-01']]) {
+    const text = (await read(s, bob, 'dir/a.md')).split('\n')[11].slice('1. [ ] '.length), due = date.includes('-') ? date : '2027-03-0' + date[1];
+    assert.equal((await change(bob, { text, due, format })).status, 200); assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], `1. [ ] number ${CAL} ${date}`);
+  }
+  // Both at once: a tick is not lost if the date is sent along
+  assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, due: '2027-03-01', done: true })).status, 200);
+  assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], `1. [x] number ${CAL} 2027-03-01`);
+  assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, done: false })).status, 200);
+  assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, due: '' })).status, 200);
+  assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], '1. [ ] number');
 });
 
 test('Simultaneous requests do not overwrite each other', async () => {

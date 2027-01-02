@@ -37,7 +37,7 @@ function skipExpression(src, i) {   // returns the position of the closing brack
   return i;
 }
 const htmlTexts = page => [...read(page).replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, '').matchAll(/>([^<]+)(?=<)|\s(?:title|placeholder|aria-label|alt)="([^"]+)"/g)].map(m => (m[1] ?? m[2]).trim()).filter(x => /\p{L}{2}/u.test(x));
-const SAME = new Set(['MD Notes', 'Navigation', 'Tags', 'Live', 'Text', 'Markdown', 'Code', 'GitHub', 'Extras', 'Aa', 'Enter', 'Esc', 'OK']);   // the same in both languages
+const SAME = new Set(['MD Notes', 'Navigation', 'Tags', 'Live', 'Text', 'Markdown', 'Code', 'GitHub', 'Extras', 'Aa', 'ab', 'Enter', 'Esc', 'OK']);   // the same in both languages
 
 test('Every text has a German translation, and none is left over', () => {
   const used = new Set(SCRIPTS.flatMap(f => keysOf(read(f))));
@@ -58,7 +58,7 @@ test('Translations match the original: values, HTML, no characters that break at
 });
 
 test('Code, comments and tests are in English', () => {
-  const own = [...SCRIPTS, 'i18n.js', 'public/video.js', 'client/collab-client.js', 'public/app.css', 'public/designs.css', 'public/index.html', 'public/login.html', 'docker-entrypoint.sh', 'Dockerfile',
+  const own = [...SCRIPTS, 'i18n.js', 'public/video.js', 'public/tasks.js', 'client/collab-client.js', 'public/app.css', 'public/designs.css', 'public/index.html', 'public/login.html', 'docker-entrypoint.sh', 'Dockerfile',
     'README.md', 'CHANGELOG.md', 'docker-compose.yml', 'package.json', 'welcome.md', 'public/mdhelp.js', 'docs/version-badge.js', '.gitignore', '.github/workflows/checks.yml', '.github/workflows/docker-image.yml',
     ...['auth', 'git', 'notes', 'passkeys', 'project', 'settings', 'sso', 'video', 'links', 'favorites'].map(x => `test/${x}.test.js`), 'test/helpers.js', 'test/docker.sh'];
   const left = own.flatMap(f => read(f).split('\n').map((line, i) => [`${f}:${i + 1}`, line]).filter(([, line]) => /[äöüÄÖÜß„]|\b(und|nicht|oder|wird|kein|keine|eine|einen)\b/.test(line)));

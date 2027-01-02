@@ -24,7 +24,8 @@ test('Versions carry the real author, private names never appear in the message'
 test('The welcome note gets a version of its own', async () => {
   const s = await start(), admin = await s.setupAdmin();
   await write(s, admin, 'one.md', 'x'); await commit(s, admin);
-  assert.match(git(s.notes, 'log', '--format=%an: %s'), /^admin: Automatic: one\nMD Notes: Automatic: (\.gitignore, )?Welcome$/);
+  // On a slow computer, the server has already saved .gitignore on its own, one second after the start
+  assert.match(git(s.notes, 'log', '--format=%an: %s'), /^admin: Automatic: one\nMD Notes: Automatic: (\.gitignore, Welcome|Welcome(\nMD Notes: Automatic: \.gitignore)?)$/);
 });
 
 test('Excluding private notes – the latest state no longer ends up in the history', async () => {

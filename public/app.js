@@ -144,6 +144,7 @@
     files: [],          // flat list of all files
     favorites: [],      // paths of the own favourites
     current: null,      // { path, mtime }
+    page: 'home',       // without an open note: 'home' or 'tasks'
     dirty: false,
     saving: false,
     loading: false,
@@ -256,19 +257,19 @@
 
   const cm = CodeMirror.fromTextArea($('#editor'), {
     foldOptions: { rangeFinder: CodeMirror.fold.mdnotes, widget: foldWidget, minFoldSize: 1, scanUp: false },
-    gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter'],
+    gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter', 'cm-gap'],   // cm-gap: room between the dividing line and the text
     mode: 'mdnotes',
     lineWrapping: true,
     autoCloseBrackets: { pairs: '()[]{}``**', explode: '' },
     placeholder: tx('Start writing…'),
-    indentUnit: 2, tabSize: 2, indentWithTabs: false,
+    indentUnit: 4, tabSize: 4, indentWithTabs: false,
     viewportMargin: 50,
     historyEventDelay: 1000,
     spellcheck: true, inputStyle: 'contenteditable',
     extraKeys: {
-      Enter: 'newlineAndIndentContinueMarkdownList',
-      Tab: c => c.somethingSelected() ? c.indentSelection('add') : listIndent(c, 1) || c.replaceSelection('  '),
-      'Shift-Tab': c => c.somethingSelected() ? c.indentSelection('subtract') : listIndent(c, -1),
+      Enter: c => enterKey(c),
+      Tab: c => tabKey(c, 1),
+      'Shift-Tab': c => tabKey(c, -1),
       'Ctrl-B': () => cmd.bold(), 'Cmd-B': () => cmd.bold(),
       'Ctrl-I': () => cmd.italic(), 'Cmd-I': () => cmd.italic(),
       'Ctrl-L': () => cmd.link(), 'Cmd-L': () => cmd.link(),
@@ -284,20 +285,251 @@
   cm.on('fold', () => requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea()));
   cm.on('unfold', () => requestAnimationFrame(() => typeof updatePageArea === 'function' && updatePageArea()));
 
-  function listIndent(c, dir) {
-    const cur = c.getCursor(), line = c.getLine(cur.line);
-    if (!/^\s*([-*+]|\d+[.)])\s/.test(line)) return false;
-    c.indentLine(cur.line, dir > 0 ? 'add' : 'subtract');
+  // ---------- Tab, Shift+Tab and Enter: lists and code ----------
+  // Width on the screen: in Markdown, a tab goes up to the next multiple of 4
+  const widthOf = s => { let n = 0; for (const ch of s) n += ch === '\t' ? 4 - n % 4 : 1; return n; };
+  // “  2. text” → where it starts (col) and where its text starts (inner). What is to be below it has to be indented as far as inner
+  function listItem(text) {
+    const m = /^(\s*)([-*+]|\d+[.)])(\s+)/.exec(text);
+    if (!m) return null;
+    const col = widthOf(m[1]), marker = col + m[2].length, inner = widthOf(m[0]);
+    return { ws: m[1], col, inner: inner - marker > 4 ? marker + 1 : inner, num: parseInt(m[2], 10) };   // num: NaN without a number
+  }
+  // Items above a line, the nearest first, up to the first one that starts at column max or further left
+  function itemsAbove(c, line, max) {
+    const out = [];
+    let text = false;   // text at the start of a line still belongs to an item right above it, but not after an empty line
+    for (let i = line - 1; i >= 0; i--) {
+      const t = c.getLine(i), it = listItem(t);
+      if (it) { out.push(it); text = false; if (it.col <= max) break; }
+      else if (!t.trim()) { if (text) break; }
+      else if (/^(#{1,6}\s|```|~~~)/.test(t)) break;
+      else if (!/^\s/.test(t)) text = true;
+    }
+    return out;
+  }
+  const setNumber = (c, line, num) => { const m = /^(\s*)(\d+)/.exec(c.getLine(line)); if (m && +m[2] !== num) c.replaceRange(String(num), { line, ch: m[1].length }, { line, ch: m[0].length }, '+input'); };
+  // Numbers of the items that follow in column col, as long as they go on counting from “from”
+  function renumber(c, line, col, from, add) {
+    for (; line < c.lineCount(); line++) {
+      const t = c.getLine(line), it = listItem(t);
+      if (!t.trim() || (it ? it.col : widthOf(/^\s*/.exec(t)[0])) > col) continue;
+      if (!it || it.col < col || it.num !== from++) return;
+      setNumber(c, line, it.num + add);
+    }
+  }
+  // Makes list items part of the item above them (dir 1) or moves them out of it (-1). Returns false if the first line isn't an item
+  function listIndent(c, dir, first, last) {
+    const it = listItem(c.getLine(first));
+    if (!it) return false;
+    if (dir < 0 && !it.col) return true;
+    const above = itemsAbove(c, first, dir > 0 ? it.col : it.col - 1), used = [it, ...above].map(x => x.ws).join('');
+    const tabs = used ? used.includes('\t') : tabUnit() === '\t';   // like the items that are already there
+    let next = above[above.length - 1], ws, num = 1, count = true;
+    if (next && (next.col > it.col || (dir > 0 && it.col >= next.inner))) next = null;
+    if (dir > 0 && next) {
+      // Below the item before it. If that one already has others below it, exactly as far as those. Otherwise a tab or four spaces:
+      // enough for every kind of list up to 99. (Two spaces are only enough for “- ”, three up to 9.)
+      const child = above[above.length - 2];
+      if (child && child.col >= next.inner) ws = child.ws;
+      else if (tabs) { ws = next.ws; do ws += '\t'; while (widthOf(ws) < next.inner); }
+      else ws = next.ws + ' '.repeat(Math.max(4, next.inner - next.col));
+      const before = above.find(x => x.col === widthOf(ws));
+      if (before?.num >= 0) num = before.num + 1;
+    } else if (next) { ws = next.ws; if (next.num >= 0) num = next.num + 1; }
+    else if (dir > 0) return true;   // there is nothing it could belong to. Further to the right, it would be code or part of the text above
+    else { ws = it.ws.replace(/\t$| {1,4}$/, ''); count = false; }
+    c.operation(() => {
+      let n = 0, old = it.num;
+      for (let i = first; i <= last; i++) {
+        const t = c.getLine(i), x = listItem(t), lead = /^\s*/.exec(t)[0];
+        if (!t.trim()) continue;
+        const now = lead.startsWith(it.ws) ? ws + lead.slice(it.ws.length) : dir > 0 ? ws : '';
+        c.replaceRange(now, { line: i, ch: 0 }, { line: i, ch: lead.length }, '+input');
+        if (count && x && x.col === it.col && x.num >= 0) { old = x.num; setNumber(c, i, num + n++); }
+      }
+      if (!n) return;
+      // The others keep counting without a gap
+      if (dir > 0) renumber(c, last + 1, it.col, old + 1, -n);
+      else { renumber(c, last + 1, it.col, old + 1, -old); renumber(c, last + 1, widthOf(ws), num, n); }
+    });
     return true;
   }
+  const inFence = (c, line) => !!fencedLines(c)[line] && !FENCE_RE.test(c.getLine(line));
+  // What the Tab key writes: a real tab (default) or four spaces, see setTabKey
+  const tabUnit = () => (document.documentElement.dataset.tabkey === 'spaces' ? '    ' : '\t');
+  // Front matter at the start of the note. A “---” without a second one is only a divider
+  const FM_END = /^(?:---|\.\.\.)\s*$/;
+  function inFrontMatter(c, line) {
+    if (line < 1 || c.getLine(0) !== '---') return false;
+    for (let i = 1; i <= line; i++) if (FM_END.test(c.getLine(i))) return false;
+    for (let i = line + 1; i < Math.min(c.lineCount(), line + 200); i++) if (FM_END.test(c.getLine(i))) return true;
+    return false;
+  }
+  // In code, what is already used there goes on: tabs, two or four spaces. A Makefile needs tabs, and in YAML (so also in the front matter) they are forbidden
+  function codeIndent(c, line) {
+    const front = inFrontMatter(c, line), inside = front ? i => i > 0 && i < c.lineCount() && !FM_END.test(c.getLine(i)) : i => inFence(c, i);
+    let top = line; while (inside(top) && line - top < 2000) top--;
+    const lang = front ? 'yaml' : /^\s*(?:`{3,}|~{3,})\s*([\w+-]*)/.exec(c.getLine(top))?.[1].toLowerCase(), yaml = /^ya?ml$/.test(lang);
+    if (/^(make|makefile|mk)$/.test(lang)) return '\t';
+    let spaces = 0;
+    for (const step of [-1, 1]) for (let i = line; inside(i) && Math.abs(i - line) < 200; i += step) {
+      const lead = /^\s*(?=\S)/.exec(c.getLine(i))?.[0] || '';
+      if (lead.includes('\t') && !yaml) return '\t';
+      if (lead) spaces = lead.length === 2 || spaces === 2 ? 2 : 4;
+    }
+    return spaces ? ' '.repeat(spaces) : yaml ? '    ' : tabUnit();
+  }
+  // The editor itself indents, too, e.g. when “}” is typed. It has to do it in the same way
+  const followIndent = ed => ed.on('cursorActivity', c => { const { line } = c.getCursor(); c.options.indentWithTabs = inFence(c, line) && codeIndent(c, line) === '\t'; });
+  followIndent(cm);
+  function tabKey(c, dir) {
+    const from = c.getCursor('from'), to = c.getCursor('to'), many = c.somethingSelected();
+    const first = from.line, last = many && to.ch === 0 && to.line > first ? to.line - 1 : to.line;   // a line that is only touched doesn't count
+    const code = inFence(c, first) || inFrontMatter(c, first), unit = code ? codeIndent(c, first) : tabUnit();
+    if (!code && listIndent(c, dir, first, last)) return;
+    if (dir > 0 && !many && !(code && listItem(c.getLine(first)))) return c.replaceSelection(unit);
+    const back = unit === '  ' ? /^(?:\t| {0,2})/ : /^(?:\t| {0,4})/;
+    c.operation(() => {
+      for (let i = first; i <= last; i++) {
+        const t = c.getLine(i);
+        if (dir < 0) c.replaceRange('', { line: i, ch: 0 }, { line: i, ch: back.exec(t)[0].length }, '+input');
+        else if (t.trim() || !many) c.replaceRange(unit, { line: i, ch: 0 }, null, '+input');
+      }
+    });
+  }
+  function enterKey(c) {
+    const p = c.getCursor(), t = c.getLine(p.line), ws = /^\s*/.exec(t)[0].slice(0, p.ch), one = !c.somethingSelected() && c.listSelections().length === 1;
+    if (one && inFence(c, p.line)) {
+      // The editor knows from the language whether the next line is further in, but not how far lines are indented here
+      const unit = codeIndent(c, p.line);
+      return c.operation(() => {
+        c.execCommand('newlineAndIndent');
+        const line = c.getCursor().line, lead = s => /^\s*/.exec(s)[0], above = lead(c.getLine(line - 1)), now = lead(c.getLine(line));
+        const diff = widthOf(now) - widthOf(above), want = diff > 0 ? above + unit : diff === 0 ? above : unit === '\t' ? '\t'.repeat(widthOf(now) / 4) : now;
+        if (want === now) return;
+        c.replaceRange(want, { line, ch: 0 }, { line, ch: now.length }, '+input');
+        c.setCursor({ line, ch: want.length });
+      });
+    }
+    // Tabs at the start of a line stay tabs
+    if (one && ws.includes('\t') && !listItem(t)) return c.replaceSelection('\n' + ws, null, '+input');
+    return c.execCommand('newlineAndIndentContinueMarkdownList');
+  }
+
+  // ---------- Text editor: current line and indentation lines ----------
+  // Line with the cursor: its number is brighter, and it has a background as long as nothing is selected
+  const current = { line: null, back: false };
+  function markCurrentLine() {
+    const line = cm.getLineHandle(cm.getCursor().line), back = !cm.somethingSelected();
+    if (line === current.line && back === current.back) return;
+    if (current.line) { cm.removeLineClass(current.line, 'wrap', 'cm-current'); cm.removeLineClass(current.line, 'background', 'cm-current-back'); }
+    cm.addLineClass(line, 'wrap', 'cm-current');
+    if (back) cm.addLineClass(line, 'background', 'cm-current-back');
+    Object.assign(current, { line, back });
+  }
+  cm.on('cursorActivity', markCurrentLine);
+  markCurrentLine();
+
+  // For every line from … to: where the lines start that it belongs to. “- a”, “  - b”, “    - c” → [], [0], [0, 2].
+  // Other than lines at fixed distances, this is also right for lists and code with two or three spaces
+  function indentGuides(from, to) {
+    const lead = t => widthOf(/^\s*/.exec(t)[0]), out = new Map(), above = [];
+    let i = from, empty = [];
+    for (let n = 0; i > 0 && n < 1000 && /^(\s|$)/.test(cm.getLine(i)); n++) i--;   // back to the last line that isn't indented
+    for (; i < cm.lineCount() && (i <= to || (empty.length && i < to + 200)); i++) {
+      const t = cm.getLine(i);
+      if (!t.trim()) { empty.push(i); continue; }
+      const col = lead(t);
+      while (above.length && above[above.length - 1] >= col) above.pop();
+      for (const e of [...empty, i]) out.set(e, [...above]);   // empty lines belong to what goes on below them
+      empty = [];
+      above.push(col);
+    }
+    return out;
+  }
+  // Width of a text at the start of a line. Code has a font of its own if the editor is formatted
+  const fontWidths = new Map(), ruler = document.createElement('canvas').getContext('2d'), codeProbe = document.createElement('div');
+  codeProbe.className = 'cm-codeline'; codeProbe.style.cssText = 'position: absolute; visibility: hidden';
+  cm.getWrapperElement().append(codeProbe);
+  let fonts = {};   // only valid until the next update, the design or the appearance may change
+  function startWidth(line, text) {
+    const code = !!line.wrapClass?.includes('cm-codeline');
+    const font = fonts[code] ??= (c => `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`)(getComputedStyle(code ? codeProbe : cm.getWrapperElement()));
+    const key = font + '\n' + text;
+    if (!fontWidths.has(key)) { if (fontWidths.size > 500) fontWidths.clear(); ruler.font = font; fontWidths.set(key, ruler.measureText(text).width); }
+    return fontWidths.get(key);
+  }
+  // Long lines that are wrapped go on below the text of the list item, not at the very left
+  cm.on('renderLine', (ed, line, el) => {
+    const m = /^\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/.exec(line.text)[0];
+    if (!m || m === line.text) return;
+    const lead = /^\s*/.exec(m)[0], off = Math.round(startWidth(line, ' '.repeat(Math.min(40, widthOf(lead))) + m.slice(lead.length).replace(/\t/g, ' ')));
+    el.style.paddingLeft = off + 'px'; el.style.textIndent = -off + 'px';
+  });
+  const drawn = new WeakMap();   // element of a line → what is drawn there
+  // The lines are drawn as a background, so they have no gaps, also if a long line is wrapped. Only the lines that are on the page right now
+  function drawGuides() {
+    const view = cm.display.view.filter(v => v.text);
+    if (!view.length || !cm.getWrapperElement().offsetParent) return;
+    const guides = indentGuides(cm.getLineNumber(view[0].line), cm.getLineNumber(view[view.length - 1].line));
+    for (const v of view) {
+      const cols = guides.get(cm.getLineNumber(v.line)) || [], el = v.text;
+      const lines = cols.map(c => `linear-gradient(var(--guide), var(--guide)) ${Math.round(startWidth(v.line, ' '.repeat(c)))}px 0 / 1px 100% no-repeat`).join();
+      if ((drawn.get(el) || '') === lines) continue;
+      el.style.background = lines; drawn.set(el, lines);
+    }
+    fonts = {};
+  }
+  cm.on('update', drawGuides);
+
+  // Selected text shows its spaces as dots and its tabs as arrows, as in VS Code. They are drawn on top of the text and never part of it
+  function showWhitespace(ed) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ws-marks'); svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = '<path class="ws-dots" d=""/><path class="ws-tabs" d=""/>';
+    ed.display.lineSpace.append(svg);
+    const [dotPath, tabPath] = svg.children, n = x => x.toFixed(1);
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
+      let dots = '', tabs = '';
+      if (ed.somethingSelected() && svg.isConnected) for (const v of ed.display.view) {   // only the lines that are on the page right now
+        if (!v.text) continue;
+        const line = ed.getLineNumber(v.line), { text } = v.line, at = ch => ed.charCoords({ line, ch }, 'div');
+        for (const range of ed.listSelections()) {
+          const from = range.from(), to = range.to();
+          if (line < from.line || line > to.line) continue;
+          const start = line === from.line ? from.ch : 0, end = line === to.line ? to.ch : text.length;
+          for (const m of text.slice(start, end).matchAll(/ +|\t/g)) {
+            const ch = start + m.index, len = m[0].length, a = at(ch), y = (a.top + a.bottom) / 2 + 1;
+            if (m[0] === '\t') {
+              const x = a.left + 2, tip = Math.max(x + 3, Math.min(a.right - 3, x + 14));
+              tabs += `M${n(x)} ${n(y)}H${n(tip)}M${n(tip - 3)} ${n(y - 3)}L${n(tip)} ${n(y)}L${n(tip - 3)} ${n(y + 3)}`;
+              continue;
+            }
+            // Several spaces in one row: all of them are equally wide, so the first and the last one are enough
+            const b = len > 1 ? at(ch + len - 1) : a, step = len > 1 && b.top === a.top ? (b.left - a.left) / (len - 1) : 0;
+            for (let i = 0; i < len; i++) {
+              const c = i && !step ? at(ch + i) : a, x = step ? a.left + step * (i + .5) : (c.left + c.right) / 2;
+              dots += `M${n(x)} ${n(step ? y : (c.top + c.bottom) / 2 + 1)}h0`;
+            }
+          }
+        }
+      }
+      if (dotPath.getAttribute('d') !== dots) dotPath.setAttribute('d', dots);
+      if (tabPath.getAttribute('d') !== tabs) tabPath.setAttribute('d', tabs);
+    };
+    const soon = () => { frame ||= requestAnimationFrame(draw); };
+    ed.on('cursorActivity', soon); ed.on('update', soon);
+  }
+  showWhitespace(cm);
 
   // ---------- Toolbar commands ----------
   // They act on the editor that is currently active: main editor or live block
   let liveEd = null;
   const E = () => liveEd || cm;
 
-  // ---------- Emoji suggestions ----------
-  let eh = null; // { ed, from, items, sel, el, keys }
   function emojiMatches(q) {
     if (!q) return EMOJI_POPULAR.map(n => ({ name: n, emoji: EMOJI_MAP.get(n) })).filter(x => x.emoji);
     const a = [], b = [], c = [];
@@ -311,58 +543,132 @@
     a.sort((x, y) => score(x) - score(y)); b.sort((x, y) => score(x) - score(y));
     return [...a, ...b, ...c].slice(0, 8);
   }
-  function closeEmojiHint() {
-    if (!eh) return;
-    eh.ed.removeKeyMap(eh.keys); eh.el.remove(); eh = null;
+  // ---------- Suggestions while typing: emoji after “:”, notes and headings after “[[” ----------
+  // The window is the same for both. kind: who opened it · items: [{ html, pick }]
+  let hint = null; // { kind, ed, from, items, sel, el, keys, foot }
+  function closeHint(kind) {
+    if (!hint || (kind && hint.kind !== kind)) return;
+    hint.ed.removeKeyMap(hint.keys); hint.el.remove(); hint = null;
+  }
+  function showHint(kind, ed, from, items, foot) {
+    if (!items.length) return closeHint(kind);
+    if (!hint || hint.ed !== ed || hint.kind !== kind) {
+      closeHint();
+      const el = document.createElement('div');
+      el.className = 'type-hint ' + kind + '-hint';
+      el.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pickHint(+b.dataset.i); });
+      document.body.appendChild(el);
+      const keys = {
+        Up: () => moveHint(-1), Down: () => moveHint(1),
+        Enter: () => pickHint(hint.sel), Tab: () => pickHint(hint.sel), Esc: () => closeHint(),
+      };
+      ed.addKeyMap(keys);
+      hint = { kind, ed, el, keys };
+    }
+    Object.assign(hint, { from, items, foot, sel: 0 });
+    drawHint();
+  }
+  function drawHint() {
+    const { ed, el, items, from, foot } = hint;
+    el.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === hint.sel ? 'on' : ''}">${x.html}</button>`).join('') + `<div class="eh-foot">${foot}</div>`;
+    const p = ed.cursorCoords(from, 'window');
+    el.style.left = Math.max(6, Math.min(p.left, innerWidth - el.offsetWidth - 10)) + 'px';
+    const below = p.bottom + 6, h = el.offsetHeight;
+    el.style.top = (below + h > innerHeight - 8 ? Math.max(6, p.top - h - 6) : below) + 'px';
+    el.querySelector('.on').scrollIntoView({ block: 'nearest' });
+  }
+  function moveHint(d) { hint.sel = (hint.sel + d + hint.items.length) % hint.items.length; drawHint(); }
+  function pickHint(i) {
+    if (!hint) return;
+    const { ed, from, items } = hint;
+    closeHint();
+    items[i].pick(ed, from);
+    ed.focus();
   }
   function emojiHint(ed, force) {
     const c = ed.getCursor(), before = ed.getLine(c.line).slice(0, c.ch);
     const m = (force ? /()(:([a-z0-9_+\-]*))$/ : /(^|[\s(\[>*_~])(:([a-z0-9_+\-]*))$/).exec(before);
-    if (!m || (!force && m[3].length < 2) || /\bcomment\b/.test(ed.getTokenTypeAt(c) || '')) return closeEmojiHint(); // not in code
-    const items = emojiMatches(m[3]);
-    if (!items.length) return closeEmojiHint();
-    const from = { line: c.line, ch: c.ch - m[2].length };
-    if (!eh || eh.ed !== ed) {
-      closeEmojiHint();
-      const el = document.createElement('div');
-      el.className = 'emoji-hint';
-      el.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pickEmoji(+b.dataset.i); });
-      document.body.appendChild(el);
-      const keys = {
-        Up: () => moveEmoji(-1), Down: () => moveEmoji(1),
-        Enter: () => pickEmoji(eh.sel), Tab: () => pickEmoji(eh.sel), Esc: () => closeEmojiHint(),
-      };
-      ed.addKeyMap(keys);
-      eh = { ed, el, keys };
+    if (!m || (!force && m[3].length < 2) || inCode(ed, c)) return closeHint('emoji');
+    showHint('emoji', ed, { line: c.line, ch: c.ch - m[2].length }, emojiMatches(m[3]).map(x => ({
+      html: `<span class="eh-e">${x.emoji}</span><span class="eh-n">:${esc(x.name)}:</span>`,
+      pick: (ed, from) => ed.replaceRange(x.emoji, from, ed.getCursor(), '+input'),   // the emoji itself – this way every other app can read it too
+    })), tx('↑↓ select · Enter insert · Esc close'));
+  }
+  const inCode = (ed, pos) => /\bcomment\b/.test(ed.getTokenTypeAt(pos) || '');
+
+  // Headings of a text: [{ level, text, link }]. link: what comes after the “#” in a link
+  function headingsOf(text) {
+    const out = [], lines = text.replace(FM_RE, '').split('\n'), seen = new Set(), above = [];
+    let fence = null;
+    for (const t of lines) {
+      const f = t.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+      const m = !fence && t.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/), name = m && headingText(m[2]);
+      if (!name) continue;
+      const level = m[1].length, plain = name.replace(/[[\]|#]+/g, ' ').replace(/\s+/g, ' ').trim(), slug = headingSlug(plain);   // these characters can't be part of a link
+      while (above.length && above[above.length - 1].level >= level) above.pop();
+      // The same heading once more: the one above it says which one is meant
+      if (slug) out.push({ level, text: name, link: seen.has(slug) && above.length ? above[above.length - 1].plain + '#' + plain : plain });
+      seen.add(slug);
+      above.push({ level, plain });
     }
-    Object.assign(eh, { from, items, sel: 0 });
-    drawEmojiHint();
+    return out;
   }
-  function drawEmojiHint() {
-    const { ed, el, items, from } = eh;
-    el.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === eh.sel ? 'on' : ''}"><span class="eh-e">${x.emoji}</span><span class="eh-n">:${esc(x.name)}:</span></button>`).join('')
-      + `<div class="eh-foot">${tx('↑↓ select · Enter insert · Esc close')}</div>`;
-    const p = ed.cursorCoords(from, 'window');
-    el.style.left = Math.min(p.left, innerWidth - 250) + 'px';
-    const below = p.bottom + 6, h = el.offsetHeight;
-    el.style.top = (below + h > innerHeight - 8 ? p.top - h - 6 : below) + 'px';
+  let hintNote = null;   // headings of the note that was asked for last: { path, mtime, heads }
+  async function headingsIn(file) {
+    if (file.path === state.current?.path) return headingsOf(cm.getValue());
+    if (hintNote?.path !== file.path || hintNote.mtime !== file.mtime) hintNote = { path: file.path, mtime: file.mtime, heads: headingsOf((await api('GET', '/api/file?path=' + encodeURIComponent(file.path))).content) };
+    return hintNote.heads;
   }
-  function moveEmoji(d) { eh.sel = (eh.sel + d + eh.items.length) % eh.items.length; drawEmojiHint(); }
-  function pickEmoji(i) {
-    if (!eh) return;
-    const { ed, from, items } = eh, it = items[i];
-    closeEmojiHint();
-    // Insert the emoji itself – this way every other app can read it too
-    ed.replaceRange(it.emoji, from, ed.getCursor(), '+input');
-    ed.focus();
+  // Notes for “[[text”. Private notes are not suggested in shared ones: others would read their names there
+  function noteMatches(q) {
+    const here = state.current?.path || '';
+    let files = state.files.filter(f => f.md && f.path !== here && !/[[\]|]/.test(stripMd(f.path)) && (!isPrivate(f.path) || isPrivate(here)));
+    if (!q) return files.sort((a, b) => b.mtime - a.mtime).slice(0, 8);
+    const score = f => { const n = fuzzyScore(q, stripMd(f.name)); return n >= 300 ? n + 100 : fuzzyScore(q, stripMd(displayPath(f.path))); };
+    return files.map(f => ({ f, s: score(f) })).filter(x => x.s >= 300)   // only whole words or parts of them, not single letters in the right order
+      .sort((a, b) => b.s - a.s || b.f.mtime - a.f.mtime).slice(0, 8).map(x => x.f);
   }
-  function attachEmojiHints(ed) {
+  let noteHintTurn = 0;
+  async function noteHint(ed) {
+    const turn = ++noteHintTurn, c = ed.getCursor(), line = ed.getLine(c.line), m = /\[\[([^[\]|]*)$/.exec(line.slice(0, c.ch));
+    if (!m || ed.somethingSelected() || inCode(ed, c)) return closeHint('note');
+    const q = m[1], from = { line: c.line, ch: c.ch - q.length };
+    // Replaces what is there up to the “]]” or “|”, and continues after the link
+    const pick = text => (ed, from) => {
+      const rest = ed.getLine(from.line).slice(ed.getCursor().ch), old = /^[^[\]|]*(?=\]\]|\|)/.exec(rest), closed = old && rest[old[0].length] === ']';
+      const to = { line: from.line, ch: ed.getCursor().ch + (old ? old[0].length : 0) };
+      ed.replaceRange(text + (old ? '' : ']]'), from, to, '+input');
+      ed.setCursor({ line: from.line, ch: from.ch + text.length + (closed || !old ? 2 : 0) });
+    };
+    const notes = q.startsWith('#') ? [] : noteMatches(q);
+    // “[[Note#”: headings of this note, unless the “#” is part of a name
+    const hash = q.indexOf('#'), file = hash > 0 ? resolveWiki(q.slice(0, hash)) : hash === 0 ? state.files.find(f => f.path === state.current?.path) : null;
+    if (file && !notes.some(f => stripMd(f.name).toLowerCase().startsWith(q.toLowerCase()))) {
+      let heads; try { heads = await headingsIn(file); } catch { heads = []; }
+      if (turn !== noteHintTurn) return;   // someone went on typing in the meantime
+      const words = searchWords(q.slice(hash + 1));
+      return showHint('note', ed, from, heads.filter(h => words.every(w => h.text.toLowerCase().includes(w))).slice(0, 50).map(h => ({
+        html: `<span class="eh-l">H${h.level}</span><span class="eh-t">${highlight(h.text, q.slice(hash + 1))}</span>`, pick: pick(q.slice(0, hash + 1) + h.link),
+      })), tx('↑↓ select · Enter insert · Esc close'));
+    }
+    showHint('note', ed, from, notes.map(f => {
+      const short = stripMd(f.name), dir = displayPath(dirname(f.path));
+      return { html: `<svg><use href="#${isPrivate(f.path) ? 'i-lock' : 'i-file'}"/></svg><span class="eh-t">${highlight(short, q)}</span>${dir ? `<span class="eh-d">${esc(dir)}</span>` : ''}`, pick: pick(wikiNameOf(f.path)) };
+    }), tx('↑↓ select · Enter insert · # heading · Esc close'));
+  }
+  // How a link names a note: with the folder if its name alone leads to another one
+  const wikiNameOf = path => { const short = stripMd(basename(path)); return resolveWiki(short)?.path === path ? short : stripMd(path); };
+
+  function attachHints(ed) {
     ed.on('inputRead', (c, ch) => { if (ch.origin === '+input' || ch.origin === '*compose') emojiHint(c, false); });
-    ed.on('change', (c, ch) => { if (eh && eh.ed === c && ch.origin === '+delete') emojiHint(c, false); });
-    ed.on('cursorActivity', c => { if (eh && eh.ed === c) { const p = c.getCursor(); if (p.line !== eh.from.line || p.ch < eh.from.ch) closeEmojiHint(); } });
-    ed.on('blur', () => setTimeout(() => { if (eh && eh.ed === ed && !ed.hasFocus()) closeEmojiHint(); }, 120));
+    ed.on('change', (c, ch) => { if (hint?.kind === 'emoji' && hint.ed === c && ch.origin === '+delete') emojiHint(c, false); });
+    // The second “[” is added together with the closing brackets, this is not reported as input
+    ed.on('changes', (c, list) => { if (c.hasFocus() && list.some(x => ['+input', '*compose', '+delete'].includes(x.origin))) noteHint(c); });
+    ed.on('cursorActivity', c => { if (hint && hint.ed === c) { const p = c.getCursor(); if (p.line !== hint.from.line || p.ch < hint.from.ch || (hint.kind === 'note' && /[\]|]/.test(c.getLine(p.line).slice(hint.from.ch, p.ch)))) closeHint(); } });
+    ed.on('blur', () => { noteHintTurn++; setTimeout(() => { if (hint && hint.ed === ed && !ed.hasFocus()) closeHint(); }, 120); });
   }
-  attachEmojiHints(cm);
+  attachHints(cm);
   cm.on('cursorActivity', () => { updateHeadLabel(); updateCursorSoon(); });
   function wrap(before, after = before, placeholder = '') {
     const ed = E();
@@ -469,7 +775,20 @@
       ed.setSelection({ line: c.line, ch: start }, { line: c.line, ch: start + 8 });
       ed.focus();
     },
-    wikilink: () => wrap('[[', ']]', tx('note')),
+    due: async () => {
+      const ed = E(), line = ed.getCursor().line, c = ed.cursorCoords(true, 'window');
+      const due = await pickDate({ left: c.left, top: c.top, bottom: c.bottom }, MDN_TASKS.dueOf(ed.getLine(line)));
+      ed.focus();
+      if (due === undefined || !ed.getWrapperElement().isConnected) return;
+      const text = ed.getLine(line), m = TASK_RE.exec(text);
+      ed.replaceRange(m ? m[1] + MDN_TASKS.withDue(m[2], due, dueFormat()) : MDN_TASKS.withDue(text.replace(/^(\s*)(?:(?:[-*+]|\d+[.)])\s+)?/, '$1- [ ] '), due, dueFormat()), { line, ch: 0 }, { line, ch: text.length }, '+input');
+      ed.setCursor({ line, ch: ed.getLine(line).length });
+    },
+    wikilink: () => {
+      const ed = E(), hinted = !ed.somethingSelected() && noteMatches('').length;
+      wrap('[[', ']]', hinted ? '' : tx('note'));
+      if (hinted) noteHint(ed);
+    },
     image: () => openImageDialog(),
     table: () => insertBlock(`${tx('| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |')}\n`, 2, 10),
     codeblock: () => { const ed = E(); const sel = ed.getSelection(); if (sel) { ed.replaceSelection('```\n' + sel + '\n```'); ed.focus(); } else insertBlock('```\n\n```\n', 4); },
@@ -569,6 +888,14 @@
     if (groupLen > 2 && (t.includes('\n') || (/^\s$/.test(t) && /[.!?:;]/.test(before)))) { c.changeGeneration(true); collab.um && collab.um.stopCapturing(); groupLen = 0; }
   });
 
+  // What happens in fn can be undone on its own, in one step
+  function undoStep(fn) {
+    collab.um && collab.um.stopCapturing();
+    cm.changeGeneration(true);
+    cm.operation(fn);
+    cm.changeGeneration(true);
+    collab.um && collab.um.stopCapturing();
+  }
   function historyStep(kind) {
     const um = collab.um;
     if (um) { if (!(kind === 'undo' ? um.undoStack.length : um.redoStack.length)) return; }
@@ -847,6 +1174,26 @@
   // [[#Heading]]: a place in the same note
   const ownHeading = target => (/^#[^\s#]/.test(target.trim()) ? target.trim().slice(1) : '');
 
+  // marked turns tabs at the start of a line into spaces, in code blocks as well. There, they have to stay (also for copying, e.g. a Makefile).
+  // So they are hidden behind another character while it reads the text. Not for diagrams: Mermaid wants spaces
+  const HIDDEN_TAB = '\uE0F9';
+  function hideTabs(src) {
+    if (!src.includes('\t') || !/```|~~~/.test(src)) return src;
+    let fence = '', lead = '', keep = false;
+    return src.split('\n').map(line => {
+      const m = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!fence) { if (m && !(m[2][0] === '`' && m[3].includes('`'))) { [, lead, fence] = m; keep = !/^\s*mermaid\b/i.test(m[3]); } return line; }
+      if (m && m[2].startsWith(fence) && !m[3].trim()) { fence = ''; return line; }
+      return keep && line.startsWith(lead) ? lead + line.slice(lead.length).replace(/^[ \t]+/, x => x.replace(/\t/g, HIDDEN_TAB)) : line;
+    }).join('\n');
+  }
+  const readBlocks = marked.Lexer.prototype.blockTokens;
+  marked.Lexer.prototype.blockTokens = function (src, tokens = [], ...more) {
+    const from = tokens.length, out = readBlocks.call(this, hideTabs(src), tokens, ...more);
+    for (const t of out.slice(from)) for (const k of ['raw', 'text']) if (t[k]?.includes(HIDDEN_TAB)) t[k] = t[k].replaceAll(HIDDEN_TAB, '\t');
+    return out;
+  };
+
   marked.use({
     gfm: true, breaks: false,
     extensions: [{
@@ -861,6 +1208,12 @@
         if (own) return `<a href="#" class="wikilink" data-heading="${esc(own)}">${esc(t.label)}</a>`;
         return `<a href="#" class="wikilink${hit ? '' : ' missing'}" data-wiki="${esc(t.target)}" title="${hit ? esc(hit.path) : tx('Create new note')}">${esc(t.label)}</a>`;
       },
+    }, {
+      // Due date of a task: 📅 2027-01-10 or 10.01.2027. decorate() turns it into a button, outside of tasks it stays as it is
+      name: 'due', level: 'inline',
+      start: src => MDN_TASKS.findDue(src)?.at,
+      tokenizer(src) { const d = MDN_TASKS.findDue(src); if (d && !d.at && d.due) return { type: 'due', raw: d.raw, due: d.due }; },
+      renderer: t => `<span class="due-raw" data-due="${t.due}">${esc(t.raw)}</span>`,
     }, {
       name: 'hashtag', level: 'inline',
       start(src) { const m = src.match(/(^|[\s(])#[\p{L}\p{N}_]/u); return m ? m.index + m[1].length : undefined; },
@@ -1153,6 +1506,8 @@
     }).join('') + '</dl>';
   }
 
+  // Heading as it is shown, without the characters of Markdown
+  const headingText = raw => raw.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => EMOJI_MAP.get(k) || x).trim();
   const headingSlug = text => text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
   // Post-processing of rendered Markdown (images, links, tasks)
@@ -1193,6 +1548,9 @@
         const span = document.createElement('span');
         while (cb.nextSibling) span.appendChild(cb.nextSibling);
         cb.parentNode.appendChild(span);
+        // The first date in the task itself, not one of a task below it
+        const due = [...li.querySelectorAll('.due-raw')].find(d => d.closest('li') === li);
+        if (due) due.outerHTML = dueChip(due.dataset.due, { done: cb.checked });
       }
     });
   }
@@ -1467,7 +1825,7 @@
   window.addEventListener('resize', closeCtx);
   document.addEventListener('scroll', closeCtxOnScroll, true);
 
-  const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : tx('Ctrl+');
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform), MOD = IS_MAC ? '⌘' : tx('Ctrl+');
   function insertCalloutType(type, label) {
     const ed = E(), sel = ed.getSelection();
     if (sel) { ed.replaceSelection(`> [!${type}] ${label}\n` + sel.split('\n').map(l => '> ' + l).join('\n')); ed.focus(); }
@@ -1483,6 +1841,7 @@
         try { const t = await navigator.clipboard.readText(); ed.replaceSelection(t); ed.focus(); }
         catch { ed.focus(); toast(tx`The browser doesn’t allow pasting here – please use ${MOD}V instead.`); }
       } },
+      ...(live ? [] : [{ icon: 'i-search', label: tx('Find and replace'), kbd: MOD + 'F', action: () => openFind() }]),
       '-',
       { icon: 'i-bold', label: tx('Bold'), kbd: MOD + 'B', action: run('bold') },
       { icon: 'i-italic', label: tx('Italic'), kbd: MOD + 'I', action: run('italic') },
@@ -1497,6 +1856,7 @@
         { icon: 'i-list', label: tx('Bullet list'), action: run('ul') },
         { icon: 'i-olist', label: tx('Numbered list'), action: run('ol') },
         { icon: 'i-check', label: tx('To do'), action: run('task') },
+        { icon: 'i-calendar', label: tx('Due date …'), action: run('due') },
         { icon: 'i-quote', label: tx('Quote'), action: run('quote') },
       ] },
       { icon: 'i-plus', label: tx('Insert¦menu'), sub: [
@@ -1618,7 +1978,7 @@
   // ---------- Right-click on the toolbar: help for that item ----------
   const CMD_HELP = {
     headmenu: 'headings', bold: 'emphasis', italic: 'emphasis', code: 'emphasis', ul: 'lists', ol: 'lists', quote: 'quote',
-    link: 'links', image: 'images', codeblock: 'code', hr: 'hr', strike: 'strike', task: 'tasks', table: 'tables',
+    link: 'links', image: 'images', codeblock: 'code', hr: 'hr', strike: 'strike', task: 'tasks', due: 'tasks', table: 'tables',
     callout: 'callouts', footnote: 'footnotes', diagram: 'mermaid', math: 'math', emoji: 'emoji',
     wikilink: 'wikilinks', spoiler: 'spoiler', comment: 'comments',
   };
@@ -2060,7 +2420,7 @@
     el.classList.remove('lv-empty');
     const ed = CodeMirror(el, {
       value, mode: 'mdnotes', lineWrapping: true, viewportMargin: Infinity,
-      autoCloseBrackets: { pairs: '()[]{}``**', explode: '' }, indentUnit: 2, tabSize: 2,
+      autoCloseBrackets: { pairs: '()[]{}``**', explode: '' }, indentUnit: 4, tabSize: 4,
       spellcheck: true, inputStyle: 'contenteditable', undoDepth: 1,
       extraKeys: {
         Enter: c => {
@@ -2070,10 +2430,10 @@
             splitLiveBlock(); // immediately, so that characters typed quickly end up in the new paragraph too
             return;
           }
-          return c.execCommand('newlineAndIndentContinueMarkdownList');
+          return enterKey(c);
         },
-        Tab: c => c.somethingSelected() ? c.indentSelection('add') : listIndent(c, 1) || c.replaceSelection('  '),
-        'Shift-Tab': c => c.somethingSelected() ? c.indentSelection('subtract') : listIndent(c, -1),
+        Tab: c => tabKey(c, 1),
+        'Shift-Tab': c => tabKey(c, -1),
         Esc: () => finishLiveEdit(),
         'Ctrl-Z': () => undoSoon(), 'Cmd-Z': () => undoSoon(),
         'Ctrl-Y': () => redoSoon(), 'Shift-Ctrl-Z': () => redoSoon(), 'Shift-Cmd-Z': () => redoSoon(),
@@ -2094,7 +2454,7 @@
     ed.on('cursorActivity', presenceAtCursor);
     ed.on('cursorActivity', updateHeadLabel);
     ed.on('cursorActivity', updateCursorSoon);
-    attachEmojiHints(ed);
+    attachHints(ed); followIndent(ed); showWhitespace(ed);
     ed.on('contextmenu', editorContextMenu);
     // Every change in the block is transferred to the main text directly (-> autosave, shared history)
     ed.on('change', (c, ch) => {
@@ -2171,7 +2531,7 @@
 
   document.addEventListener('mousedown', e => {
     if (!liveEdit) return;
-    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints, .video-box')) return;
+    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .type-hint, .date-pop, .video-box')) return;
     if (e.target.closest('.lv-block, #liveAdd')) return; // handled in the click handler
     finishLiveEdit();
   });
@@ -2214,6 +2574,8 @@
     }
     const anchor = e.target.closest('a[data-anchor]');
     if (anchor) { e.preventDefault(); scrollToHeading(anchor.dataset.anchor); return true; }
+    const chip = e.target.closest('button.due'), box = chip?.closest('li')?.querySelector('input[data-line]');
+    if (chip) { e.preventDefault(); if (box && canWrite()) { if (liveEdit) finishLiveEdit(false); askDue(chip, +box.dataset.line); } return true; }
     const cb = e.target.closest('input[type=checkbox]');
     if (cb && !canWrite()) { e.preventDefault(); return true; }
     if (cb && cb.dataset.line !== undefined) {
@@ -2289,6 +2651,202 @@
     const dir = note.includes('/') ? '' : dirname(state.current?.path || '');
     await createNote(joinPath(dir, note));
   }
+
+  // ---------- Find and replace (Text and Split) ----------
+  // The editor only has the lines around the visible ones on the page, so the search of the browser doesn't find the others.
+  // In Read and Live, the whole note is on the page. There, Ctrl+F stays the search of the browser.
+  // matches: [{ from, to, m }], m: result of the regular expression · marks: only for matches that go over several lines
+  const find = { el: $('#find'), text: $('#findText'), matches: [], re: null, bad: false, overlay: null, marks: [], mark: null, start: null };
+  const canFind = () => !!state.current && (state.view === 'edit' || state.view === 'split');
+  const findOption = id => $(id).getAttribute('aria-pressed') === 'true';   // '#findCase', '#findWord', '#findRegex'
+  const plainRe = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  // First match that starts at pos or later
+  function matchFrom(pos) {
+    let a = 0, b = find.matches.length;
+    while (a < b) { const m = (a + b) >> 1; if (CodeMirror.cmpPos(find.matches[m].from, pos) < 0) a = m + 1; else b = m; }
+    return a;
+  }
+  // Number of the match that is selected, otherwise -1
+  function selectedMatch() {
+    const from = cm.getCursor('from'), i = matchFrom(from), m = find.matches[i];
+    return m && !CodeMirror.cmpPos(m.from, from) && !CodeMirror.cmpPos(m.to, cm.getCursor('to')) ? i : -1;
+  }
+  function collectMatches() {
+    const out = [], re = find.re;
+    for (const m of find.marks) m.clear();
+    find.marks = [];
+    if (re?.multiline) {
+      // With “\n” in the pattern: search the whole text. The matches come in order, so the line only ever goes up
+      let line = 0, start = 0;
+      const pos = i => { for (let end; i > (end = start + cm.getLine(line).length); line++) start = end + 1; return CodeMirror.Pos(line, i - start); };
+      for (const m of cm.getValue().matchAll(re)) out.push({ from: pos(m.index), to: pos(m.index + m[0].length), m });
+      cm.operation(() => { find.marks = out.slice(0, 500).map(x => cm.markText(x.from, x.to, { className: 'cm-searching' })); });
+    } else if (re) for (let line = 0; line < cm.lineCount(); line++) {
+      for (const m of cm.getLine(line).matchAll(re)) out.push({ from: CodeMirror.Pos(line, m.index), to: CodeMirror.Pos(line, m.index + m[0].length), m });
+    }
+    find.matches = out;
+  }
+  // What a match is replaced with. With a regular expression: $1, $2 … and $<name> are its groups, $0 and $& the whole match, \n and \t as usual
+  function replacementFor(m) {
+    const text = $('#findWith').value;
+    if (!findOption('#findRegex')) return text;
+    return text.replace(/\$(?:([$&])|(\d{1,2})|<([^>]+)>)|\\([nt\\])/g, (all, sign, num, name, esc) => {
+      if (esc) return { n: '\n', t: '\t', '\\': '\\' }[esc];
+      if (sign) return sign === '$' ? '$' : m[0];
+      if (name) return m.groups && name in m.groups ? m.groups[name] ?? '' : all;
+      if (+num < m.length) return m[+num] ?? '';
+      return +num[0] < m.length ? (m[+num[0]] ?? '') + num.slice(1) : all;   // “$12” with only a few groups: $1 and a 2
+    });
+  }
+  function drawFind() {
+    if (find.el.hidden) return;
+    const n = find.matches.length, i = selectedMatch(), m = find.matches[i];
+    find.mark?.clear();
+    find.mark = m ? cm.markText(m.from, m.to, { className: 'find-now' }) : null;
+    $('#findCount').textContent = find.bad ? tx('Invalid pattern') : !find.re ? '' : !n ? tx('No results') : i < 0 ? tx`${n} found` : tx`${i + 1} of ${n}`;
+    find.el.classList.toggle('none', find.bad || (!!find.re && !n));
+    for (const id of ['#findPrev', '#findNext', '#findOne', '#findAll']) $(id).setAttribute('aria-disabled', !n);   // not “disabled”: the focus would be lost, and Esc with it
+  }
+  // New search text or other options: mark all matches, go to the first one from the place where the search began
+  function runFind(jump = true) {
+    const q = find.text.value;
+    if (find.overlay) cm.removeOverlay(find.overlay);
+    find.overlay = null;
+    const regex = findOption('#findRegex'), flags = 'gu' + (findOption('#findCase') ? '' : 'i') + (regex && /\\n/.test(q) ? 'm' : '');
+    let source = regex ? q : plainRe(q);
+    find.re = null; find.bad = false;
+    if (q) try {
+      new RegExp(source, flags);   // has to be valid on its own, before something is added
+      // Whole words: no letter or digit next to the match. An end that isn't a letter itself, e.g. “(x)”, may be next to anything
+      const letter = '[\\p{L}\\p{M}\\p{N}_]';
+      if (findOption('#findWord')) source = `(?:(?<!${letter})|(?!${letter}))(?:${source})(?:(?!${letter})|(?<!${letter}))`;
+      find.re = new RegExp(source, flags);
+    } catch { find.bad = true; }
+    if (find.re && !find.re.multiline) {
+      const re = new RegExp(find.re);
+      find.overlay = { token(stream) {
+        re.lastIndex = stream.pos;
+        let m;
+        while ((m = re.exec(stream.string)) && !m[0]) re.lastIndex++;   // e.g. “^”: found, but there is nothing to mark
+        if (!m) return void stream.skipToEnd();
+        if (m.index > stream.pos) { stream.pos = m.index; return; }
+        stream.pos += m[0].length;
+        return 'searching';
+      } };
+      cm.addOverlay(find.overlay);
+    }
+    collectMatches();
+    if (jump && find.matches.length) goToMatch(matchFrom(find.start) % find.matches.length); else drawFind();
+  }
+  function goToMatch(i) {
+    const { from, to } = find.matches[i];
+    for (const m of cm.findMarksAt(to)) if (m.__isFold) m.clear();
+    cm.setSelection(from, to, { scroll: false });
+    cm.scrollIntoView({ from, to }, 110);   // not below the search bar
+    drawFind();
+  }
+  function findNext(dir) {
+    collectMatches();
+    const n = find.matches.length;
+    if (!n) return drawFind();
+    const i = matchFrom(cm.getCursor('from')), on = selectedMatch() >= 0;
+    goToMatch(dir > 0 ? (on ? i + 1 : i) % n : (i - 1 + n) % n);
+    find.start = cm.getCursor('from');
+  }
+  function replaceOne() {
+    collectMatches();
+    const m = find.matches[selectedMatch()];
+    if (!m || !canWrite()) return findNext(1);
+    undoStep(() => {
+      const text = replacementFor(m.m), at = cm.indexFromPos(m.from);
+      cm.replaceRange(text, m.from, m.to, 'replace');
+      cm.setCursor(cm.posFromIndex(at + text.length));
+    });
+    findNext(1);
+  }
+  function replaceAll() {
+    collectMatches();
+    const n = find.matches.length;
+    if (!n || !canWrite()) return;
+    undoStep(() => {
+      // One change per line, from the bottom up: the places further up stay right
+      for (let i = n - 1; i >= 0;) {
+        const { to, m } = find.matches[i];
+        let { from } = find.matches[i], text = replacementFor(m);
+        for (i--; i >= 0 && find.matches[i].to.line === from.line; i--) {
+          const before = find.matches[i];
+          text = replacementFor(before.m) + cm.getRange(before.to, from) + text;
+          from = before.from;
+        }
+        cm.replaceRange(text, from, to, 'replace');
+      }
+    });
+    collectMatches(); drawFind();
+    toast(n === 1 ? tx('1 match replaced') : tx`${n} matches replaced`);
+  }
+  // As long as the bar is open, there is room for it above the text. Otherwise, it would cover matches in the first lines
+  function findRoom() {
+    const pane = $('#editorPane'), lines = cm.getWrapperElement().querySelector('.CodeMirror-lines'), room = () => parseFloat(getComputedStyle(lines).paddingTop);
+    const before = room(), scroll = cm.getScrollInfo().top, need = find.el.hidden ? 0 : find.el.offsetTop + find.el.offsetHeight + 12;
+    pane.classList.remove('finding');
+    if (need > room()) { pane.style.setProperty('--find-room', need + 'px'); pane.classList.add('finding'); }
+    if (room() === before) return;
+    cm.refresh();
+    if (scroll) cm.scrollTo(null, scroll + room() - before);   // the visible text stays where it is
+  }
+  function showReplace(on) {
+    $('#findReplace').hidden = !on;
+    $('#findMore').setAttribute('aria-expanded', on);
+    findRoom();
+  }
+  function openFind(replace = false) {
+    if (!canFind()) return;
+    const sel = cm.getSelection();
+    if (find.el.hidden || cm.hasFocus()) {
+      if (sel && !sel.includes('\n') && sel.length <= 200) find.text.value = findOption('#findRegex') ? plainRe(sel) : sel;
+      find.start = cm.getCursor('from');
+    }
+    find.el.hidden = false;
+    showReplace(replace || !$('#findReplace').hidden);
+    runFind(!!find.text.value);
+    find.text.focus(); find.text.select();
+  }
+  function closeFind(focus = true) {
+    if (find.el.hidden) return;
+    find.el.hidden = true;
+    find.mark?.clear(); find.mark = null;
+    for (const m of find.marks) m.clear();
+    find.marks = [];
+    if (find.overlay) cm.removeOverlay(find.overlay);
+    find.overlay = find.re = null; find.matches = [];
+    findRoom();
+    if (focus) cm.focus();
+  }
+  find.text.addEventListener('input', () => runFind());
+  find.el.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    // As in VS Code. On a Mac, Alt turns the letters into other characters, so look at the key itself as well
+    const option = e.altKey && !e.ctrlKey && !e.metaKey && { c: '#findCase', w: '#findWord', r: '#findRegex' }[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase()];
+    if (option) { e.preventDefault(); toggleFind(option); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+    else if (e.key === 'Enter' && e.target === find.text) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Enter' && e.target === $('#findWith')) { e.preventDefault(); replaceOne(); }
+  });
+  $('#findNext').addEventListener('click', () => findNext(1));
+  $('#findPrev').addEventListener('click', () => findNext(-1));
+  $('#findOne').addEventListener('click', replaceOne);
+  $('#findAll').addEventListener('click', replaceAll);
+  $('#findClose').addEventListener('click', () => closeFind());
+  $('#findMore').addEventListener('click', () => { showReplace($('#findReplace').hidden); (($('#findReplace').hidden || !find.text.value) ? find.text : $('#findWith')).focus(); });
+  const toggleFind = id => { $(id).setAttribute('aria-pressed', !findOption(id)); runFind(); };
+  for (const id of ['#findCase', '#findWord', '#findRegex']) $(id).addEventListener('click', () => toggleFind(id));
+  // Someone writes: the matches are somewhere else now
+  cm.on('changes', () => { if (!find.el.hidden) { collectMatches(); drawFind(); } });
+  cm.on('cursorActivity', () => {
+    if (find.el.hidden) return;
+    if (cm.hasFocus()) find.start = cm.getCursor('from');   // someone clicked into the text: the next search begins there
+    if (find.re) drawFind();
+  });
 
   const countWords = t => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
   function updateStats(text) {
@@ -2525,6 +3083,7 @@
       markActive();
       revealInTree(r.path);
       setRailActive();
+      updatePageArea();   // right away, otherwise the sheet would have the wrong width for a moment
       document.title = stripMd(basename(r.path)) + ' – MD Notes';
       closeSidebarMobile();
       if (line) jumpTo(line);
@@ -2548,9 +3107,13 @@
     }, 30);
   }
 
-  function showEmpty() {
+  // Without an open note: the home page or the page with all tasks (#/tasks – paths of notes always end with .md)
+  function showEmpty(page = 'home') {
     openTurn++;
+    state.page = page;
+    $('#app').classList.toggle('page-tasks', page === 'tasks');
     if (liveEdit) finishLiveEdit(false);
+    closeFind(false);
     stopCollab();
     state.current = null; state.dirty = false;
     $('#app').classList.add('no-file');
@@ -2559,18 +3122,20 @@
     $('#crumbs').innerHTML = '';
     setSaveState('', '');
     $('#stats').textContent = '';
-    document.title = 'MD Notes';
-    if (location.hash && location.hash !== '#/') history.pushState(null, '', location.pathname + '#/');
+    document.title = page === 'tasks' ? `${tx('Tasks')} – MD Notes` : 'MD Notes';
+    const hash = page === 'tasks' ? '#/tasks' : '#/';
+    if (location.hash !== hash && (location.hash || page === 'tasks')) history.pushState(null, '', location.pathname + hash);
     markActive();
     setRailActive();
     loadOverview();
   }
-  const showHome = async () => { if (state.dirty) await save(); showEmpty(); closePanelMobile(); };
+  const leaveNote = async page => { if (state.dirty) await save(); showEmpty(page); closePanelMobile(); };
+  const showHome = () => leaveNote('home');
 
   window.addEventListener('popstate', () => {
     const p = safeDecode(location.hash.slice(2));
-    if (!p && !state.current) return;
-    if (p) openFile(p); else if (state.current) showEmpty();
+    const page = p === 'tasks' ? 'tasks' : 'home';
+    if (p && p !== 'tasks') openFile(p); else if (state.current || state.page !== page) showEmpty(page);
   });
 
   // ---------- Breadcrumbs + rename the title ----------
@@ -2864,9 +3429,7 @@
     if (!state.current || type === 'dir') return null;
     if (/\.md$/i.test(path)) {
       // Note → wiki link; with the folder if several notes have the same name, so that the link is unambiguous
-      const short = stripMd(basename(path));
-      const hit = resolveWiki(short);
-      return `[[${hit && hit.path === path ? short : stripMd(path)}]]`;
+      return `[[${wikiNameOf(path)}]]`;
     }
     const rel = encPath(relativePath(dirname(state.current.path), path)).replace(/%2F/g, '/');
     const name = basename(path).replace(/\.[^.]+$/, '');
@@ -3530,6 +4093,7 @@
   // ---------- View & theme ----------
   function setView(v, { render = true } = {}) {
     if (liveEdit) finishLiveEdit(false);
+    if (v !== 'edit' && v !== 'split') closeFind(false);
     if (v !== 'preview' && !canWrite()) v = 'preview';
     if (v === 'split' && innerWidth < 860) v = 'edit';
     state.view = v;
@@ -3643,6 +4207,32 @@
     b.title = on ? tx('Long lines in code blocks are wrapped – click to show them on one line') : tx('Long lines in code blocks stay on one line – click to wrap them');
     requestAnimationFrame(updatePageArea);
   }
+  // What the Tab key writes. Lists and code that are already indented go on as they are
+  const TAB_KEYS = [{ id: 'tab', name: tx('Tab') }, { id: 'spaces', name: tx('4 spaces') }];
+  const currentTabKey = () => (document.documentElement.dataset.tabkey === 'spaces' ? 'spaces' : 'tab');
+  function setTabKey(id, save = false) {
+    document.documentElement.dataset.tabkey = id === 'spaces' ? 'spaces' : 'tab';
+    try { localStorage.setItem('mdn-tabkey', currentTabKey()); } catch {}
+    if (save) savePrefs({ tabKey: currentTabKey() });
+    $('#tabKeyLabel').textContent = TAB_KEYS.find(x => x.id === currentTabKey()).name;
+  }
+  setTabKey((() => { try { return localStorage.getItem('mdn-tabkey'); } catch { return 'tab'; } })());
+  $('#btnTabKey').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
+  $('#btnTabKey').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    showMenu(r.right, r.top - 6, [{ title: tx('The Tab key writes') },
+      ...TAB_KEYS.map(x => ({ icon: x.id === currentTabKey() ? 'i-check' : 'i-none', label: x.name, action: () => setTabKey(x.id, true) }))], { above: true, alignRight: true });
+  });
+  // How a due date is written that is chosen in the calendar
+  const dueFormat = () => { const f = store.get('dueFormat', 'iso'); return MDN_TASKS.FORMATS.includes(f) ? f : 'iso'; };
+  const setDueFormat = (f, save = false) => { store.set('dueFormat', f); if (save) savePrefs({ dueFormat: f }); };
+  // Dividing line between the line numbers and the text (Text and Split)
+  const gutterLine = () => document.documentElement.dataset.gutter !== 'plain';
+  function setGutterLine(on) {
+    document.documentElement.dataset.gutter = on ? 'line' : 'plain';
+    try { localStorage.setItem('mdn-gutter', on ? 'line' : 'plain'); } catch {}
+  }
+  setGutterLine((() => { try { return localStorage.getItem('mdn-gutter') !== 'plain'; } catch { return true; } })());
   $('#btnCodeWrap').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
   $('#btnCodeWrap').addEventListener('click', () => setCodeWrap(!currentCodeWrap(), true));
   setCodeWrap((() => { try { return localStorage.getItem('mdn-codewrap') === 'on'; } catch { return false; } })());
@@ -3651,6 +4241,7 @@
   function setVersionShown(on) {
     const b = $('#btnVersion'), v = state.auth?.version;
     versionOn = on;
+    store.set('version', on && v ? 'v' + v : '');   // for the next start, see index.html
     b.hidden = !on || !v;
     b.textContent = v ? 'v' + v : '';
   }
@@ -3754,6 +4345,9 @@
     if (prefs.width && prefs.width !== currentWidth()) setWidth(prefs.width);
     if (prefs.toc && prefs.toc !== currentToc()) setToc(prefs.toc);
     if (typeof prefs.codeWrap === 'boolean' && prefs.codeWrap !== currentCodeWrap()) setCodeWrap(prefs.codeWrap);
+    if (typeof prefs.gutterLine === 'boolean') setGutterLine(prefs.gutterLine);
+    if (prefs.tabKey && prefs.tabKey !== currentTabKey()) setTabKey(prefs.tabKey);
+    if (prefs.dueFormat) setDueFormat(prefs.dueFormat);
     if (prefs.design && prefs.design !== currentDesign()) { setDesign(prefs.design); changed = true; }
     if (prefs.theme && prefs.theme !== document.documentElement.dataset.theme) { setTheme(prefs.theme); changed = true; }
     if (changed) rerenderDiagrams();
@@ -3770,7 +4364,7 @@
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), version: versionOn };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), tab: currentTabKey(), due: dueFormat(), version: versionOn };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -3815,10 +4409,19 @@
           <small class="dz-toc-note">${tx('Applies to Narrow, Normal and Wide – with “Full width” it is always collapsed.</small>')}</div>
         <div class="dz-sec">${tx('Appearance while editing')}</div>
         <div class="dz-es-wrap">${styleRow('ed', tx('Text editor'), edStyle)}${styleRow('live', 'Live', liveStyle)}</div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-olist"/></svg>${tx('Line numbers')}</span>
+          <div class="seg dz-toc-seg dz-gutter-seg"><button type="button" data-gutter-line="on">${tx('With a dividing line')}</button><button type="button" data-gutter-line="off">${tx('Without a line')}</button></div>
+          <small class="dz-toc-note">${tx('Applies to Text and Split.')}</small></div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-tab"/></svg>${tx('The Tab key writes')}</span>
+          <div class="seg dz-toc-seg dz-tab-seg">${TAB_KEYS.map(x => `<button type="button" data-tab-key="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+          <small class="dz-toc-note">${tx('Lists and code blocks that are already indented go on as they are. In YAML, it is always spaces.')}</small></div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-calendar"/></svg>${tx('The calendar writes due dates as')}</span>
+          <div class="seg dz-toc-seg dz-due-seg">${MDN_TASKS.FORMATS.map(f => `<button type="button" data-due-format="${f}">${MDN_TASKS.writeDay('2027-01-31', f)}</button>`).join('')}</div>
+          <small class="dz-toc-note">${tx('Typed dates are understood in every one of these ways. The plugin “Tasks” for Obsidian only understands the first one.')}</small></div>
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
           <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setVersionShown(before.version); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setTabKey(before.tab); setDueFormat(before.due); setVersionShown(before.version); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -3847,6 +4450,15 @@
     const paintWrap = () => m.box.querySelectorAll('[data-wrap]').forEach(b => b.classList.toggle('on', b.dataset.wrap === (currentCodeWrap() ? 'on' : 'off')));
     paintWrap();
     m.box.querySelector('.dz-wrap-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setCodeWrap(b.dataset.wrap === 'on'); paintWrap(); };
+    const paintGutter = () => m.box.querySelectorAll('[data-gutter-line]').forEach(b => b.classList.toggle('on', b.dataset.gutterLine === (gutterLine() ? 'on' : 'off')));
+    paintGutter();
+    m.box.querySelector('.dz-gutter-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setGutterLine(b.dataset.gutterLine === 'on'); paintGutter(); };
+    const paintTab = () => m.box.querySelectorAll('[data-tab-key]').forEach(b => b.classList.toggle('on', b.dataset.tabKey === currentTabKey()));
+    paintTab();
+    m.box.querySelector('.dz-tab-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTabKey(b.dataset.tabKey); paintTab(); };
+    const paintDue = () => m.box.querySelectorAll('[data-due-format]').forEach(b => b.classList.toggle('on', b.dataset.dueFormat === dueFormat()));
+    paintDue();
+    m.box.querySelector('.dz-due-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setDueFormat(b.dataset.dueFormat); paintDue(); };
     const paintVersion = () => m.box.querySelectorAll('[data-version]').forEach(b => b.classList.toggle('on', b.dataset.version === (versionOn ? 'on' : 'off')));
     paintVersion();
     m.box.querySelector('.dz-version-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setVersionShown(b.dataset.version === 'on'); paintVersion(); };
@@ -3875,7 +4487,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), showVersion: versionOn });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), tabKey: currentTabKey(), dueFormat: dueFormat(), showVersion: versionOn });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };
@@ -3888,6 +4500,7 @@
     const items = [
       { icon: 'i-focus', label: $('#app').classList.contains('focus') ? tx('Leave focus mode') : tx('Focus mode (Ctrl+.)'), action: () => toggleFocus() },
     ];
+    if (canFind()) items.push({ icon: 'i-search', label: tx('Find and replace'), action: () => openFind() });
     // Without the status bar (reading, viewers, phone) its switch is here
     if (state.current && state.view !== 'edit' && !$('#statusbar').offsetParent)
       items.push({ icon: 'i-wrap', label: currentCodeWrap() ? tx('Don’t wrap long lines in code blocks') : tx('Wrap long lines in code blocks'), action: () => setCodeWrap(!currentCodeWrap(), true) });
@@ -4270,8 +4883,8 @@
     const m = modal({ title: tx('Trash'), wide: true, body: `<div class="h-empty">${tx('Loading…')}</div>`, foot: `<button class="btn danger" data-empty>${tx('Empty trash')}</button>` });
     const emptyBtn = m.box.querySelector('[data-empty]');
     const load = async () => {
-      let items;
-      try { ({ items } = await api('GET', '/api/trash')); } catch (e) { m.box.querySelector('.m-body').innerHTML = `<div class="m-err">${esc(e.message)}</div>`; return; }
+      let items, days;
+      try { ({ items, days } = await api('GET', '/api/trash')); } catch (e) { m.box.querySelector('.m-body').innerHTML = `<div class="m-err">${esc(e.message)}</div>`; return; }
       emptyBtn.hidden = !items.length;
       m.box.querySelector('.m-body').innerHTML = items.length ? `<div class="trash-list">${items.map((it, i) => `
         <div class="trash-row" data-i="${i}"><svg><use href="#${it.dir ? 'i-folder' : /\.md$/i.test(it.path) ? 'i-file' : 'i-attach'}"/></svg>
@@ -4279,7 +4892,7 @@
           <span>${tx`${esc(displayDir(it.path))} · deleted ${esc(it.time ? relTime(it.time) : '')}${it.by ? tx` by ${esc(it.by)}` : ''}`}</span></div>
           <button class="btn" data-restore><svg style="width:15px;height:15px;vertical-align:-3px;margin-right:4px"><use href="#i-restore"/></svg>${tx('Restore')}</button>
           <button class="icon-btn" data-purge title="${tx('Delete forever')}"><svg><use href="#i-trash"/></svg></button></div>`).join('')}</div>
-          <p class="trash-note">${tx('Deleted files are in the hidden folder <code>.trash</code> of your notes folder. You can also find older versions in the Git history.')}</p>`
+          <p class="trash-note">${days ? `${days === 1 ? tx('After one day in the trash, files are deleted forever.') : tx`After ${days} days in the trash, files are deleted forever.`} ` : ''}${tx('Deleted files are in the hidden folder <code>.trash</code> of your notes folder. You can also find older versions in the Git history.')}</p>`
         : `<div class="trash-empty"><svg><use href="#i-trash"/></svg>${tx('The trash is empty.')}</div>`;
       m.box.querySelectorAll('.trash-row').forEach(row => {
         const it = items[+row.dataset.i];
@@ -4336,11 +4949,12 @@
 
   // ---------- Keyboard shortcuts ----------
   document.addEventListener('keydown', e => {
-    const mod = e.ctrlKey || e.metaKey;
+    const mod = e.ctrlKey || e.metaKey, free = $('#dialog').hidden && $('#modal').hidden && $('#history').hidden && $('#palette').hidden;
+    if (!find.el.hidden && free && (e.key === 'F3' || (mod && e.key.toLowerCase() === 'g'))) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); return; }
     if (!mod) {
       // Esc leaves focus mode – but not if Esc is currently closing a live block or a window
       if (e.key === 'Escape' && $('#app').classList.contains('focus') && !liveEdit && !e.target.closest('.CodeMirror, input, textarea')
-        && $('#dialog').hidden && $('#modal').hidden && $('#history').hidden && $('#palette').hidden) toggleFocus(false);
+        && free) toggleFocus(false);
       return;
     }
     const k = e.key.toLowerCase();
@@ -4350,6 +4964,8 @@
       if (k === 'y' || e.shiftKey) doRedo(); else doUndo();
       return;
     }
+    // Ctrl+H deletes a character on a Mac, ⌘H hides the app – there, it is ⌥⌘F
+    if (canFind() && free && !e.shiftKey && (e.code === 'KeyF' || k === 'f' || (k === 'h' && !IS_MAC))) { e.preventDefault(); openFind(k === 'h' || e.altKey); return; }
     if (k === 'f' && e.shiftKey) { e.preventDefault(); openPanel('search', true); return; }
     if (k === 's') { e.preventDefault(); save(true); }
     else if (k === 'k' || (k === 'p' && !e.shiftKey)) { e.preventDefault(); pal.el.hidden ? openPalette() : closePalette(); }
@@ -4389,7 +5005,7 @@
       if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
       const m = !fence && t.match(/^\s{0,3}(#{1,3})\s+(.*?)\s*#*\s*$/);
       if (!m) continue;
-      const text = m[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').replace(/:([a-z0-9_+-]+):/g, (x, k) => EMOJI_MAP.get(k) || x).trim();
+      const text = headingText(m[2]);
       if (!text) continue;
       const line = i;
       out.push({ tagName: 'H' + m[1].length, id: 'src-' + line, textContent: text, line,
@@ -4574,7 +5190,7 @@
   function setRailActive() {
     $$('.rail-btn[data-rail]').forEach(b => {
       const r = b.dataset.rail;
-      if (r === 'home') { b.classList.toggle('here', !state.current && !(isMobile() && $('#app').classList.contains('pn-open'))); return; }
+      if (r === 'home' || r === 'tasks') { b.classList.toggle('here', !state.current && state.page === r && !(isMobile() && $('#app').classList.contains('pn-open'))); return; }
       b.classList.toggle('on', r === state.panel && (!isMobile() || $('#app').classList.contains('pn-open')));
     });
   }
@@ -4604,6 +5220,7 @@
     const b = e.target.closest('[data-rail]');
     if (!b) return;
     if (b.dataset.rail === 'home') return showHome();
+    if (b.dataset.rail === 'tasks') return showTasks();
     openPanel(b.dataset.rail);
   });
   $('#railLogo').addEventListener('click', () => showHome());
@@ -4638,15 +5255,13 @@
 
   // ---------- Home page (dashboard) & open comments ----------
   let overview = null;
-  const TASKS = 8, MORE_TASKS = 200;   // tasks on the home page, and how many a click on “more” adds
-  let taskLimit = TASKS, overviewTurn = 0;
   async function loadOverview() {
-    const turn = ++overviewTurn;
-    let o; try { o = await api('GET', '/api/dashboard?tasks=' + taskLimit); } catch { return; }
-    if (turn !== overviewTurn) return;   // a later request is already on its way, maybe with more tasks
-    overview = o;
+    const onTasks = !state.current && state.page === 'tasks' ? loadTasks() : null;
+    try { overview = await api('GET', '/api/dashboard?today=' + today()); } catch { return; }
     renderComments();
+    $('#taskDot').hidden = !overview.dueCount;
     if (!state.current) renderDashboard();
+    await onTasks;
   }
   const loadOverviewSoon = debounce(loadOverview, 1500);
 
@@ -4693,11 +5308,8 @@
         <span class="avatar sm" style="background:${avatarColor(who)}" title="${esc(who)}">${esc(initialsOf(who))}</span>
         <span class="db-time" title="${esc(fmtDate(le.time || r.mtime))}">${esc(relTime(le.time || r.mtime))}</span></button>`;
     }).join('') : `<div class="pn-empty">${tx('No notes yet.')}</div>`;
-    const tasks = o.tasks.length ? o.tasks.map((t, i) => `
-      <div class="db-row db-task"><input type="checkbox" data-task="${i}" ${canWrite() ? '' : 'disabled'} aria-label="${tx('Done')}">
-        <span class="db-main"><b>${esc(t.text.replace(/[*_`~]/g, '').replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_\-/]*/gu, '').trim())}${(t.text.match(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu) || []).map(m => { const k = m.trim().slice(1).toLowerCase(); return ` <span class="tag-pill" data-tag="${esc(k)}" style="--tag-h:${tagHue(k)}">${esc(k)}</span>`; }).join('')}</b></span><button class="db-src" data-open="${esc(t.path)}" data-line="${t.line + 1}">${esc(stripMd(basename(t.path)))}</button></div>`).join('')
-      + (o.taskCount > TASKS ? `<div class="db-more">${o.taskCount > o.tasks.length ? `<button type="button" data-more-tasks>${tx`+ ${o.taskCount - o.tasks.length} more`}</button>` : ''}${
-        o.tasks.length > TASKS ? `<button type="button" data-fewer-tasks>${tx('Show fewer')}</button>` : ''}</div>` : '')
+    const tasks = o.tasks.length ? o.tasks.map((t, i) => taskRow(t, i)).join('')
+      + (o.taskCount > o.tasks.length ? `<div class="db-more"><button type="button" data-all-tasks>${tx`+ ${o.taskCount - o.tasks.length} more`}</button></div>` : '')
       : `<div class="pn-empty">${tx('All done. 🎉')}</div>`;
     const comments = o.comments.length ? o.comments.slice(0, 4).map((k, i) => `
       <button class="db-cmt" data-cmt="${i}"><span>${esc(k.author || tx('Comment'))} · ${esc(stripMd(basename(k.path)))}</span><b>${esc(k.text.split('\n')[0]) || tx('(empty)')}</b></button>`).join('')
@@ -4719,7 +5331,7 @@
           ${favs ? box(tx('Favourites'), state.favorites.length, `<div class="db-favs">${favs}</div>`, 'db-wide') : ''}
           ${box(tx('Recently edited'), '', recent, 'db-recent')}
           <div class="db-col">
-            ${box(tx('Open tasks'), o.taskCount, tasks)}
+            ${box(`<button type="button" class="db-link" data-all-tasks>${tx('Open tasks')}</button>`, o.taskCount, tasks)}
             ${box(tx('Open comments'), o.comments.length, comments)}
           </div>
           ${box('Tags', o.tags.length, `<div class="db-tags">${tagsHtml}</div>`, 'db-wide')}
@@ -4731,22 +5343,178 @@
     if (t.closest('#dbSearch')) return openPalette();
     if (t.closest('#dbNew')) return newNotePrompt('');
     if (t.closest('#dbJournal')) return openJournal();
-    const more = t.closest('[data-more-tasks]');
-    if (more || t.closest('[data-fewer-tasks]')) { taskLimit = more ? taskLimit + MORE_TASKS : TASKS; return loadOverview(); }
+    if (t.closest('[data-all-tasks]')) return showTasks();
     const tag = t.closest('[data-tag]'); if (tag) return openTag(tag.dataset.tag);
     const cmt = t.closest('[data-cmt]'); if (cmt) return openComment(overview.comments[+cmt.dataset.cmt]);
     const op = t.closest('[data-open]'); if (op) return openFile(op.dataset.open, op.dataset.line ? { line: +op.dataset.line } : {});
-    const cb = t.closest('[data-task]');
+    taskClick(t, overview.tasks, true);
+  });
+
+  // ---------- Tasks: due dates and the page with all tasks ----------
+  const TASK_RE = /^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)+\[[ xX]\]\s+)(.*)$/;   // also in quotes and callouts
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => isoDay(new Date());
+  const dayOf = (iso, plus = 0) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d + plus); };
+  const plusDays = (iso, n) => isoDay(dayOf(iso, n));
+  function dayLabel(iso) {
+    const t = today();
+    if (iso === t) return tx('Today');
+    if (iso === plusDays(t, 1)) return tx('Tomorrow');
+    if (iso === plusDays(t, -1)) return tx('Yesterday');
+    const near = iso > plusDays(t, -180) && iso < plusDays(t, 180);   // further away, the year belongs to it
+    return dayOf(iso).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(near ? {} : { year: 'numeric' }) });
+  }
+  // Date as a small button, without one only the calendar. Viewers only see the date
+  function dueChip(due, { done = false, empty = false } = {}) {
+    const cls = !due ? ' none' : done ? '' : due < today() ? ' over' : due === today() ? ' today' : '';
+    const title = due ? dayOf(due).toLocaleDateString(LOC, { dateStyle: 'full' }) + (canWrite() ? ` – ${tx('change date')}` : '') : tx('Set a due date');
+    if (!due && (!empty || !canWrite())) return '';
+    return `<button type="button" class="due${cls}" title="${esc(title)}"${canWrite() ? '' : ' disabled'}><svg><use href="#i-calendar"/></svg>${due ? `<span>${esc(dayLabel(due))}</span>` : ''}</button>`;
+  }
+  // Date of a task in the open note. line: from 0
+  async function askDue(at, line) {
+    const text = cm.getLine(line), m = TASK_RE.exec(text || '');
+    if (!m) return;
+    const due = await pickDate(at.getBoundingClientRect(), MDN_TASKS.dueOf(m[2]));
+    if (due === undefined) return;
+    if (cm.getLine(line) !== text) return toast(tx('The task was changed in the meantime. Please reload.'), true);
+    undoStep(() => cm.replaceRange(m[1] + MDN_TASKS.withDue(m[2], due, dueFormat()), { line, ch: 0 }, { line, ch: text.length }, 'due'));
+    renderView();
+  }
+
+  // Small calendar. r: place on the screen. Returns the day, '' to remove the date, undefined if it was closed
+  function pickDate(r, current) {
+    $('.date-pop')?.dispatchEvent(new Event('leave'));
+    return new Promise(resolve => {
+      const el = document.createElement('div'), before = document.activeElement, t = today();
+      let day = current || t;
+      el.className = 'date-pop';
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', tx('Due date'));
+      const nextMonday = plusDays(t, (8 - dayOf(t).getDay()) % 7 || 7);
+      const quick = [[t, tx('Today')], [plusDays(t, 1), tx('Tomorrow')], [nextMonday, tx('Next Monday')]];
+      const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));   // a Monday and the days after it
+      const draw = focus => {
+        const d = dayOf(day), first = new Date(d.getFullYear(), d.getMonth(), 1), start = isoDay(new Date(d.getFullYear(), d.getMonth(), 1 - (first.getDay() + 6) % 7));
+        el.innerHTML = `<div class="dp-quick">${quick.map(([v, l]) => `<button type="button" data-day="${v}">${esc(l)}</button>`).join('')}</div>
+          <div class="dp-head"><button type="button" class="icon-btn sm" data-month="-1" title="${tx('Previous month')}"><svg><use href="#i-chev"/></svg></button>
+            <b aria-live="polite">${esc(first.toLocaleDateString(LOC, { month: 'long', year: 'numeric' }))}</b>
+            <button type="button" class="icon-btn sm" data-month="1" title="${tx('Next month')}"><svg><use href="#i-chev"/></svg></button></div>
+          <div class="dp-grid">${weekdays.map(w => `<span>${esc(w.toLocaleDateString(LOC, { weekday: 'short' }).slice(0, 2))}</span>`).join('')}${Array.from({ length: 42 }, (_, i) => plusDays(start, i)).map(v =>
+            `<button type="button" data-day="${v}" tabindex="${v === day ? 0 : -1}" class="${[v.slice(0, 7) !== day.slice(0, 7) && 'other', v === t && 'today', v === current && 'on'].filter(Boolean).join(' ')}" aria-label="${esc(dayOf(v).toLocaleDateString(LOC, { dateStyle: 'full' }))}">${+v.slice(8)}</button>`).join('')}</div>
+          ${current ? `<button type="button" class="dp-none" data-day="">${tx('Remove date')}</button>` : ''}`;
+        if (focus) el.querySelector(`.dp-grid [data-day="${day}"]`).focus();
+      };
+      const done = v => {
+        document.removeEventListener('mousedown', outside, true); window.removeEventListener('resize', leave);
+        el.remove(); before?.focus?.({ preventScroll: true }); resolve(v);
+      };
+      const leave = () => done(undefined), outside = e => { if (!el.contains(e.target)) leave(); };
+      const month = n => { const d = dayOf(day); day = isoDay(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()))); draw(true); };
+      el.addEventListener('leave', leave);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (b?.dataset.month) month(+b.dataset.month); else if (b) done(b.dataset.day);
+      });
+      el.addEventListener('keydown', e => {
+        e.stopPropagation();
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+        if (e.key === 'Escape') { e.preventDefault(); leave(); }
+        else if (step && e.target.closest('.dp-grid')) { e.preventDefault(); day = plusDays(day, step); draw(true); }
+        else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); month(e.key === 'PageUp' ? -1 : 1); }
+      });
+      document.body.appendChild(el);
+      draw();
+      el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px';
+      el.style.top = (r.bottom + 6 + el.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6) + 'px';
+      draw(true);
+      document.addEventListener('mousedown', outside, true); window.addEventListener('resize', leave);
+    });
+  }
+
+  const INLINE_TAG = /(^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu;
+  // Row with a task, on the home page and on the page with all tasks. i: number in the list
+  function taskRow(t, i, { done = false, empty = false } = {}) {
+    const text = MDN_TASKS.withDue(t.text, ''), tags = [...text.matchAll(INLINE_TAG)].map(m => m[2].toLowerCase());
+    return `<div class="db-row db-task${done ? ' done' : ''}"><input type="checkbox" data-task="${i}" ${canWrite() ? '' : 'disabled'} ${done ? 'checked' : ''} aria-label="${tx('Done')}">
+      <span class="db-main"><b>${esc(text.replace(/[*_`~]/g, '').replace(INLINE_TAG, '').trim())}${tags.map(k => ` <span class="tag-pill" data-tag="${esc(k)}" style="--tag-h:${tagHue(k)}">${esc(k)}</span>`).join('')}</b></span>
+      <span class="db-due" data-due-of="${i}">${dueChip(t.due, { done, empty })}</span><button class="db-src" data-open="${esc(t.path)}" data-line="${t.line + 1}" title="${esc(displayPath(t.path))}">${esc(stripMd(basename(t.path)))}</button></div>`;
+  }
+  // Click in such a list: tick, or change the date
+  async function taskClick(t, list, done) {
+    const cb = t.closest('[data-task]'), chip = t.closest('.due');
     if (cb) {
-      const task = overview.tasks[+cb.dataset.task];
+      const task = list[+cb.dataset.task];
       cb.disabled = true;
       try {
-        await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, done: true });
-        cb.closest('.db-task').classList.add('done');
-        toast(`${tx('Done:')} ` + task.text.slice(0, 40));
+        await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, done });
+        cb.closest('.db-task').classList.toggle('done', done);
+        toast(`${done ? tx('Done:') : tx('Open again:')} ` + MDN_TASKS.withDue(task.text, '').slice(0, 40));
         setTimeout(loadOverview, 600);
-      } catch (err) { toast(err.message, true); cb.checked = false; cb.disabled = false; }
+      } catch (err) { toast(err.message, true); cb.checked = !done; cb.disabled = false; }
+    } else if (chip) {
+      const task = list[+chip.parentNode.dataset.dueOf], due = await pickDate(chip.getBoundingClientRect(), task.due);
+      if (due === undefined || due === task.due) return;
+      try { await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, due, format: dueFormat() }); } catch (err) { toast(err.message, true); }
+      loadOverview();
     }
+  }
+
+  const ROWS = 200;   // tasks that are drawn at once
+  const tk = { list: [], turn: 0, done: false, rows: ROWS, loaded: false, ...store.get('taskFilter', { folder: '', tag: '' }) };
+  async function loadTasks() {
+    const turn = ++tk.turn;
+    let r; try { r = await api('GET', '/api/tasks?done=' + (tk.done ? 1 : 0)); } catch (e) { if (!tk.loaded) $('#tasksPage').innerHTML = `<div class="db-wrap"><div class="pn-empty">${esc(e.message)}</div></div>`; return; }
+    if (turn !== tk.turn) return;
+    tk.list = r.tasks; tk.loaded = true;
+    renderTasks();
+  }
+  const inFolder = (p, dir) => !dir || p.startsWith(dir + '/');
+  const hasTag = (t, tag) => !tag || t.tags.some(x => x === tag || x.startsWith(tag + '/'));
+  function renderTasks() {
+    const t = today(), week = plusDays(t, 7), shown = tk.list.filter(x => inFolder(x.path, tk.folder) && hasTag(x, tk.tag));
+    // What can be chosen: folders and tags that have tasks. The chosen one stays in the list even if there are none left
+    const dirs = new Set(tk.folder ? [tk.folder] : []), tagSet = new Set(tk.tag ? [tk.tag] : []);
+    for (const x of tk.list) { for (let d = dirname(x.path); d && d !== '.private'; d = dirname(d)) dirs.add(d); x.tags.forEach(k => tagSet.add(k)); }
+    const option = (v, label, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(label)}</option>`, byName = (a, b) => a.localeCompare(b, LOC, { numeric: true });
+    const groups = tk.done ? [[tx('Done'), shown]] : [
+      [tx('Overdue'), shown.filter(x => x.due && x.due < t), 'over'], [tx('Today'), shown.filter(x => x.due === t), 'today'], [tx('Next 7 days'), shown.filter(x => x.due > t && x.due <= week)],
+      [tx('Later'), shown.filter(x => x.due > week)], [tx('Without a date'), shown.filter(x => !x.due)]];
+    if (!tk.done) for (const [, g] of groups.slice(0, 4)) g.sort((a, b) => a.due.localeCompare(b.due));
+    let left = tk.rows;
+    const html = groups.map(([title, g, cls = '']) => {
+      const part = g.slice(0, left); left -= part.length;
+      return part.length ? `<section class="db-box tk-group ${cls}"><div class="db-title"><span>${title}</span><span>${g.length}</span></div>${part.map(x => taskRow(x, tk.list.indexOf(x), { done: tk.done, empty: !tk.done })).join('')}</section>` : '';
+    }).join('');
+    const page = $('#tasksPage'), focus = page.contains(document.activeElement) && document.activeElement.id;
+    page.innerHTML = `<div class="db-wrap tk-wrap">
+        <header class="db-head"><div><h1>${tx('Tasks')}</h1></div>
+          <div class="seg" role="group" aria-label="${tx('Which tasks')}"><button type="button" id="tkOpen" class="${tk.done ? '' : 'on'}" aria-pressed="${!tk.done}">${tx('Open¦tasks')}</button><button type="button" id="tkDone" class="${tk.done ? 'on' : ''}" aria-pressed="${tk.done}">${tx('Done')}</button></div></header>
+        <div class="tk-filter">
+          <label><svg><use href="#i-folder"/></svg><select id="tkFolder" aria-label="${tx('Folder')}">${option('', tx('All folders'), !tk.folder)}${[...dirs].map(d => [d, displayPath(d)]).sort((a, b) => byName(a[1], b[1])).map(([d, l]) => option(d, l, d === tk.folder)).join('')}</select></label>
+          <label><svg><use href="#i-tag"/></svg><select id="tkTag" aria-label="Tag">${option('', tx('All tags'), !tk.tag)}${[...tagSet].sort(byName).map(k => option(k, '#' + k, k === tk.tag)).join('')}</select></label>
+          <span>${shown.length === 1 ? tx('1 task') : tx`${shown.length} tasks`}</span>
+        </div>
+        ${html || `<div class="db-box"><div class="pn-empty">${tk.folder || tk.tag ? tx('No tasks with this selection.') : tk.done ? tx('Nothing is done yet.') : tx('All done. 🎉')}</div></div>`}
+        ${shown.length > tk.rows ? `<div class="db-more"><button type="button" id="tkMore">${tx`+ ${shown.length - tk.rows} more`}</button></div>` : ''}
+      </div>`;
+    if (focus) document.getElementById(focus)?.focus();
+  }
+  function showTasks() {
+    tk.rows = ROWS;
+    return leaveNote('tasks');
+  }
+  $('#tasksPage').addEventListener('click', e => {
+    const t = e.target, seg = t.closest('#tkOpen, #tkDone');
+    if (seg) { const done = seg.id === 'tkDone'; if (done !== tk.done) { tk.done = done; tk.rows = ROWS; loadTasks(); } return; }
+    if (t.closest('#tkMore')) { tk.rows += ROWS; return renderTasks(); }
+    const tag = t.closest('[data-tag]'); if (tag) return setTaskFilter({ tag: tag.dataset.tag });
+    const op = t.closest('[data-open]'); if (op) return openFile(op.dataset.open, { line: +op.dataset.line });
+    taskClick(t, tk.list, !tk.done);
+  });
+  function setTaskFilter(f) { Object.assign(tk, f, { rows: ROWS }); store.set('taskFilter', { folder: tk.folder, tag: tk.tag }); renderTasks(); }
+  $('#tasksPage').addEventListener('change', e => {
+    if (e.target.id === 'tkFolder') setTaskFilter({ folder: e.target.value });
+    else if (e.target.id === 'tkTag') setTaskFilter({ tag: e.target.value });
   });
 
   // Daily note: in the private area under Private/Journal/YYYY-MM-DD.md (without a private area: Journal/…)
@@ -4770,7 +5538,9 @@
       tags.files = r.files;
       const count = Object.create(null);   // count tags such as “constructor” too
       for (const t of Object.values(r.files).flat()) count[t] = (count[t] || 0) + 1;
+      const first = !tags.list.length;
       tags.list = Object.entries(count).map(([tag, n]) => ({ tag, n })).sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, LOC));
+      if (first && !pal.el.hidden && pal.input.value.trim().startsWith('#')) updatePalette();
       renderTags();
     } catch {}
   }
@@ -5013,7 +5783,8 @@
 
   $('#btnUser').addEventListener('click', e => {
     const r = e.currentTarget.getBoundingClientRect();
-    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
+    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns },
+      ...(isMobile() ? [{ icon: document.documentElement.dataset.theme === 'dark' ? 'i-sun' : 'i-moon', label: tx('Light / dark'), action: toggleTheme }] : [])];   // no room for it in the bar there
     if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
       { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
     items.push('-', ...installItems(), { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
@@ -5463,7 +6234,8 @@
     let d;
     try { d = await api('GET', '/api/settings/general'); } catch (e) { return toast(e.message, true); }
     // 2FA, session length and the name in the app are in the window “Sign-in”
-    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'serverLang'], f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: d.values }, 'sv');
+    const KEYS = ['baseUrl', 'cookieSecure', 'trustProxy', 'videoEmbeds', 'trashDays', 'serverLang'], trash = String(d.values.trashDays);
+    const f = settingFields({ env: d.env.filter(k => KEYS.includes(k)), vars: Object.fromEntries(KEYS.map(k => [k, d.vars[k]])), values: { ...d.values, trashDays: trash } }, 'sv');
     // One value for all platforms: “youtube,vimeo,video.example.org”
     const videos = d.values.videoEmbeds.split(','), videoLocked = f.locked('videoEmbeds'), dis = videoLocked ? ' disabled' : '';
     const videoCheck = (k, p) => `<label class="pw-check so-check"><input type="checkbox" data-video="${k}"${videos.includes(k) ? ' checked' : ''}${dis}> <span>${p.name}</span></label>`;
@@ -5485,6 +6257,9 @@
         <div class="field"><label for="sv-videoEmbeds">${tx('PeerTube servers')}${videoLocked ? ` <small>(${esc(d.vars.videoEmbeds)})</small>` : ''}</label>
           <input id="sv-videoEmbeds" value="${esc(videos.filter(k => k !== 'off' && !MDN_VIDEO.PLATFORMS[k]).join(', '))}" placeholder="video.example.org, tube.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"${videoLocked ? ' readonly' : ''}>
           <div class="help">${tx('Separated by commas. Only enter servers you trust: whoever runs one decides what the player shows.')}</div></div>
+        <div class="section-label">${tx('Trash')}</div>
+        ${f.select('trashDays', tx('Delete forever'), [...new Set(['0', '7', '30', '90', '180', '365', trash])].sort((a, b) => a - b).map(n => [n, n === '0' ? tx('Never') : n === '1' ? tx('after 1 day') : tx`after ${n} days`]),
+          tx('Applies to everything in the trash, also to what is already in it and to the private notes of all users. Older versions of notes stay in the Git history.'))}
         <div class="section-label">${tx('Language')}</div>
         ${f.select('serverLang', tx('Server language'), [['en', 'English'], ['de', 'Deutsch']], tx('Applies to the log and the automatic Git versions. The interface follows the browser; everyone can change it under “My account”.'))}
         <div class="section-label">${tx('Can only be changed on the server')}</div>
@@ -5506,6 +6281,7 @@
     save.onclick = async () => {
       const now = { force };
       for (const k of f.keys) if (!f.locked(k)) now[k] = el(k).value;
+      if (now.trashDays !== undefined) now.trashDays = Number(now.trashDays);
       if (!videoLocked) now.videoEmbeds = [...m.box.querySelectorAll('[data-video]:checked')].map(x => x.dataset.video).concat(el('videoEmbeds').value).filter(x => x.trim()).join() || 'off';
       save.disabled = true; m.err(''); say(tx('Saving …'));
       try {
@@ -5727,7 +6503,7 @@
     };
     // Something inside that is scrolled itself (e.g. a long box) goes first
     const atTop = (el, pane) => { for (; el && el !== pane; el = el.parentElement) if (el.scrollTop > 0) return false; return pane.scrollTop <= 0; };
-    for (const pane of [$('#dashboard'), $('#previewPane')]) {
+    for (const pane of [$('#dashboard'), $('#tasksPage'), $('#previewPane')]) {
       pane.addEventListener('touchstart', e => {
         const t = e.touches[0], free = !busy && e.touches.length === 1 && (!state.current || state.view === 'preview') && !(window.visualViewport?.scale > 1.01) && !String(getSelection());
         from = free && atTop(e.target, pane) ? { x: t.clientX, y: t.clientY, on: false } : null;
@@ -5756,11 +6532,14 @@
     $('#app').classList.add('no-file');
     $('#workspace').classList.add('no-file');
     checkGit();
+    const start = location.hash.slice(2);
+    state.page = !start ? 'home' : start === 'tasks' ? 'tasks' : '';   // a note is about to be opened: no page is marked until then
     applyPanel();
     await refreshTree();
+    if (!pal.el.hidden) updatePalette();   // opened right after the start, before the notes were known
     const fromHash = safeDecode(location.hash.slice(2));
     if (fromHash && state.files.some(f => f.path === fromHash)) openFile(fromHash);
-    else showEmpty();
+    else showEmpty(fromHash === 'tasks' ? 'tasks' : 'home');
     recoveryReminder();
   })();
 })();

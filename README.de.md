@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.4.1-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.5.0-5b5bd6)](../../tags)
 [![Prüfungen](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker-Image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Plattformen](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-mit-docker-empfohlen)
@@ -33,17 +33,19 @@
   auch im selben Absatz. Man sieht die Cursor der anderen mit Namen, in der Live-Ansicht den Absatz, an dem jemand
   arbeitet, und oben, wer die Notiz gerade offen hat. Rückgängig nimmt nur die *eigenen* Änderungen zurück.
 - **Deutsch und Englisch:** Die Oberfläche richtet sich nach der Sprache deines Browsers und lässt sich im Konto umstellen (siehe [Sprache](#sprache))
-- **Aufbau:** schmale Icon-Leiste links (Start, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
+- **Aufbau:** schmale Icon-Leiste links (Start, Aufgaben, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
   ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
-- **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
-  (direkt abhakbar), offene Kommentare und Tags
+- **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), offene Aufgaben (Fälliges zuerst,
+  direkt abhakbar), offene Kommentare und Tags
+- **Aufgaben:** eine Seite mit allen Aufgaben aus allen Notizen – offen oder erledigt, nach Fälligkeit geordnet (überfällig, heute, nächste 7 Tage, später),
+  mit Filtern für Ordner und Tags. Das Datum wählst du in einem kleinen Kalender, dort oder in der Notiz (siehe [Aufgaben und Fälligkeit](#aufgaben-und-fälligkeit))
 - **Favoriten:** Der Stern oben rechts (oder im Menü einer Notiz) heftet eine Notiz oben im Dateibaum und auf der Startseite an. Jeder hat seine eigenen,
   niemand sonst kann sie sehen
 - **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
   Kommentare und Knöpfe fehlen
 - **Als App installieren** auf Handy und Computer, mit eigenem Symbol und ohne Browserleiste (siehe [Als App installieren](#als-app-installieren))
 - **Zum Neuladen herunterziehen** auf dem Handy: ganz oben auf der Startseite oder in einer Notiz, die du gerade liest
-- **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen
+- **Papierkorb:** gelöschte Dateien unten im Dateien-Panel ansehen, wiederherstellen oder endgültig löschen – auf Wunsch auch automatisch nach einiger Zeit (`TRASH_DAYS`)
 - **Farbige Tags:** jeder Tag hat eine feste Farbe; das Tag-Panel zeigt Häufigkeit und verschachtelte Tags (`#technik/docker`)
 - **Inline-Code** (`so etwas`) wird per Klick in die Zwischenablage kopiert
 - **Neue Notiz:** im Dialog wählst du **Für alle** oder **Nur für mich** (privater Bereich); die letzte Wahl wird vorausgewählt
@@ -102,12 +104,17 @@
 - Notizen öffnen sich zum **Lesen**. Über **Bearbeiten** geht es in den zuletzt genutzten Modus:
   **Live**, **Text** (reines Markdown) oder **Geteilt** (mit synchronem Scrollen)
 - Oben rechts steht, **wer die Notiz wann zuletzt bearbeitet** hat
+- **Suchen und ersetzen** in Text und Geteilt (**Strg+F**, **Strg+H**): alle Treffer werden markiert und gezählt, mit Optionen für Groß- und Kleinschreibung (**Alt+C**),
+  ganze Wörter (**Alt+W**) und reguläre Ausdrücke (**Alt+R**) wie in VS Code. Damit machen `(\d{2})\.(\d{2})\.(\d{4})` und die Ersetzung `$3-$2-$1` aus 02.01.2027 ein 2027-01-02.
+  „Alle ersetzen“ ist in einem Schritt rückgängig zu machen. In Lesen und Live ist Strg+F die Suche des Browsers
+- Markierter Text zeigt **Leerzeichen als Punkte und Tabs als Pfeile**, wie in VS Code. Sie sind nur gezeichnet und landen nie in der Notiz
 - Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
   (beim Lesen und auf dem Handy im Menü **⋯** oben rechts). Die Wahl wird im Konto gespeichert
 - Wiki-Links `[[Notiz]]` bzw. `[[Notiz|Anzeigetext]]`; fehlende Notizen werden per Klick angelegt. `[[Notiz#Überschrift]]` führt direkt zu einer Überschrift,
-  `[[#Überschrift]]` zu einer in derselben Notiz
+  `[[#Überschrift]]` zu einer in derselben Notiz. Beim Tippen von `[[` werden Notizen vorgeschlagen, nach `#` die Überschriften der Notiz.
+  Private Notizen werden nur in privaten vorgeschlagen
 - **Links bleiben heil:** Benennst du eine Notiz, ein Bild oder einen Ordner um oder verschiebst sie, werden alle Links darauf angepasst – Wiki-Links
   und Markdown-Links, in allen Notizen. Gerade geöffnete Notizen werden geändert, ohne jemanden beim Schreiben zu stören. Privates bleibt privat:
   Freigegebene Notizen erfahren nie, wo eine private liegt (oder hin verschoben wurde)
@@ -132,6 +139,10 @@
   - **Farben & Stil:** 13 Designs, jeweils hell und dunkel – Warm, Klar, Nord, Glas, Papier, Mono, Brutal,
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
   - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
+  - **Tab-Taste:** schreibt einen echten Tab (Standard) oder 4 Leerzeichen. Listen und Codeblöcke, die schon eingerückt sind, gehen so weiter wie bisher, und YAML bekommt immer Leerzeichen.
+    Auch in der Statusleiste
+  - **Zeilennummern** (Text und Geteilt): mit Trennlinie zum Text (Standard) oder ohne. Die aktuelle Zeile ist in beiden Fällen hervorgehoben, und feine Linien zeigen,
+    wozu eine eingerückte Zeile gehört
   Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
 - **Versionsnummer** unten in der Icon-Leiste (unter „Darstellung“ ausblendbar). Ein Klick darauf oder „Über MD Notes“ im Konto-Menü zeigt die Links zum
   GitHub-Repository und zu den Neuerungen dieser Version
@@ -340,6 +351,7 @@ Solange die Variable **nicht gesetzt** ist, änderst du diese Werte in der App, 
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name, unter dem das Konto in der Authenticator-App und beim Passkey erscheint | Anmeldung |
 | `SERVER_LANG` | `serverLang` | `en` | Sprache für das Log und die automatischen Git-Versionen: `en` oder `de`. Wirkt nicht auf die Oberfläche, siehe [Sprache](#sprache) | Server |
 | `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Woher [Videos](#videos) in Notizen kommen dürfen: `youtube`, `vimeo` und die Namen von PeerTube-Servern, z. B. `youtube,video.example.org`, oder `off` | Server |
+| `TRASH_DAYS` | `trashDays` | `0` | Nach wie vielen Tagen etwas im Papierkorb endgültig gelöscht wird, `0` = nie. Gilt auch für private Notizen aller Benutzer und für das, was schon im Papierkorb liegt. Ältere Versionen bleiben in der Git-Historie | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Erlaubte Anmeldewege](#erlaubte-anmeldewege-login_methods), z. B. `sso` oder `passkey` | Anmeldung |
 | `OIDC_…` | `oidc` | *(leer)* | Zugang zum SSO-Anbieter, siehe [Login per OIDC / SSO](#login-per-oidc--sso). Hier sperrt schon **eine** gesetzte Variable alle Felder | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: Git nutzen, wenn installiert · `on` · `off` | Versionierung (Git) |
@@ -812,6 +824,26 @@ Platzhalter und Formate heißen wie in Obsidian. Alles andere in geschweiften Kl
 
 Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, nur die in den daraus angelegten Notizen.
 
+## Aufgaben und Fälligkeit
+
+Aufgaben sind normales Markdown, und ein Datum gehört mit zur Zeile:
+
+```markdown
+- [ ] Tomaten gießen #garten 📅 2027-01-10
+```
+
+Das ist das Format des Plugins „Tasks“ für Obsidian, beide verstehen es also. Tippen musst du es nicht: Klicke auf das Datum einer Aufgabe (oder auf den kleinen Kalender neben einer
+Aufgabe ohne Datum), auf der Seite *Aufgaben* oder in der Notiz. Beim Bearbeiten gibt es dafür einen Knopf in der Werkzeugleiste (*Extras*) und im Rechtsklick-Menü
+*Liste & Zitat → Fälligkeit …*.
+
+- Tippst du das Datum selbst, darf es auch so aussehen: `📅 10.01.2027`, `10.1.2027`, `10.1.27` oder `2027/1/10`. Wie der Kalender ein Datum schreibt, wählst du unter „Darstellung“:
+  `2027-01-10` (Standard), `10.01.2027` oder `10.01.27`. Das Plugin für Obsidian versteht nur `2027-01-10`. `10/1/2027` geht nicht, weil das je nach Land Januar oder Oktober bedeutet.
+- Ein Datum zählt nur mit dem Kalenderzeichen davor. Sonst wäre „Brief vom 12.12.2026 beantworten“ überfällig.
+- Die Seite *Aufgaben* und die Startseite zeigen zuerst, was überfällig oder heute fällig ist. Ein Punkt am Symbol in der Icon-Leiste weist darauf hin.
+- Der Filter für Tags findet Tags in der Aufgabe selbst und solche im Kopfbereich (Front Matter) ihrer Notiz.
+- Weitere Angaben dieses Plugins (wiederkehrende Aufgaben, Prioritäten, Startdatum) bleiben im Text stehen, haben hier aber keine Funktion.
+- Erinnerungen gibt es nicht.
+
 ## Als App installieren
 
 MD Notes bekommt dann ein eigenes Symbol und ein eigenes Fenster. Sonst ändert sich nichts: Du benutzt weiterhin deinen Server, eine Verbindung dorthin
@@ -854,6 +886,9 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 | Suchpanel (Volltext)      | Strg + Umschalt + F |
 | Neue Notiz                | Strg + Alt + N    |
 | Speichern                 | Strg + S          |
+| In der Notiz suchen (Text, Geteilt) | Strg + F |
+| Suchen und ersetzen (Text, Geteilt) | Strg + H (Mac: ⌥ ⌘ F) |
+| Nächster / vorheriger Treffer | F3 / Umschalt + F3 |
 | Rückgängig                | Strg + Z          |
 | Wiederholen               | Strg + Y / Strg + Umschalt + Z |
 | Bearbeiten / Lesen        | Strg + E          |
@@ -861,7 +896,7 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 | Live-Block verlassen      | Esc / Strg + Enter |
 | Fokus-Modus               | Strg + .          |
 | Fett / Kursiv / Link      | Strg + B / I / L  |
-| Listen einrücken          | Tab / Shift + Tab |
+| Mit einem Tab oder 4 Leerzeichen einrücken (nach Wahl) / zurück. In einer Liste: Punkt dem darüber unterordnen / wieder herausrücken | Tab / Umschalt + Tab |
 | Umbenennen (im Dateibaum) | F2                |
 
 Auf dem Mac gilt jeweils ⌘ statt Strg.
@@ -938,7 +973,7 @@ i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
 public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe,
-                 video.js = Plattformen für Videos)
+                 video.js = Plattformen für Videos, tasks.js = Fälligkeiten)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.de.md = Deutsch)

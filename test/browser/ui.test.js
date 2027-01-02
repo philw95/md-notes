@@ -503,7 +503,7 @@ const { de: DE } = require('../../i18n').DICT;
 const words = list => new Set(list.flatMap(t => t.replace(/<[^>]*>|\b[A-Z_]{2,}\b|https?:\S+|(?:^|\s)\/\S+/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []));
 const help = f => fs.readFileSync(path.join(__dirname, '../../public', f), 'utf8').replace(/\\n/g, ' ');
 const both = { en: words([...Object.keys(DE), help('mdhelp.js')]), de: words([...Object.values(DE), help('mdhelp.de.js')]) };
-const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 'groups'];   // the same in both languages: names of designs, technical values
+const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 'groups', 'ab'];   // the same in both languages: names of designs, technical values, the sign for whole words
 const foreign = (lang, text) => { if (SAME.includes(text)) return false; const other = lang === 'en' ? 'de' : 'en'; return [...words([text])].some(w => both[other].has(w) && !both[lang].has(w)); };
 
 const NAMES = {
@@ -521,7 +521,7 @@ for (const [locale, lang] of [['en-US', 'en'], ['de-DE', 'de']]) ui(`Browser lan
   for (const cmd of ['headmenu', 'callout', 'diagram', 'math']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#menu:not([hidden])'); await check('menu ' + cmd); await page.mouse.click(600, 985); }
   for (const cmd of ['image', 'help']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#modal:not([hidden])'); await check(cmd); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
   await page.click('.CodeMirror-lines'); await page.click('.CodeMirror-lines', { button: 'right' }); await check('context menu'); await page.keyboard.press('Escape');
-  for (const rail of ['search', 'tags', 'comments', 'files', 'home']) { await page.click(`[data-rail=${rail}]`); await check(rail); }
+  for (const rail of ['search', 'tags', 'comments', 'files', 'tasks', 'home']) { await page.click(`[data-rail=${rail}]`); await check(rail); }
   await s.addUser(admin, 'bob', 'viewer');
   for (const item of items) { await menu(page, item); await page.waitForSelector('#modal:not([hidden]) h3'); await check(item); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
   if (!(await page.isVisible('#btnTrash'))) await page.click('[data-rail=files]');
@@ -604,28 +604,376 @@ ui('Links to headings: other notes and the same one, missing notes are created w
   assert.deepEqual(fs.readdirSync(s.notes).filter(f => f.endsWith('.md')).sort(), ['New.md', 'Start.md', 'Welcome.md']);
 });
 
-ui('Home page: all open tasks can be shown and ticked', async open => {
-  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'todo.md');
-  await s.put('/api/file', { path: 'todo.md', content: Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n') }, admin.cookie);
+ui('Typing [[ suggests notes, and headings after #', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), id = (await s.get('/api/me', admin.cookie)).body.user.id, file = path.join(s.notes, 'Start.md');
+  const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);
+  await write('a/Plan.md', '# Plan\n\n## Goal\n\n### Costs\n\n```\n# no heading\n```\n\n## C# [Tips] | more\n\n### Costs'); await write('b/Plan.md', 'x'); await write('Garden hose.md', 'x');
+  await write(`.private/${id}/Diary.md`, 'x'); await write(`.private/${id}/Own.md`, '');
+  await write('Start.md', '\n\n[[Gar]] end\n\n`[[`');
+  const page = await open(s, admin.cookie), names = () => page.locator('.note-hint .eh-t').allTextContents(), line = n => page.evaluate(n => document.querySelector('.CodeMirror').CodeMirror.getLine(n), n);
+  const at = (l, ch) => page.evaluate(([l, ch]) => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setCursor(l, ch); }, [l, ch]);
+  await edit(page, 'Start.md');
+  await at(0, 0); await page.keyboard.type('See [[');
+  await page.waitForSelector('.note-hint');
+  assert.deepEqual((await names()).sort(), ['Garden hose', 'Plan', 'Plan', 'Welcome'], 'neither this note nor private ones');
+  await page.keyboard.type('pla'); await page.waitForFunction(() => document.querySelectorAll('.note-hint .eh-t').length === 2);
+  // The name alone means a/Plan, the other one gets its folder
+  const other = (await page.locator('.note-hint .eh-d').allTextContents()).indexOf('b');
+  if (other) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter'); await page.keyboard.type(' and [[hose gar'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Tab'); await page.keyboard.type('.');
+  assert.equal(await line(0), 'See [[b/Plan]] and [[Garden hose]].');
+  // Headings, also those with characters that are not possible in a link and the same one twice
+  await at(1, 0); await page.keyboard.type('[[Plan#');
+  await page.waitForFunction(() => document.querySelectorAll('.note-hint .eh-l').length === 5);
+  assert.deepEqual(await names(), ['Plan', 'Goal', 'Costs', 'C# [Tips] | more', 'Costs']);
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  assert.equal(await line(1), '[[Plan#C Tips more#Costs]]');
+  // Inside an existing link: the whole name is replaced
+  await at(2, 3); await page.keyboard.type('a'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Enter'); await page.keyboard.type('!');
+  assert.equal(await line(2), '[[Garden hose]]! end');
+  await at(4, 3); await page.keyboard.type('P'); await page.waitForTimeout(200);
+  assert.equal(await page.locator('.note-hint').count(), 0, 'not in code');
+  // Escape only closes the suggestions, a new name can still be written
+  await at(3, 0); await page.keyboard.type('[[W'); await page.waitForSelector('.note-hint'); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.note-hint').count(), 0);
+  await page.keyboard.type('xy]]'); assert.equal(await line(3), '[[Wxy]]');
+  await until(() => fs.readFileSync(file, 'utf8').includes('[[Plan#C Tips more#Costs]]\n[[Garden hose]]!'), 'saved');
+  // The link leads to the second “Costs”
+  await page.click('#btnRead'); await page.click('#preview a >> text=Costs'); await page.waitForSelector('#preview h1 >> text=Plan');
+  assert.equal(await page.locator('text=This note has no heading').count(), 0);
+  // In a private note, private ones are suggested as well. The button in the toolbar opens the list too, in Live as well
+  await page.evaluate(p => { location.hash = '#/' + p; }, `.private/${id}/Own.md`); await page.reload();
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.waitForTimeout(300);
+  if (!await page.locator('.live .CodeMirror').count()) await page.click('#liveAdd');
+  await page.waitForSelector('.live .CodeMirror'); await page.click('[data-cmd=wikilink]'); await page.waitForSelector('.note-hint');
+  assert.ok((await names()).includes('Diary'));
+  await page.keyboard.type('dia'); await page.keyboard.press('Enter');
+  await until(() => fs.readFileSync(path.join(s.notes, '.private', id, 'Own.md'), 'utf8').includes('[[Diary]]'), 'saved from Live');
+});
+
+ui('Find and replace: also outside the visible lines, undone in one step, others can go on writing', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), file = path.join(s.notes, 'a.md'), disk = () => fs.readFileSync(file, 'utf8');
+  const text = ['# Hose', '', 'hose (x) hose, Hose', '', ...Array.from({ length: 1500 }, (_, i) => 'Line ' + i), 'the last hose $1'].join('\n');
+  fs.writeFileSync(file, text);
+  const page = await open(s, admin.cookie), count = t => page.waitForFunction(t => document.querySelector('#findCount').textContent === t, t), value = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview h1');
+  await page.keyboard.press('Control+f');
+  assert.equal(await page.isVisible('#find'), false, 'the search of the browser when reading');
+  await edit(page, 'a.md'); await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+f'); await page.keyboard.type('hose');
+  await count('1 of 5');
+  await page.keyboard.press('Shift+Enter'); await count('5 of 5');
+  assert.ok(await page.isVisible('.CodeMirror-line >> text=the last'), 'scrolled there');
+  await page.keyboard.press('Enter'); await count('1 of 5');
+  await page.click('#findCase'); await page.click('#findText'); await count('1 of 3');
+  // Special characters mean themselves
+  await page.fill('#findText', '(x)'); await count('1 of 1');
+  // Whole words only, umlauts are letters too. The options have the shortcuts of VS Code
+  const set = text => page.evaluate(t => document.querySelector('.CodeMirror').CodeMirror.setValue(t), text), original = await value();
+  const total = n => page.waitForFunction(n => document.querySelector('#findCount').textContent.endsWith(' of ' + n), n);
+  await set('art Art start \u00e4rt art\u00e4 art_1 art-1 (art)'); await page.fill('#findText', 'art'); await page.keyboard.press('Alt+c'); await total(7);
+  await page.click('#findWord'); await total(4);
+  await page.focus('#findText'); await page.keyboard.press('Alt+c'); await total(3);
+  await page.fill('#findText', '(art)'); await total(1); await page.fill('#findText', 'art');
+  await page.click('#findMore'); await page.fill('#findWith', 'X'); await page.click('#findAll'); assert.equal(await value(), 'X Art start \u00e4rt art\u00e4 art_1 X-1 (X)');
+  await page.focus('#findText'); await page.keyboard.press('Alt+w'); assert.equal(await page.getAttribute('#findWord', 'aria-pressed'), 'false');
+  await page.click('#findMore'); await set(original);
+  await page.fill('#findText', 'zzz'); await count('No results');
+  // Replace one, then all – the text is not a pattern either
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+h');
+  await page.fill('#findText', 'hose'); await count('1 of 3');
+  await page.fill('#findWith', '$& [1]'); await page.keyboard.press('Enter'); await count('1 of 2');
+  assert.match(await value(), /^# Hose\n\n\$& \[1\] \(x\) hose, Hose\n/);
+  const before = await value();
+  await page.click('#findAll'); await count('No results');
+  await page.waitForSelector('text=2 matches replaced');
+  const after = before.replace(/hose/g, () => '$& [1]');
+  await until(() => disk() === after, 'saved');
+  // Undone in one step, with the other person's text staying
+  const other = await open(s, bob.cookie); await edit(other, 'a.md'); await other.keyboard.press('Control+End'); await other.keyboard.type(' by Bob');
+  await until(() => disk() === after + ' by Bob', 'from Bob');
+  await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#find'), false);
+  await page.keyboard.press('Control+z'); await until(() => disk() === before + ' by Bob', 'only replacing all is undone');
+  await page.keyboard.press('Control+z'); await until(() => disk() === text + ' by Bob', 'then the single one');
+  // A match in a folded section is shown
+  await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+Shift+BracketLeft'); await page.waitForSelector('.cm-fold-dots');
+  await page.keyboard.press('Control+f'); await page.fill('#findText', 'line 7'); await page.waitForFunction(() => !document.querySelector('.cm-fold-dots'));
+  // Phone: the bar doesn't cover a match in the first line, and the text stays in its place when it is opened further down
+  const y = sel => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.top, r.bottom]; }, sel);
+  await page.keyboard.press('Escape'); await page.setViewportSize({ width: 390, height: 800 }); await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+h'); await page.fill('#findText', 'hose'); await page.waitForSelector('.find-now');
+  assert.ok((await y('.find-now'))[0] >= (await y('#find'))[1], 'match below the bar');
+  await page.fill('#findText', ''); await page.keyboard.press('Escape'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.scrollTo(0, 5000); cm.setCursor({ line: cm.lineAtHeight(5300, 'local'), ch: 0 }, null, { scroll: false }); });
+  const topLine = () => page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; return cm.lineAtHeight(500, 'window'); }), at = await topLine();
+  await page.keyboard.press('Control+f'); assert.ok(await page.isVisible('#find')); assert.ok(Math.abs(await topLine() - at) <= 1, 'text stays');
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  await page.click('#btnRead'); assert.equal(await page.isVisible('#find'), false);
+});
+
+const CAL = '\u{1F4C5}', dayFrom = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
+  fs.writeFileSync(file, 'x');
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  // “|” is the cursor, two of them are a selection
+  const run = async (text, ...keys) => {
+    await page.evaluate(text => {
+      const cm = document.querySelector('.CodeMirror').CodeMirror, [a, b = 0, c] = text.split('|').map(x => x.length);
+      cm.setValue(text.replace(/\|/g, '')); cm.focus(); cm.setSelection(cm.posFromIndex(a), cm.posFromIndex(c === undefined ? a : a + b));
+    }, text);
+    for (const k of keys) await page.keyboard.press(k);
+    return page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  };
+  const all = async list => { for (const [what, before, key, after] of list) assert.equal(await run(before, key), after, what); };
+  // Real tabs by default
+  assert.equal(await page.textContent('#tabKeyLabel'), 'Tab');
+  await all([
+    ['bullet', '- a\n- b|', 'Tab', '- a\n\t- b'], ['numbers', '1. a\n2. b|\n3. c', 'Tab', '1. a\n\t1. b\n2. c'], ['two digits', '10. a\n- b|', 'Tab', '10. a\n\t- b'], ['three digits need a second one', '100. a\n- b|', 'Tab', '100. a\n\t\t- b'],
+    ['third level', '- a\n\t- b\n\t- c|', 'Tab', '- a\n\t- b\n\t\t- c'], ['and back', '- a\n\t- b|', 'Shift+Tab', '- a\n- b'], ['a list with spaces goes on with spaces', '- a\n    - b\n    - c|', 'Tab', '- a\n    - b\n        - c'], ['with two as well', '- a\n  - x\n- b|', 'Tab', '- a\n  - x\n  - b'],
+    ['text', 'ab|', 'Tab', 'ab\t'], ['text, back', '\tab|', 'Shift+Tab', 'ab'], ['text, several lines', '|a\nb|', 'Tab', '\ta\n\tb'],
+    ['code', '```\na\n|\n```', 'Tab', '```\na\n\t\n```'], ['code with two spaces', '```\n  a\n|\n```', 'Tab', '```\n  a\n  \n```'], ['code with four', '```\n    a\n|\n```', 'Tab', '```\n    a\n    \n```'],
+    ['Enter after a bracket', '```javascript\nif (x) {|\n```', 'Enter', '```javascript\nif (x) {\n\t\n```'], ['closing bracket', '```javascript\nif (x) {\n\tif (y) {\n\t\tz;\n\t\t|\n```', '}', '```javascript\nif (x) {\n\tif (y) {\n\t\tz;\n\t}\n```'],
+    ['no tabs in YAML', '```yaml\na:\n|\n```', 'Tab', '```yaml\na:\n    \n```'], ['nor in the front matter', '---\ntags:\n|- a\n---\nx', 'Tab', '---\ntags:\n    - a\n---\nx'], ['a divider is no front matter', '---\nab|', 'Tab', '---\nab\t'],
+  ]);
+  // Four spaces, chosen in the status bar
+  await page.click('#btnTabKey'); await page.click('#menu >> text=4 spaces'); assert.equal(await page.textContent('#tabKeyLabel'), '4 spaces');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.tabKey === 'spaces', 'saved');
+  await all([
+    ['a Makefile needs tabs', '```make\nall:\n|\n```', 'Tab', '```make\nall:\n\t\n```'],
+    ['bullet: four spaces', '- a\n- b|', 'Tab', '- a\n    - b'],
+    ['numbers: four as well, counted anew', '1. a\n2. b|\n3. c\n4. d', 'Tab', '1. a\n    1. b\n2. c\n3. d'],
+    ['and back', '1. a\n   1. b|\n   2. x\n2. c\n3. d', 'Shift+Tab', '1. a\n2. b\n   1. x\n3. c\n4. d'],
+    ['two digits', '9. a\n10. b\n- c|', 'Tab', '9. a\n10. b\n    - c'], ['three digits need one more', '100. a\n- b|', 'Tab', '100. a\n     - b'],
+    ['to others with two spaces', '- a\n  - x\n- b|', 'Tab', '- a\n  - x\n  - b'], ['third level', '- a\n    - b\n    - c|', 'Tab', '- a\n    - b\n        - c'], ['from four spaces back', '- a\n    - b|', 'Shift+Tab', '- a\n- b'],
+    ['to the others that are already there', '1. a\n     - x\n2. b|', 'Tab', '1. a\n     - x\n     1. b'],
+    ['after one with a number', '1. a\n   1. x\n2. b|', 'Tab', '1. a\n   1. x\n   2. b'],
+    ['indented too little before', '1. a\n  2. b|', 'Tab', '1. a\n    1. b'],
+    ['task', '- [ ] a\n- [ ] b|', 'Tab', '- [ ] a\n    - [ ] b'],
+    ['with tabs', '- a\n\t- b\n\t- c|', 'Tab', '- a\n\t- b\n\t\t- c'],
+    ['with tabs, back', '- a\n\t- b\n\t\t- c|', 'Shift+Tab', '- a\n\t- b\n\t- c'],
+    ['several', '1. a\n|2. b\n3. c|\n4. d', 'Tab', '1. a\n    1. b\n    2. c\n2. d'],
+    ['several with one below', '- a\n|- b\n  - c\n|- d', 'Tab', '- a\n    - b\n      - c\n- d'],
+    ['empty lines in between', '1. a\n\n   text\n\n2. b|', 'Tab', '1. a\n\n   text\n\n    1. b'],
+    ['own numbers stay', '1. a\n1. b|\n1. c', 'Tab', '1. a\n    1. b\n1. c'],
+    ['first item: nothing above it', '- a|', 'Tab', '- a'], ['another list', '- a\n\ntext\n\n- b|', 'Tab', '- a\n\ntext\n\n- b'], ['not deeper than one level', '- a\n    - b|', 'Tab', '- a\n    - b'], ['already at the start', '- a|', 'Shift+Tab', '- a'],
+    ['text', 'ab|', 'Tab', 'ab    '], ['text, several lines', '|a\n\nb|', 'Tab', '    a\n\n    b'], ['text, back', '      a|', 'Shift+Tab', '  a'], ['text, a tab back', '\t\ta|', 'Shift+Tab', '\ta'],
+    ['Makefile', '```make\nall:\n\techo|\n```', 'Enter', '```make\nall:\n\techo\n\t\n```'],
+    ['Makefile, another rule', '```make\nall:\n\techo\nx:\n|\n```', 'Tab', '```make\nall:\n\techo\nx:\n\t\n```'],
+    ['code', '```js\nif (x) {\n|\n```', 'Tab', '```js\nif (x) {\n    \n```'], ['code with two spaces goes on like this', '```js\nif (x) {\n  y;\n|\n```', 'Tab', '```js\nif (x) {\n  y;\n  \n```'],
+    ['code, back', '```\n        a|\n```', 'Shift+Tab', '```\n    a\n```'], ['code with two spaces, back', '```\n  x\n    a|\n```', 'Shift+Tab', '```\n  x\n  a\n```'],
+    ['Enter after a bracket', '```javascript\nif (x) {|\n```', 'Enter', '```javascript\nif (x) {\n    \n```'], ['with two spaces', '```javascript\na(() => {\n  b;\n  if (x) {|\n```', 'Enter', '```javascript\na(() => {\n  b;\n  if (x) {\n    \n```'],
+    ['with tabs', '```javascript\na(() => {\n\tif (x) {|\n```', 'Enter', '```javascript\na(() => {\n\tif (x) {\n\t\t\n```'], ['Enter in the middle', '```\n  a|b\n```', 'Enter', '```\n  a\n  b\n```'],
+    ['several lines of code', '```\n\ta\n|b\nc|\n```', 'Tab', '```\n\ta\n\tb\n\tc\n```'], ['and back', '```\n\ta\n|\tb\n  c|\n```', 'Shift+Tab', '```\n\ta\nb\nc\n```'],
+    ['list in code', '```yaml\na:\n- b\n- c|\n```', 'Tab', '```yaml\na:\n- b\n    - c\n```'], ['first item further to the right', '    - a|', 'Shift+Tab', '- a'],
+    ['Enter in a list with tabs', '- a\n\t- b|', 'Enter', '- a\n\t- b\n\t- '],
+  ]);
+  // Undone in one step, and the same in a block of the live view
+  const text = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  await run('1. a\n2. b|\n3. c'); await page.waitForTimeout(1200); await page.keyboard.press('Tab'); assert.equal(await text(), '1. a\n    1. b\n2. c');
+  await page.keyboard.press('Control+z'); await until(async () => await text() === '1. a\n2. b\n3. c', 'undone');
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live li >> text=b'); await page.waitForSelector('.live .CodeMirror');
+  await page.evaluate(() => document.querySelector('.live .CodeMirror').CodeMirror.setCursor(1, 4)); await page.keyboard.press('Tab');
+  await until(() => fs.readFileSync(file, 'utf8') === '1. a\n    1. b\n2. c', 'nested in Live');
+  await page.click('#btnRead'); assert.equal(await page.locator('#preview ol ol li').textContent(), 'b');
+  // Appearance has the same setting, it can be cancelled
+  const now = () => page.evaluate(() => document.documentElement.dataset.tabkey);
+  await menu(page, 'Appearance'); assert.equal(await page.textContent('.dz-tab-seg .on'), '4 spaces'); await page.click('[data-tab-key=tab]'); assert.equal(await now(), 'tab');
+  await page.click('#modal [data-cancel]'); assert.equal(await now(), 'spaces');
+  await menu(page, 'Appearance'); await page.click('[data-tab-key=tab]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.tabKey === 'tab', 'saved');
+  // Reading: tabs in code stay tabs (for copying), also in lists and quotes. Lists and diagrams are read as usual
+  const MAKE = '```make\nall:\n\techo\n\t\tx\n```', CODE = 'all:\n\techo\n\t\tx\n';
+  await s.put('/api/file', { path: 'b.md', content: [MAKE, '- a\n\t- b\n\n\t  ```\n\t  c\n\t  \td\n\t  ```', MAKE.replace(/^/gm, '> '), '```mermaid\nmindmap\n\tRoot\n\t\tPart\n```', 'end'].join('\n\n') }, admin.cookie);
+  await page.click('#btnRefresh'); await page.click('.tree-item[data-path="b.md"]'); await page.waitForSelector('#preview >> text=end');
+  const codes = sel => page.$$eval(sel + ' pre code:not(.language-mermaid)', x => x.map(e => e.textContent));
+  assert.deepEqual(await codes('#preview'), [CODE, 'c\n\td\n', CODE]); assert.equal(await page.locator('#preview ul ul li').count(), 1);
+  await page.waitForSelector('#preview .mermaid-box svg');
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.waitForSelector('#live pre'); assert.deepEqual(await codes('#live'), [CODE, 'c\n\td\n', CODE]);
+});
+
+ui('Text editor: current line, indentation lines, dividing line can be turned off', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), long = 'word '.repeat(60).trim();
+  await s.put('/api/file', { path: 'a.md', content: ['# T', '- a', '  - b', '    - c', '', '      - d', 'text', '1. a', `    - ${long}`, '', '```make', 'all:', '\techo', '```', long].join('\n') }, admin.cookie);
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  const ed = fn => page.evaluate(`(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; return (${fn})(cm); })()`);
+  // Number of lines in front of every line of the text
+  const drawn = want => page.waitForFunction(want => JSON.stringify([...document.querySelectorAll('#editorPane pre.CodeMirror-line')].map(e => (getComputedStyle(e).backgroundImage.match(/linear-gradient/g) || []).length)) === want, JSON.stringify(want));
+  await drawn([0, 0, 1, 2, 3, 3, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  // They are where the lines above begin, and change with them
+  const places = await ed(`cm => [0, 2, 4].map(ch => Math.round(cm.charCoords({ line: 3, ch }, 'window').left - cm.charCoords({ line: 3, ch: 0 }, 'window').left))`);
+  assert.deepEqual(await page.$$eval('#editorPane pre.CodeMirror-line', x => getComputedStyle(x[5]).backgroundPositionX.split(', ').map(v => Math.round(parseFloat(v)))), places);
+  await ed(`cm => cm.replaceRange('', { line: 2, ch: 0 }, { line: 2, ch: 2 })`); await drawn([0, 0, 0, 1, 2, 2, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  // Wrapped: goes on below the text of the item. Places and clicks are still right, tabs as well
+  const check = await ed(`cm => {
+    const at = (line, ch) => cm.charCoords({ line, ch }, 'window'), first = at(8, 6), n = cm.getLine(8).length, rows = {};
+    for (let ch = 6; ch < n; ch++) { const c = at(8, ch); (rows[Math.round(c.top)] ||= []).push(c.left); }
+    const back = [7, 90, 180, n - 1].every(ch => { const c = at(8, ch), p = cm.coordsChar({ left: c.left + 1, top: (c.top + c.bottom) / 2 }, 'window'); return p.line === 8 && p.ch === ch; });
+    return { rows: Object.keys(rows).length, same: Object.values(rows).every(r => Math.abs(r[0] - first.left) < 1.5), back, tab: Math.abs(at(12, 1).left - at(12, 0).left - 4 * (at(8, 1).left - at(8, 0).left)) < 1.5, plain: Math.abs(at(14, 0).left - at(6, 0).left) < 1 };
+  }`);
+  assert.ok(check.rows > 1); assert.deepEqual({ ...check, rows: 0 }, { rows: 0, same: true, back: true, tab: true, plain: true });
+  // Current line: the background is gone as long as something is selected
+  const now = () => page.$$eval('.cm-current .CodeMirror-linenumber', x => x.map(e => e.textContent).join()), back = () => page.locator('.cm-current-back').count();
+  await ed(`cm => { cm.focus(); cm.setCursor(5, 0); }`); assert.deepEqual([await now(), await back()], ['6', 1]);
+  await page.keyboard.press('Shift+ArrowDown'); assert.deepEqual([await now(), await back()], ['7', 0]);
+  await page.click('.tree-item[data-path="Welcome.md"]'); await page.click('#btnEdit'); assert.deepEqual([await now(), await back()], ['1', 1], 'another note');
+  // Dividing line: on by default, can be turned off, is saved in the account
+  const line = p => p.evaluate(() => getComputedStyle(document.querySelector('.CodeMirror-gutter.CodeMirror-foldgutter')).boxShadow !== 'none');
+  assert.equal(await line(page), true);
+  await menu(page, 'Appearance'); await page.click('[data-gutter-line=off]'); assert.equal(await line(page), false, 'visible right away');
+  await page.click('#modal [data-cancel]'); assert.equal(await line(page), true, 'cancelled');
+  await menu(page, 'Appearance'); await page.click('[data-gutter-line=off]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.gutterLine === false, 'saved');
+  const other = await open(s, admin.cookie); await other.waitForFunction(() => document.documentElement.dataset.gutter === 'plain');
+  assert.equal(await line(other), false);
+});
+
+ui('Selected text shows spaces and tabs, without changing the note', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md'), text = ['# A b c', '\t- x  y', '    z', 'word '.repeat(50).trim(), '## Fold', 'a b c d'].join('\n');
+  fs.writeFileSync(file, text);
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  const select = (...range) => page.evaluate(([a, b, c, d]) => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setSelection({ line: a, ch: b }, { line: c, ch: d }); }, range);
+  // Number of [dots, arrows]
+  const marks = want => page.waitForFunction(want => ['.ws-dots', '.ws-tabs'].map((c, i) => (document.querySelector('#editorPane ' + c).getAttribute('d').match(/M/g) || []).length / (i + 1)).join() === want, want.join());
+  await select(0, 0, 0, 0); await marks([0, 0]);
+  await select(0, 0, 0, 7); await marks([3, 0]);
+  await select(0, 0, 2, 5); await marks([10, 1]);
+  await select(0, 2, 0, 3); await marks([0, 0]); await select(1, 5, 1, 6); await marks([1, 0]);
+  // In the middle of their characters, also in a line that is wrapped
+  await select(3, 0, 3, 249); await marks([49, 0]);
+  assert.ok(await page.evaluate(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror, d = document.querySelector('#editorPane .ws-dots'), box = d.ownerSVGElement.getBoundingClientRect(), dots = [...d.getAttribute('d').matchAll(/M([\d.-]+) ([\d.-]+)/g)];
+    return new Set(dots.map(m => m[2])).size > 1 && dots.every((m, i) => { const c = cm.charCoords({ line: 3, ch: i * 5 + 4 }, 'window'), x = box.left + +m[1], y = box.top + +m[2]; return x >= c.left - 1 && x <= c.right + 1 && y > c.top && y < c.bottom; });
+  }), 'places');
+  // Folded lines have none. Everything selected and copied is still the plain text
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.foldCode({ line: 4, ch: 0 }, null, 'fold')); await select(4, 0, 5, 7); await marks([1, 0]);
+  await page.keyboard.press('Control+a'); await page.keyboard.press('ArrowRight'); await marks([0, 0]);
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+  // In a block of the live view
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live h1'); await page.waitForSelector('.live .CodeMirror'); await page.keyboard.press('Control+a');
+  await page.waitForFunction(() => (document.querySelector('.live .ws-dots').getAttribute('d').match(/M/g) || []).length === 3);
+});
+
+ui('Find and replace with regular expressions: groups, whole words, several lines, invalid patterns', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
+  fs.writeFileSync(file, 'x');
+  const page = await open(s, admin.cookie); await edit(page, 'a.md'); await page.keyboard.press('Control+h');
+  const count = t => page.waitForFunction(t => document.querySelector('#findCount').textContent === t, t), value = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  // Without the option, the pattern is normal text
+  const set = text => page.evaluate(t => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setValue(t); cm.setCursor(0, 1); cm.setCursor(0, 0); }, text);
+  await set('a.c abc'); await page.fill('#findText', 'a.c'); await count('1 of 1'); await page.keyboard.press('Alt+r'); await count('1 of 2');
+  assert.equal(await page.getAttribute('#findRegex', 'aria-pressed'), 'true');
+  for (const bad of ['(', '[a', 'a)|(b', '\\']) { await page.fill('#findText', bad); await count('Invalid pattern'); await page.keyboard.press('Enter'); await page.click('#findAll', { force: true }); }
+  assert.equal(await value(), 'a.c abc');
+  const all = async (text, pattern, replacement) => { await set(text); await page.fill('#findText', pattern); await page.fill('#findWith', replacement); await page.click('#findAll'); return value(); };
+  for (const [what, want, ...args] of [
+    ['groups', 'on 2027-01-02, 2026-12-31!', 'on 02.01.2027, 31.12.2026!', '(\\d{2})\\.(\\d{2})\\.(\\d{4})', '$3-$2-$1'],
+    ['whole match, dollar, missing group', '[ab] [ab] $ a0 $7 | cb', 'ab | cb', '(a)b(x)?', '[$&] [$0] $$ $10$2 $7'], ['named group', 'b=a', 'a=b', '(?<k>\\w)=(?<v>\\w)', '$<v>=$<k>'],
+    ['start of the line', '- a\n- b\n- ', 'a\nb\n', '^', '- '], ['end of the line', 'a;\nb;', 'a\nb', '$', ';'], ['only where the line really starts', 'xa aa\nx', 'aa aa\na', '^a', 'x'],
+    ['empty lines', 'a\nb\nc\n', 'a\n\n\nb\n\nc\n', '^\\n', ''], ['over several lines', 'a+b\nc', 'a\nb\nc', '(a)\\n(b)', '$1+$2'], ['line break and tab', 'a\n\tb\\', 'a, b', ', (b)', '\\n\\t$1\\\\'],
+    ['spaces stay within the line', 'a_b\nc', 'a  b\nc', '\\s+', '_'],
+  ]) assert.equal(await all(...args), want, what);
+  // Together with whole words, umlauts are letters
+  await set('art start \u00e4rt arts (art)'); await page.fill('#findText', 'ar.'); await count('1 of 4'); await page.keyboard.press('Alt+w'); await count('1 of 2'); await page.keyboard.press('Alt+w');
+  // One after the other, also if nothing is marked
+  await set('a\nb\nc'); await page.fill('#findText', '^'); await page.fill('#findWith', '> '); await count('1 of 3');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.equal(await value(), '> a\n> b\nc');
+  // Matches over several lines are marked, and the marks are gone afterwards
+  await set('a\nb'); await page.fill('#findText', 'a\\nb'); await count('1 of 1'); assert.equal(await page.locator('.CodeMirror .find-now').count(), 2);
+  await page.focus('#findText'); await page.keyboard.press('Escape'); assert.equal(await page.locator('.CodeMirror .find-now, .CodeMirror .cm-searching').count(), 0);
+  // Selected text is taken as it is
+  await set('1+1 (x)'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setSelection({ line: 0, ch: 0 }, { line: 0, ch: 7 }); });
+  await page.keyboard.press('Control+f'); assert.equal(await page.inputValue('#findText'), '1\\+1 \\(x\\)'); await count('1 of 1');
+});
+
+ui('Page with all tasks: groups, filters, ticking and dates', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer'), file = path.join(s.notes, 'house/todo.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
+  const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);
+  await write('b.md', Array.from({ length: 230 }, (_, i) => `- [ ] task ${i}`).join('\n'));
+  await write('house/todo.md', [`- [ ] bill ${CAL} ${dayFrom(-3)}`, `- [ ] water #garden ${CAL} ${dayFrom(0)}`, '- [ ] hose #garden/tools', `- [ ] later ${CAL} ${dayFrom(40)}`, '- [x] old'].join('\n'));
   fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
-  const page = await open(s, admin.cookie), count = n => page.waitForFunction(n => document.querySelectorAll('.db-task').length === n, n);
-  await count(8);
-  assert.match(await page.textContent('.db-head p'), /120 open tasks/);
-  await page.click('text=+ 112 more'); await count(120);
-  await page.click('.db-task:has-text("task 119") input'); await count(119);   // the list stays open
-  assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] task 119$/);
-  await page.click('text=Show fewer'); await count(8);
-  await page.waitForSelector('text=+ 111 more');
+  const page = await open(s, admin.cookie), rows = () => page.locator('#tasksPage .db-main').allTextContents(), titles = () => page.locator('.tk-group .db-title span:first-child').allTextContents();
+  const count = n => page.waitForFunction(n => document.querySelectorAll('#tasksPage .db-task').length === n, n);
+  // Home page: what is due first, the rest is on the page
+  await page.waitForSelector('#dashboard .db-task');
+  assert.deepEqual((await page.locator('#dashboard .db-main b').allTextContents()).filter(x => /bill|water/.test(x)), ['bill', 'water garden']);
+  assert.ok(await page.isVisible('#taskDot'));
+  await page.click('text=+ 226 more'); await count(200);
+  assert.deepEqual(await titles(), ['Overdue', 'Today', 'Later', 'Without a date']);
+  await page.click('#tkMore'); await count(234);
+  // Filters, they are kept
+  await page.selectOption('#tkTag', 'garden'); await count(2);
+  await page.selectOption('#tkTag', ''); await page.selectOption('#tkFolder', 'house'); await count(4);
+  await page.reload(); await count(4);
+  assert.equal(new URL(page.url()).hash, '#/tasks');
+  // Another date: with a button, with the keyboard, none
+  const due = text => page.locator(`#tasksPage .db-task:has-text("${text}") .due`);
+  await due('bill').click(); await page.click('.date-pop >> text=Tomorrow');
+  await page.waitForFunction(() => !document.querySelector('.tk-group.over'));
+  assert.equal(line(0), `- [ ] bill ${CAL} ${dayFrom(1)}`);
+  await page.hover('#tasksPage .db-task:has-text("hose")'); await due('hose').click(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await until(() => line(2) === `- [ ] hose #garden/tools ${CAL} ${dayFrom(8)}`, 'date from the keyboard');
+  await page.waitForSelector('#tasksPage .db-task:has-text("hose") .due:not(.none)');
+  await due('hose').click(); await page.keyboard.press('Escape'); assert.equal(await page.locator('.date-pop').count(), 0);
+  await due('hose').click(); await page.click('text=Remove date'); await until(() => line(2) === '- [ ] hose #garden/tools', 'removed');
+  // Tick, then take it back among the ones that are done
+  await page.click('#tasksPage .db-task:has-text("bill") input'); await count(3); assert.match(line(0), /^- \[x\] bill/);
+  await page.click('#tkDone'); await count(2); assert.deepEqual((await rows()).map(x => x.trim()).sort(), ['bill', 'old']);
+  await page.click('#tasksPage .db-task:has-text("bill") input'); await count(1); assert.match(line(0), /^- \[ \] bill/);
+  await page.click('#tkOpen'); await count(4);
+  // To the note and back
+  await page.click('#tasksPage .db-task:has-text("later") .db-src'); await page.waitForSelector('#workspace:not(.no-file)');
+  await page.goBack(); await page.waitForSelector('#tasksPage h1'); await page.click('[data-rail=home]'); await page.waitForSelector('#dashboard h1');
+  assert.equal(await page.isVisible('#tasksPage'), false);
+  await page.click('[data-rail=tasks]'); await page.waitForSelector('.rail-btn.here[data-rail=tasks]');
+  const viewer = await open(s, vera.cookie); await viewer.click('[data-rail=tasks]'); await viewer.waitForSelector('#tasksPage .due');
+  assert.equal(await viewer.locator('#tasksPage .due:not([disabled]), #tasksPage .due.none, #tasksPage input:not([disabled])').count(), 0);
+});
+
+ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
+  fs.writeFileSync(file, [`Not a task ${CAL} 2020-01-01`, '', `- [ ] one ${CAL} 2020-01-01`, `- [x] two ${CAL} 2020-01-01`, '  - [ ] below', '', `> - [ ] quote ${CAL} ${dayFrom(0)}`, '', 'buy milk', '', `- [ ] dots ${CAL} 5.1.2020`].join('\n'));
+  const page = await open(s, admin.cookie);
+  await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview .due');
+  assert.deepEqual(await page.$$eval('#preview .due', x => x.map(e => e.className + ':' + e.textContent)), ['due over:Jan 1, 2020', 'due:Jan 1, 2020', 'due today:Today', 'due over:Jan 5, 2020']);
+  assert.match(await page.textContent('#preview p'), /Not a task .* 2020-01-01/u);
+  await page.click('#preview .due >> text=Jan 5'); await page.click('.date-pop >> text=Today'); await until(() => line(10) === `- [ ] dots ${CAL} ${dayFrom(0)}`, 'the format from the settings counts');
+  await page.click('#preview .due.over'); await page.click('.date-pop >> text=Today'); await until(() => line(2) === `- [ ] one ${CAL} ${dayFrom(0)}`, 'from Read');
+  await page.waitForSelector('#preview li .due.today');
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.click('#live blockquote .due'); await page.click('.date-pop >> text=Tomorrow');
+  await until(() => line(6) === `> - [ ] quote ${CAL} ${dayFrom(1)}`, 'from Live');
+  // The button in the toolbar: also turns a line into a task
+  await page.click('#viewSeg [data-view=edit]'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setCursor(8, 3); });
+  await page.click('[data-cmd=due]'); await page.click('.date-pop >> text=Today'); await page.keyboard.type(' !');
+  await until(() => line(8) === `- [ ] buy milk ${CAL} ${dayFrom(0)} !`, 'from Text');
+  // In a block of the live view, which stays open
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live li >> text=below'); await page.waitForSelector('.live .CodeMirror');
+  await page.evaluate(() => { const ed = document.querySelector('.live .CodeMirror').CodeMirror; ed.setCursor(2, 5); });
+  await page.click('[data-cmd=due]'); await page.click('.date-pop >> text=Today'); assert.equal(await page.locator('.live .CodeMirror').count(), 1);
+  await until(() => line(4) === `  - [ ] below ${CAL} ${dayFrom(0)}`, 'from a live block');
+  // Another format: in the note and on the page with all tasks, saved in the account
+  await menu(page, 'Appearance'); assert.deepEqual(await page.locator('[data-due-format]').allTextContents(), ['2027-01-31', '31.01.2027', '31.01.27']);
+  await page.click('[data-due-format=dots]'); await page.click('#modal [data-cancel]');
+  await menu(page, 'Appearance'); assert.equal(await page.textContent('.dz-due-seg .on'), '2027-01-31', 'cancelled'); await page.click('[data-due-format=dots]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.dueFormat === 'dots', 'saved');
+  const dots = n => dayFrom(n).split('-').reverse().join('.');
+  await page.click('#btnRead'); await page.click('#preview blockquote .due'); await page.click('.date-pop >> text=Today'); await until(() => line(6) === `> - [ ] quote ${CAL} ${dots(0)}`, 'in the note');
+  const other = await open(s, admin.cookie); await other.click('[data-rail=tasks]'); await other.click('#tasksPage .db-task:has-text("below") .due'); await other.click('.date-pop >> text=Tomorrow');
+  await until(() => line(4) === `  - [ ] below ${CAL} ${dots(1)}`, 'on the page with all tasks, in another browser');
+  await other.waitForSelector('#tasksPage .db-task:has-text("below") .due >> text=Tomorrow');
 });
 
 ui('Search: words in any order, all of them are marked', async open => {
   const s = await startServer(), admin = await s.setupAdmin();
   await s.put('/api/file', { path: 'Garden hose.md', content: 'x' }, admin.cookie);
-  await s.put('/api/file', { path: 'b.md', content: 'Water for <b> the\n\ntomatoes' }, admin.cookie);
+  await s.put('/api/file', { path: 'b.md', content: 'Water for <b> the\n\ntomatoes\n\n#house' }, admin.cookie);
   const page = await open(s, admin.cookie), marks = sel => page.locator(sel + ' mark').allTextContents();
+  // Searching right after the start: the hits appear as soon as the list of notes is there
+  await page.route(/api\/tree/, async r => { await new Promise(x => setTimeout(x, 1000)); await r.continue(); }); await page.reload();
   await page.keyboard.press('Control+k'); await page.fill('#paletteInput', 'hose garden');
   await page.waitForSelector('.p-item mark');
   assert.deepEqual(await marks('.p-item'), ['Garden', 'hose']);
+  await page.reload(); await page.keyboard.press('Control+k'); await page.fill('#paletteInput', '#house');
+  await page.waitForSelector('.p-item >> text=b');
   await page.fill('#paletteInput', 'tomatoes water');
   await page.waitForSelector('.p-sub mark');
   assert.deepEqual(await marks('.p-sub'), ['Water', 'tomatoes']);
@@ -634,6 +982,47 @@ ui('Search: words in any order, all of them are marked', async open => {
   await page.waitForSelector('.pn-hit mark');
   assert.deepEqual(await marks('.pn-hit'), ['Water', '<', 'the']);
   assert.equal(await page.locator('.pn-hit b').count(), 0);
+});
+
+ui('Loading: nothing flashes up before the app has started', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await page.waitForSelector('#dashboard h1');
+  // The page without app.js is what can be seen until the app has started
+  await page.route(/\/app\.js/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  const look = async (hash, panel) => {
+    await page.evaluate(p => localStorage.setItem('mdn-panel', JSON.stringify(p)), panel); await page.goto(s.url + hash); await page.reload(); await page.waitForSelector('#rail');
+    return page.evaluate(() => {
+      const shown = e => e.checkVisibility({ visibilityProperty: true });
+      return { panels: [...document.querySelectorAll('.pn')].filter(shown).map(e => e.dataset.pn), rest: [...document.querySelectorAll('#editor, .topbar, .toolbar, .statusbar, .pane, .find, .outline, .overlay, #userAvatar')].filter(shown).map(e => e.id || e.className), rail: [...document.querySelectorAll('.rail-btn:is(.on, .here)')].map(e => e.dataset.rail) };
+    });
+  };
+  assert.deepEqual(await look('/#/', 'files'), { panels: ['files'], rest: [], rail: ['home', 'files'] });
+  assert.deepEqual(await look('/#/tasks', 'tags'), { panels: ['tags'], rest: [], rail: ['tasks', 'tags'] });
+  assert.deepEqual(await look('/#/a.md', null), { panels: [], rest: [], rail: [] });
+  assert.match(await page.textContent('#btnVersion'), /^v\d/); assert.ok(await page.isVisible('#btnVersion'));
+  assert.deepEqual(await look('/#/a.md', 'unknown'), { panels: ['files'], rest: [], rail: ['files'] });
+  await page.setViewportSize({ width: 390, height: 700 }); assert.deepEqual(await look('/#/', 'files'), { panels: [], rest: [], rail: ['home'] });
+  // With the app, it goes on from there
+  await page.unroute(/\/app\.js/); await page.setViewportSize({ width: 1200, height: 900 }); await page.evaluate(() => localStorage.setItem('mdn-panel', '"tags"')); await page.goto(s.url + '/#/'); await page.reload(); await page.waitForSelector('#dashboard h1');
+  assert.ok(await page.isVisible('.pn[data-pn=tags]'));
+});
+
+ui('The page itself can not be moved, so the bar at the top is never cut off', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await s.put('/api/file', { path: 'long.md', content: '# Long\n\n' + 'Text\n\n'.repeat(200) }, admin.cookie);
+  // Tries to move it, like a browser that wants to show something or restores the position after reloading
+  const check = async where => assert.deepEqual(await page.evaluate(() => {
+    const all = [document.documentElement, document.body];
+    for (const e of all) { e.scrollTop = 50; e.scrollLeft = 50; } window.scrollTo(50, 50);
+    const r = document.querySelector('#app').getBoundingClientRect();
+    return [r.top, r.left, r.height - innerHeight, document.documentElement.scrollHeight - innerHeight];
+  }), [0, 0, 0, 0], where);
+  for (const size of [{ width: 1200, height: 1000 }, { width: 1200, height: 450 }, { width: 390, height: 700 }]) {
+    await page.setViewportSize(size); await page.goto(s.url + '/#/'); await page.reload(); await page.waitForSelector('#dashboard h1'); await check('home ' + size.width);
+    await page.goto(s.url + '/#/long.md'); await page.reload(); await page.waitForSelector('#preview h1'); await check('note ' + size.width);
+    await page.click('#btnEdit');
+    for (const view of ['live', 'edit']) { await page.click(`#viewSeg [data-view=${view}]`); await check(view + ' ' + size.width); }
+  }
 });
 
 ui('Two notes clicked quickly: the last one is opened', async open => {

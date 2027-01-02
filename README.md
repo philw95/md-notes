@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.4.1-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.5.0-5b5bd6)](../../tags)
 [![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)
@@ -33,15 +33,17 @@
   You see the others’ cursors with their names, in the live view the paragraph someone is working on, and at the top who has the
   note open. Undo only takes back your *own* changes.
 - **English and German:** the interface follows the language of your browser and can be changed in your account (see [Language](#language))
-- **Layout:** a narrow icon bar on the left (home, files, search, tags, comments, light/dark, account) with a fold-out panel;
+- **Layout:** a narrow icon bar on the left (home, tasks, files, search, tags, comments, light/dark, account) with a fold-out panel;
   clicking the active icon again closes it. On a phone, the bar becomes the navigation at the bottom of the screen.
-- **Home page:** greeting, search, recently edited notes (with author), all open tasks from all notes (tick them right there),
+- **Home page:** greeting, search, recently edited notes (with author), open tasks (what is due first, tick them right there),
   open comments and tags
+- **Tasks:** a page with all tasks from all notes – open or done, grouped by due date (overdue, today, next 7 days, later), with filters for folders and tags.
+  You choose the date in a small calendar, there or in the note (see [Tasks and due dates](#tasks-and-due-dates))
 - **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
 - **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
 - **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
 - **Pull down to reload** on the phone: at the very top of the home page or of a note you are reading
-- **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever
+- **Trash:** view deleted files at the bottom of the files panel, restore them or delete them forever – also automatically after some time if you like (`TRASH_DAYS`)
 - **Coloured tags:** every tag has a fixed colour; the tag panel shows how often tags are used and nested tags (`#tech/docker`)
 - **Inline code** (`like this`) is copied to the clipboard with a click
 - **New note:** in the dialog you choose **Shared** or **Only for me** (private area); your last choice is preselected
@@ -97,11 +99,16 @@
   Folding only changes the view, not the file.
 - Notes open for **reading**. **Edit** takes you to the mode you used last: **Live**, **Text** (plain Markdown) or **Split** (with synchronised scrolling)
 - The top right shows **who edited the note last and when**
+- **Find and replace** in Text and Split (**Ctrl+F**, **Ctrl+H**): all matches are marked and counted, with options for upper and lower case (**Alt+C**), whole words (**Alt+W**) and
+  regular expressions (**Alt+R**) as in VS Code. With these, `(\d{2})\.(\d{2})\.(\d{4})` and the replacement `$3-$2-$1` turn 02.01.2027 into 2027-01-02. "Replace all" can be undone in one step.
+  In Read and Live, Ctrl+F is the search of the browser
+- Selected text shows its **spaces as dots and its tabs as arrows**, as in VS Code. They are only drawn and never end up in the note
 - Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
   (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
-- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click. `[[Note#Heading]]` leads straight to a heading, `[[#Heading]]` to one in the same note
+- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click. `[[Note#Heading]]` leads straight to a heading, `[[#Heading]]` to one in the same note.
+  Typing `[[` suggests notes, and after `#` the headings of the note. Private notes are only suggested in private ones
 - **Links stay intact:** if you rename or move a note, an image or a folder, all links to it are adapted – wiki links and Markdown links, in all notes. Notes that are open right now
   are changed without disturbing anyone writing in them. Private notes stay private: shared notes never learn where one is (or was moved to)
 - Backlinks: below every note you can see which other notes link to it, with wiki links or Markdown links
@@ -121,6 +128,8 @@
   - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – there or in the status bar while editing
   - **Colours & style:** 13 designs, each in light and dark – Warm, Clear, Nord, Glass, Paper, Mono, Brutal, Terminal, Solarized, Neon, Pastel, Forest, Ocean
   - **Long lines in code blocks:** on one line or wrapped
+  - **Tab key:** writes a real tab (default) or 4 spaces. Lists and code blocks that are already indented go on as they are, and YAML always gets spaces. Also in the status bar
+  - **Line numbers** (Text and Split): with a dividing line to the text (default) or without. The current line is highlighted in both cases, and thin lines show what an indented line belongs to
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
 - **Version number** at the bottom of the icon bar (can be hidden under “Appearance”). A click, or “About MD Notes” in the account menu, shows the links to the
@@ -323,6 +332,7 @@ As long as the variable is **not set**, you change these values in the app, and 
 | `TOTP_ISSUER` | `totpIssuer` | `MD Notes` | Name under which the account appears in the authenticator app and for the passkey | Sign-in |
 | `SERVER_LANG` | `serverLang` | `en` | Language of the log and the automatic Git versions: `en` or `de`. Does not affect the interface, see [Language](#language) | Server |
 | `VIDEO_EMBEDS` | `videoEmbeds` | `youtube,vimeo` | Where [videos](#videos) in notes may come from: `youtube`, `vimeo` and the names of PeerTube servers, e.g. `youtube,video.example.org`, or `off` | Server |
+| `TRASH_DAYS` | `trashDays` | `0` | After how many days something in the trash is deleted forever, `0` = never. Applies to the private notes of all users too, and to what is already in the trash. Older versions stay in the Git history | Server |
 | `LOGIN_METHODS` | `loginMethods` | `password,passkey,sso` | [Allowed ways to sign in](#allowed-ways-to-sign-in-login_methods), e.g. `sso` or `passkey` | Sign-in |
 | `OIDC_…` | `oidc` | *(empty)* | Access to the SSO provider, see [Login via OIDC / SSO](#login-via-oidc--sso). Here, a **single** variable already locks all fields | SSO |
 | `GIT` | `git.mode` | `auto` | `auto`: use Git if installed · `on` · `off` | Versioning (Git) |
@@ -753,6 +763,25 @@ The names of the placeholders and formats are the same as in Obsidian. Everythin
 
 Open tasks and comments in templates don’t appear on the home page, only those in the notes made from them.
 
+## Tasks and due dates
+
+Tasks are normal Markdown, and a date is part of the line:
+
+```markdown
+- [ ] Water the tomatoes #garden 📅 2027-01-10
+```
+
+This is the format of the plugin “Tasks” for Obsidian, so both understand it. You don’t have to type it: click the date of a task (or the small calendar next to a task without one) on the
+page *Tasks* or in the note. While editing, there is a button in the toolbar (*Extras*) and *List & quote → Due date …* in the right-click menu.
+
+- If you type the date, it may also look like this: `📅 10.01.2027`, `10.1.2027`, `10.1.27` or `2027/1/10`. Under “Appearance” you choose how the calendar writes dates: `2027-01-10` (default), `10.01.2027` or `10.01.27`.
+  The plugin for Obsidian only understands `2027-01-10`. `10/1/2027` is not supported, because this is January in some countries and October in others.
+- A date only counts with the calendar sign in front of it. Otherwise, “Reply to the letter of 12.12.2026” would be overdue.
+- The page *Tasks* and the home page show what is overdue or due today first. A dot on the symbol in the icon bar says that there is something like that.
+- The filter for tags finds tags in the task itself and those in the front matter of its note.
+- Other details of that plugin (repeating tasks, priorities, start dates) stay in the text but have no function here.
+- There are no reminders.
+
 ## Installing as an app
 
 MD Notes then has its own icon and window. Nothing changes otherwise: you are still using your server, so a connection to it is required.
@@ -792,13 +821,16 @@ via the versions. Both can also be inserted with the toolbar.
 | Search panel (full text)  | Ctrl + Shift + F  |
 | New note                  | Ctrl + Alt + N    |
 | Save                      | Ctrl + S          |
+| Find in the note (Text, Split) | Ctrl + F     |
+| Find and replace (Text, Split) | Ctrl + H (Mac: ⌥ ⌘ F) |
+| Next / previous match     | F3 / Shift + F3   |
 | Undo                      | Ctrl + Z          |
 | Redo                      | Ctrl + Y / Ctrl + Shift + Z |
 | Edit / read               | Ctrl + E          |
 | Focus mode on/off         | Ctrl + . (Esc also leaves it) |
 | Leave a live block        | Esc / Ctrl + Enter |
 | Bold / italic / link      | Ctrl + B / I / L  |
-| Indent lists              | Tab / Shift + Tab |
+| Indent with a tab or 4 spaces (your choice) / back. In a list: make the item part of the one above / move it out | Tab / Shift + Tab |
 | Rename (in the file tree) | F2                |
 
 On a Mac, use ⌘ instead of Ctrl.
@@ -874,7 +906,7 @@ i18n.js          Languages: chooses the language of a request and translates tex
 lang/            Translations (de.json: English text → German text)
 client/          Source of the browser part for live editing (npm run build → public/vendor/collab.js)
 public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help,
-                 video.js = platforms for videos)
+                 video.js = platforms for videos, tasks.js = due dates)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
                  – all local, no CDN needed
 welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)

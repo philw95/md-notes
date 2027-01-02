@@ -2,6 +2,33 @@
 
 All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
 
+## [1.5.0](https://github.com/philw95/md-notes/releases/tag/v1.5.0) – 2027-01-02
+
+**New**
+
+- Typing `[[` suggests notes, the ones edited last first. After `[[Note#`, it suggests the headings of this note. If there are several notes with the same name, the folder is added. Private notes are only suggested in private notes, because others would read their names in shared ones
+- Find and replace in the text editor and in Split: `Ctrl+F` and `Ctrl+H` (on a Mac `⌘F` and `⌥⌘F`), also in the right-click and ⋯ menus. As in VS Code, there are options for upper and lower case (`Alt+C`), whole words (`Alt+W`) and regular expressions (`Alt+R`, with `$1` for groups in the replacement). The search of the browser only found what was near the visible lines in long notes. "Replace all" can be undone in one step
+- Page with all tasks (new symbol in the icon bar): open and done ones, ordered by due date, with filters for folders and tags
+- Due dates for tasks: chosen in a small calendar on the task page, in the note or with the new button in the toolbar. In the file, the date is written as `📅 2027-01-10`, as in the plugin "Tasks" for Obsidian. Typed dates such as `📅 10.01.2027` or `📅 10.1.27` are understood too, and "Appearance" sets which of these ways the calendar uses
+- The trash can be emptied automatically: "Server" or `TRASH_DAYS` sets after how many days something in it is deleted forever. Off by default, nothing changes with the update
+
+**Changed**
+
+- Home page: overdue tasks and those due today come first, "+ 12 more" leads to the page with all tasks
+- Phone: the switch for light and dark is now in the account menu, its place in the bar belongs to the tasks
+- Text editor and Split: a dividing line between the line numbers and the text, the current line is highlighted, and thin lines show what an indented line belongs to. Long list items go on below their text when they are wrapped. The dividing line can be turned off under "Appearance → Line numbers"
+- Selected text shows its spaces as dots and its tabs as arrows, as in VS Code
+- The Tab key writes a real tab instead of 2 spaces, in text, lists and code. The status bar or "Appearance" switches to 4 spaces. Shift+Tab takes it back, now also in normal text. Lists and code blocks that are already indented go on as they are, and YAML always gets spaces. Existing notes are not changed
+
+**Fixed**
+
+- Tab in a list: the item now really becomes part of the one above it. The 2 spaces used until now were not enough for numbered lists in Markdown. The numbers are adapted. If there are already items on this level that are indented in another way or with tabs, the new one is indented like them
+- Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces. The reading view and the copy button keep the tabs as well
+- Tags of tasks on the home page no longer stretch over the whole line
+- When reloading, all areas, toolbars and a white text field flashed up for a moment
+- The bar at the top could be cut off by 18 pixels, and reloading didn't help. The page was a little taller than the window
+- Quick search opened right after the start: file names and tags were missing until you went on typing
+
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 
 **New**

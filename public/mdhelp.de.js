@@ -153,7 +153,8 @@ window.MDN_HELP = [
   "md": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen",
   "tips": [
    "Häkchen lassen sich in Lesen/Live direkt anklicken – die Datei wird dabei geändert.",
-   "Alle offenen Aufgaben aus allen Notizen stehen auf der Startseite."
+   "Die Seite „Aufgaben“ in der Icon-Leiste zeigt alle Aufgaben aus allen Notizen, mit Filtern.",
+   "Fälligkeit: mit dem Kalender-Knopf in der Werkzeugleiste oder per Klick auf das Datum. Im Text steht sie als `📅 2027-01-10`, `📅 10.01.2027` geht auch."
   ],
   "insert": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen"
  },
@@ -285,6 +286,7 @@ window.MDN_HELP = [
   "desc": "Doppelte eckige Klammern mit dem Namen einer Notiz.",
   "md": "Siehe [[Willkommen]] und [[Willkommen|mit eigenem Text]].\nEine [[Notiz die es noch nicht gibt]] wird per Klick angelegt.",
   "tips": [
+   "Einfach `[[` tippen: Es erscheint eine Liste deiner Notizen. Nach `#` zeigt sie die Überschriften der Notiz.",
    "Der Ordner kann mit angegeben werden: `[[Projekte/Website]]`.",
    "Direkt zu einer Überschrift: `[[Willkommen#Überschrift]]` oder `[[#Überschrift]]` in derselben Notiz.",
    "Unter jeder Notiz steht, welche anderen auf sie verlinken (Rückverweise)."

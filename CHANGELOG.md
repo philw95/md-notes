@@ -17,6 +17,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Home page: overdue tasks and those due today come first, "+ 12 more" leads to the page with all tasks
 - Phone: the switch for light and dark is now in the account menu, its place in the bar belongs to the tasks
 - Text editor and Split: a dividing line between the line numbers and the text, the current line is highlighted, and thin lines show what an indented line belongs to. Long list items go on below their text when they are wrapped. The dividing line can be turned off under "Appearance → Line numbers"
+- Selected text shows its spaces as dots and its tabs as arrows, as in VS Code
 - The Tab key writes a real tab instead of 2 spaces, in text, lists and code. The status bar or "Appearance" switches to 4 spaces. Shift+Tab takes it back, now also in normal text. Lists and code blocks that are already indented go on as they are, and YAML always gets spaces. Existing notes are not changed
 
 **Fixed**

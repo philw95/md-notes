@@ -612,6 +612,10 @@ kbd {
 .CodeMirror { --guide: var(--border-strong); }
 .CodeMirror .cm-gap { width: 12px; }
 :root:not([data-gutter=plain]) .CodeMirror-gutter.CodeMirror-foldgutter { box-shadow: 1px 0 0 var(--border-strong); }
+/* Spaces and tabs in selected text (see showWhitespace) */
+.ws-marks { position: absolute; z-index: 2; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; color: var(--text-2); opacity: .8; }
+.ws-dots { stroke-width: 2.3; }
+.ws-tabs { stroke-width: 1.2; }
 /* Cards: the line only goes as far as the sheet (see placePageCard) */
 .view-edit .pg-sheet ~ .CodeMirror-gutters .CodeMirror-foldgutter.CodeMirror-gutter { clip-path: inset(12px -2px 12px 0); }
 [data-design=brutal] .CodeMirror { --guide: color-mix(in srgb, var(--text) 28%, transparent); }

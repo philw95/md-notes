@@ -827,6 +827,32 @@ ui('Text editor: current line, indentation lines, dividing line can be turned of
   assert.equal(await line(other), false);
 });
 
+ui('Selected text shows spaces and tabs, without changing the note', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md'), text = ['# A b c', '\t- x  y', '    z', 'word '.repeat(50).trim(), '## Fold', 'a b c d'].join('\n');
+  fs.writeFileSync(file, text);
+  const page = await open(s, admin.cookie); await edit(page, 'a.md');
+  const select = (...range) => page.evaluate(([a, b, c, d]) => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setSelection({ line: a, ch: b }, { line: c, ch: d }); }, range);
+  // Number of [dots, arrows]
+  const marks = want => page.waitForFunction(want => ['.ws-dots', '.ws-tabs'].map((c, i) => (document.querySelector('#editorPane ' + c).getAttribute('d').match(/M/g) || []).length / (i + 1)).join() === want, want.join());
+  await select(0, 0, 0, 0); await marks([0, 0]);
+  await select(0, 0, 0, 7); await marks([3, 0]);
+  await select(0, 0, 2, 5); await marks([10, 1]);
+  await select(0, 2, 0, 3); await marks([0, 0]); await select(1, 5, 1, 6); await marks([1, 0]);
+  // In the middle of their characters, also in a line that is wrapped
+  await select(3, 0, 3, 249); await marks([49, 0]);
+  assert.ok(await page.evaluate(() => {
+    const cm = document.querySelector('.CodeMirror').CodeMirror, d = document.querySelector('#editorPane .ws-dots'), box = d.ownerSVGElement.getBoundingClientRect(), dots = [...d.getAttribute('d').matchAll(/M([\d.-]+) ([\d.-]+)/g)];
+    return new Set(dots.map(m => m[2])).size > 1 && dots.every((m, i) => { const c = cm.charCoords({ line: 3, ch: i * 5 + 4 }, 'window'), x = box.left + +m[1], y = box.top + +m[2]; return x >= c.left - 1 && x <= c.right + 1 && y > c.top && y < c.bottom; });
+  }), 'places');
+  // Folded lines have none. Everything selected and copied is still the plain text
+  await page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.foldCode({ line: 4, ch: 0 }, null, 'fold')); await select(4, 0, 5, 7); await marks([1, 0]);
+  await page.keyboard.press('Control+a'); await page.keyboard.press('ArrowRight'); await marks([0, 0]);
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+  // In a block of the live view
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live h1'); await page.waitForSelector('.live .CodeMirror'); await page.keyboard.press('Control+a');
+  await page.waitForFunction(() => (document.querySelector('.live .ws-dots').getAttribute('d').match(/M/g) || []).length === 3);
+});
+
 ui('Find and replace with regular expressions: groups, whole words, several lines, invalid patterns', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
   fs.writeFileSync(file, 'x');

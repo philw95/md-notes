@@ -102,6 +102,7 @@
 - **Find and replace** in Text and Split (**Ctrl+F**, **Ctrl+H**): all matches are marked and counted, with options for upper and lower case (**Alt+C**), whole words (**Alt+W**) and
   regular expressions (**Alt+R**) as in VS Code. With these, `(\d{2})\.(\d{2})\.(\d{4})` and the replacement `$3-$2-$1` turn 02.01.2027 into 2027-01-02. "Replace all" can be undone in one step.
   In Read and Live, Ctrl+F is the search of the browser
+- Selected text shows its **spaces as dots and its tabs as arrows**, as in VS Code. They are only drawn and never end up in the note
 - Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line

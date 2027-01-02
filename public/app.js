@@ -483,6 +483,48 @@
   }
   cm.on('update', drawGuides);
 
+  // Selected text shows its spaces as dots and its tabs as arrows, as in VS Code. They are drawn on top of the text and never part of it
+  function showWhitespace(ed) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ws-marks'); svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = '<path class="ws-dots"/><path class="ws-tabs"/>';
+    ed.display.lineSpace.append(svg);
+    const [dotPath, tabPath] = svg.children, n = x => x.toFixed(1);
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
+      let dots = '', tabs = '';
+      if (ed.somethingSelected() && svg.isConnected) for (const v of ed.display.view) {   // only the lines that are on the page right now
+        if (!v.text) continue;
+        const line = ed.getLineNumber(v.line), { text } = v.line, at = ch => ed.charCoords({ line, ch }, 'div');
+        for (const range of ed.listSelections()) {
+          const from = range.from(), to = range.to();
+          if (line < from.line || line > to.line) continue;
+          const start = line === from.line ? from.ch : 0, end = line === to.line ? to.ch : text.length;
+          for (const m of text.slice(start, end).matchAll(/ +|\t/g)) {
+            const ch = start + m.index, len = m[0].length, a = at(ch), y = (a.top + a.bottom) / 2 + 1;
+            if (m[0] === '\t') {
+              const x = a.left + 2, tip = Math.max(x + 3, Math.min(a.right - 3, x + 14));
+              tabs += `M${n(x)} ${n(y)}H${n(tip)}M${n(tip - 3)} ${n(y - 3)}L${n(tip)} ${n(y)}L${n(tip - 3)} ${n(y + 3)}`;
+              continue;
+            }
+            // Several spaces in one row: all of them are equally wide, so the first and the last one are enough
+            const b = len > 1 ? at(ch + len - 1) : a, step = len > 1 && b.top === a.top ? (b.left - a.left) / (len - 1) : 0;
+            for (let i = 0; i < len; i++) {
+              const c = i && !step ? at(ch + i) : a, x = step ? a.left + step * (i + .5) : (c.left + c.right) / 2;
+              dots += `M${n(x)} ${n(step ? y : (c.top + c.bottom) / 2 + 1)}h0`;
+            }
+          }
+        }
+      }
+      if (dotPath.getAttribute('d') !== dots) dotPath.setAttribute('d', dots);
+      if (tabPath.getAttribute('d') !== tabs) tabPath.setAttribute('d', tabs);
+    };
+    const soon = () => { frame ||= requestAnimationFrame(draw); };
+    ed.on('cursorActivity', soon); ed.on('update', soon);
+  }
+  showWhitespace(cm);
+
   // ---------- Toolbar commands ----------
   // They act on the editor that is currently active: main editor or live block
   let liveEd = null;
@@ -2412,7 +2454,7 @@
     ed.on('cursorActivity', presenceAtCursor);
     ed.on('cursorActivity', updateHeadLabel);
     ed.on('cursorActivity', updateCursorSoon);
-    attachHints(ed); followIndent(ed);
+    attachHints(ed); followIndent(ed); showWhitespace(ed);
     ed.on('contextmenu', editorContextMenu);
     // Every change in the block is transferred to the main text directly (-> autosave, shared history)
     ed.on('change', (c, ch) => {

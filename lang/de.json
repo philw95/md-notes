@@ -396,6 +396,8 @@
  "Find": "Suchen",
  "Match case (Alt+C)": "Groß- und Kleinschreibung beachten (Alt+C)",
  "Match whole word (Alt+W)": "Nur ganze Wörter (Alt+W)",
+ "Use regular expression (Alt+R)": "Regulären Ausdruck verwenden (Alt+R)",
+ "Invalid pattern": "Ungültiges Muster",
  "Previous match (Shift+Enter)": "Vorheriger Treffer (Umschalt+Enter)",
  "Next match (Enter)": "Nächster Treffer (Enter)",
  "Close (Esc)": "Schließen (Esc)",

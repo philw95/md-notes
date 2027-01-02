@@ -2492,9 +2492,11 @@
   // ---------- Find and replace (Text and Split) ----------
   // The editor only has the lines around the visible ones on the page, so the search of the browser doesn't find the others.
   // In Read and Live, the whole note is on the page. There, Ctrl+F stays the search of the browser.
-  const find = { el: $('#find'), text: $('#findText'), matches: [], re: null, overlay: null, mark: null, start: null };
+  // matches: [{ from, to, m }], m: result of the regular expression · marks: only for matches that go over several lines
+  const find = { el: $('#find'), text: $('#findText'), matches: [], re: null, bad: false, overlay: null, marks: [], mark: null, start: null };
   const canFind = () => !!state.current && (state.view === 'edit' || state.view === 'split');
-  const findOption = id => $(id).getAttribute('aria-pressed') === 'true';   // '#findCase', '#findWord'
+  const findOption = id => $(id).getAttribute('aria-pressed') === 'true';   // '#findCase', '#findWord', '#findRegex'
+  const plainRe = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   // First match that starts at pos or later
   function matchFrom(pos) {
     let a = 0, b = find.matches.length;
@@ -2508,18 +2510,38 @@
   }
   function collectMatches() {
     const out = [], re = find.re;
-    if (re) for (let line = 0; line < cm.lineCount(); line++) {
-      for (const m of cm.getLine(line).matchAll(re)) out.push({ from: CodeMirror.Pos(line, m.index), to: CodeMirror.Pos(line, m.index + m[0].length) });
+    for (const m of find.marks) m.clear();
+    find.marks = [];
+    if (re?.multiline) {
+      // With “\n” in the pattern: search the whole text. The matches come in order, so the line only ever goes up
+      let line = 0, start = 0;
+      const pos = i => { for (let end; i > (end = start + cm.getLine(line).length); line++) start = end + 1; return CodeMirror.Pos(line, i - start); };
+      for (const m of cm.getValue().matchAll(re)) out.push({ from: pos(m.index), to: pos(m.index + m[0].length), m });
+      cm.operation(() => { find.marks = out.slice(0, 500).map(x => cm.markText(x.from, x.to, { className: 'cm-searching' })); });
+    } else if (re) for (let line = 0; line < cm.lineCount(); line++) {
+      for (const m of cm.getLine(line).matchAll(re)) out.push({ from: CodeMirror.Pos(line, m.index), to: CodeMirror.Pos(line, m.index + m[0].length), m });
     }
     find.matches = out;
+  }
+  // What a match is replaced with. With a regular expression: $1, $2 … and $<name> are its groups, $0 and $& the whole match, \n and \t as usual
+  function replacementFor(m) {
+    const text = $('#findWith').value;
+    if (!findOption('#findRegex')) return text;
+    return text.replace(/\$(?:([$&])|(\d{1,2})|<([^>]+)>)|\\([nt\\])/g, (all, sign, num, name, esc) => {
+      if (esc) return { n: '\n', t: '\t', '\\': '\\' }[esc];
+      if (sign) return sign === '$' ? '$' : m[0];
+      if (name) return m.groups && name in m.groups ? m.groups[name] ?? '' : all;
+      if (+num < m.length) return m[+num] ?? '';
+      return +num[0] < m.length ? (m[+num[0]] ?? '') + num.slice(1) : all;   // “$12” with only a few groups: $1 and a 2
+    });
   }
   function drawFind() {
     if (find.el.hidden) return;
     const n = find.matches.length, i = selectedMatch(), m = find.matches[i];
     find.mark?.clear();
     find.mark = m ? cm.markText(m.from, m.to, { className: 'find-now' }) : null;
-    $('#findCount').textContent = !find.re ? '' : !n ? tx('No results') : i < 0 ? tx`${n} found` : tx`${i + 1} of ${n}`;
-    find.el.classList.toggle('none', !!find.re && !n);
+    $('#findCount').textContent = find.bad ? tx('Invalid pattern') : !find.re ? '' : !n ? tx('No results') : i < 0 ? tx`${n} found` : tx`${i + 1} of ${n}`;
+    find.el.classList.toggle('none', find.bad || (!!find.re && !n));
     for (const id of ['#findPrev', '#findNext', '#findOne', '#findAll']) $(id).setAttribute('aria-disabled', !n);   // not “disabled”: the focus would be lost, and Esc with it
   }
   // New search text or other options: mark all matches, go to the first one from the place where the search began
@@ -2527,15 +2549,22 @@
     const q = find.text.value;
     if (find.overlay) cm.removeOverlay(find.overlay);
     find.overlay = null;
-    let source = q.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-    // Whole words: no letter or digit next to the match. An end that isn't a letter itself, e.g. “(x)”, may be next to anything
-    if (findOption('#findWord')) source = (/^[\p{L}\p{N}_]/u.test(q) ? '(?<![\\p{L}\\p{M}\\p{N}_])' : '') + source + (/[\p{L}\p{M}\p{N}_]$/u.test(q) ? '(?![\\p{L}\\p{M}\\p{N}_])' : '');
-    find.re = q ? new RegExp(source, findOption('#findCase') ? 'gu' : 'giu') : null;
-    if (find.re) {
+    const regex = findOption('#findRegex'), flags = 'gu' + (findOption('#findCase') ? '' : 'i') + (regex && /\\n/.test(q) ? 'm' : '');
+    let source = regex ? q : plainRe(q);
+    find.re = null; find.bad = false;
+    if (q) try {
+      new RegExp(source, flags);   // has to be valid on its own, before something is added
+      // Whole words: no letter or digit next to the match. An end that isn't a letter itself, e.g. “(x)”, may be next to anything
+      const letter = '[\\p{L}\\p{M}\\p{N}_]';
+      if (findOption('#findWord')) source = `(?:(?<!${letter})|(?!${letter}))(?:${source})(?:(?!${letter})|(?<!${letter}))`;
+      find.re = new RegExp(source, flags);
+    } catch { find.bad = true; }
+    if (find.re && !find.re.multiline) {
       const re = new RegExp(find.re);
       find.overlay = { token(stream) {
         re.lastIndex = stream.pos;
-        const m = re.exec(stream.string);
+        let m;
+        while ((m = re.exec(stream.string)) && !m[0]) re.lastIndex++;   // e.g. “^”: found, but there is nothing to mark
         if (!m) return void stream.skipToEnd();
         if (m.index > stream.pos) { stream.pos = m.index; return; }
         stream.pos += m[0].length;
@@ -2566,41 +2595,56 @@
     const m = find.matches[selectedMatch()];
     if (!m || !canWrite()) return findNext(1);
     undoStep(() => {
-      const text = $('#findWith').value;
+      const text = replacementFor(m.m), at = cm.indexFromPos(m.from);
       cm.replaceRange(text, m.from, m.to, 'replace');
-      cm.setCursor({ line: m.from.line, ch: m.from.ch + text.length });
+      cm.setCursor(cm.posFromIndex(at + text.length));
     });
     findNext(1);
   }
   function replaceAll() {
     collectMatches();
-    const n = find.matches.length, text = $('#findWith').value;
+    const n = find.matches.length;
     if (!n || !canWrite()) return;
     undoStep(() => {
       // One change per line, from the bottom up: the places further up stay right
       for (let i = n - 1; i >= 0;) {
-        const line = find.matches[i].from.line, last = find.matches[i].to;
-        while (i > 0 && find.matches[i - 1].from.line === line) i--;
-        const first = find.matches[i--].from;
-        cm.replaceRange(cm.getRange(first, last).replace(find.re, () => text), first, last, 'replace');
+        const { to, m } = find.matches[i];
+        let { from } = find.matches[i], text = replacementFor(m);
+        for (i--; i >= 0 && find.matches[i].to.line === from.line; i--) {
+          const before = find.matches[i];
+          text = replacementFor(before.m) + cm.getRange(before.to, from) + text;
+          from = before.from;
+        }
+        cm.replaceRange(text, from, to, 'replace');
       }
     });
     collectMatches(); drawFind();
     toast(n === 1 ? tx('1 match replaced') : tx`${n} matches replaced`);
   }
+  // As long as the bar is open, there is room for it above the text. Otherwise, it would cover matches in the first lines
+  function findRoom() {
+    const pane = $('#editorPane'), lines = cm.getWrapperElement().querySelector('.CodeMirror-lines'), room = () => parseFloat(getComputedStyle(lines).paddingTop);
+    const before = room(), scroll = cm.getScrollInfo().top, need = find.el.hidden ? 0 : find.el.offsetTop + find.el.offsetHeight + 12;
+    pane.classList.remove('finding');
+    if (need > room()) { pane.style.setProperty('--find-room', need + 'px'); pane.classList.add('finding'); }
+    if (room() === before) return;
+    cm.refresh();
+    if (scroll) cm.scrollTo(null, scroll + room() - before);   // the visible text stays where it is
+  }
   function showReplace(on) {
     $('#findReplace').hidden = !on;
     $('#findMore').setAttribute('aria-expanded', on);
+    findRoom();
   }
   function openFind(replace = false) {
     if (!canFind()) return;
     const sel = cm.getSelection();
     if (find.el.hidden || cm.hasFocus()) {
-      if (sel && !sel.includes('\n') && sel.length <= 200) find.text.value = sel;
+      if (sel && !sel.includes('\n') && sel.length <= 200) find.text.value = findOption('#findRegex') ? plainRe(sel) : sel;
       find.start = cm.getCursor('from');
     }
     find.el.hidden = false;
-    if (replace) showReplace(true);
+    showReplace(replace || !$('#findReplace').hidden);
     runFind(!!find.text.value);
     find.text.focus(); find.text.select();
   }
@@ -2608,15 +2652,18 @@
     if (find.el.hidden) return;
     find.el.hidden = true;
     find.mark?.clear(); find.mark = null;
+    for (const m of find.marks) m.clear();
+    find.marks = [];
     if (find.overlay) cm.removeOverlay(find.overlay);
     find.overlay = find.re = null; find.matches = [];
+    findRoom();
     if (focus) cm.focus();
   }
   find.text.addEventListener('input', () => runFind());
   find.el.addEventListener('keydown', e => {
     if (e.isComposing) return;
     // As in VS Code. On a Mac, Alt turns the letters into other characters, so look at the key itself as well
-    const option = e.altKey && !e.ctrlKey && !e.metaKey && { c: '#findCase', w: '#findWord' }[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase()];
+    const option = e.altKey && !e.ctrlKey && !e.metaKey && { c: '#findCase', w: '#findWord', r: '#findRegex' }[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase()];
     if (option) { e.preventDefault(); toggleFind(option); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
     else if (e.key === 'Enter' && e.target === find.text) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
@@ -2629,10 +2676,14 @@
   $('#findClose').addEventListener('click', () => closeFind());
   $('#findMore').addEventListener('click', () => { showReplace($('#findReplace').hidden); (($('#findReplace').hidden || !find.text.value) ? find.text : $('#findWith')).focus(); });
   const toggleFind = id => { $(id).setAttribute('aria-pressed', !findOption(id)); runFind(); };
-  for (const id of ['#findCase', '#findWord']) $(id).addEventListener('click', () => toggleFind(id));
+  for (const id of ['#findCase', '#findWord', '#findRegex']) $(id).addEventListener('click', () => toggleFind(id));
   // Someone writes: the matches are somewhere else now
   cm.on('changes', () => { if (!find.el.hidden) { collectMatches(); drawFind(); } });
-  cm.on('cursorActivity', () => { if (!find.el.hidden && find.re) drawFind(); });
+  cm.on('cursorActivity', () => {
+    if (find.el.hidden) return;
+    if (cm.hasFocus()) find.start = cm.getCursor('from');   // someone clicked into the text: the next search begins there
+    if (find.re) drawFind();
+  });
 
   const countWords = t => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
   function updateStats(text) {

@@ -197,10 +197,11 @@ kbd {
 /* Find and replace */
 .editor-pane { position: relative; }
 .find {
-  position: absolute; z-index: 12; top: 10px; right: 18px; width: 400px; max-width: calc(100% - 24px); display: flex; align-items: flex-start; gap: 4px; padding: 7px 7px 7px 4px;
+  position: absolute; z-index: 12; top: 10px; right: 18px; width: 430px; max-width: calc(100% - 24px); display: flex; align-items: flex-start; gap: 4px; padding: 7px 7px 7px 4px;
   background: var(--bg-elev); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow-lg); font-size: 13px;
 }
 .find[hidden], .find-row[hidden] { display: none; }
+.editor-pane.finding .CodeMirror-lines { padding-top: var(--find-room) !important; }
 .find-rows { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .find-row { display: flex; align-items: center; gap: 2px; }
 .find-row input { flex: 1; min-width: 0; width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg); color: var(--text); outline: none; }
@@ -212,15 +213,17 @@ kbd {
 .find-more svg { transition: transform .15s; }
 .find-more { margin-top: 1px; }
 .find-more[aria-expanded=true] svg { transform: rotate(90deg); }
-#findCase span, #findWord span { font-size: 12px; font-weight: 600; }
+#findCase span, #findWord span, #findRegex span { font-size: 12px; font-weight: 600; }
+#findRegex span { font-size: 14px; letter-spacing: 1px; }
 #findWord span { position: relative; line-height: 1; top: -1.5px; }
 #findWord span::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: -4px; height: 4px; border: solid currentColor; border-width: 0 1.3px 1.3px; }   /* like a bracket below the word */
-:is(#findCase, #findWord)[aria-pressed=true] { background: var(--active); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+:is(#findCase, #findWord, #findRegex)[aria-pressed=true] { background: var(--active); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
 .workspace.has-minimap.view-edit .find { right: 24px; }
 .workspace.ol-docked.view-edit .find { right: 296px; }
 .CodeMirror .CodeMirror-line .cm-searching { background: var(--mark) !important; border-radius: 2px !important; }
 .CodeMirror .CodeMirror-line .find-now { background: color-mix(in srgb, var(--warn) 55%, transparent) !important; outline: 1.5px solid var(--warn); border-radius: 2px !important; }
-@media (max-width: 860px) { .find { left: 8px; right: 8px !important; top: 8px; width: auto; max-width: none; } .find-row input { font-size: 16px; } }
+@media (max-width: 860px) { .find { left: 8px; right: 8px !important; top: 8px; width: auto; max-width: none; } .find-row input { font-size: 16px; }
+  .find-rows > :first-child { flex-wrap: wrap; row-gap: 5px; } #findText { flex: 1 1 100%; } .find-count { margin-right: auto; padding-left: 2px; } }   /* no room for the buttons next to the field */
 .view-live .editor-pane, .view-live .preview-pane { display: none; }
 .view-live .live-pane { display: block; }
 .workspace.no-file .pane { display: none; }

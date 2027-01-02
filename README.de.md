@@ -104,8 +104,9 @@
 - Notizen öffnen sich zum **Lesen**. Über **Bearbeiten** geht es in den zuletzt genutzten Modus:
   **Live**, **Text** (reines Markdown) oder **Geteilt** (mit synchronem Scrollen)
 - Oben rechts steht, **wer die Notiz wann zuletzt bearbeitet** hat
-- **Suchen und ersetzen** in Text und Geteilt (**Strg+F**, **Strg+H**): alle Treffer werden markiert und gezählt, Groß- und Kleinschreibung (**Alt+C**) und
-  ganze Wörter (**Alt+W**) lassen sich beachten, und „Alle ersetzen“ ist in einem Schritt rückgängig zu machen. In Lesen und Live ist Strg+F die Suche des Browsers
+- **Suchen und ersetzen** in Text und Geteilt (**Strg+F**, **Strg+H**): alle Treffer werden markiert und gezählt, mit Optionen für Groß- und Kleinschreibung (**Alt+C**),
+  ganze Wörter (**Alt+W**) und reguläre Ausdrücke (**Alt+R**) wie in VS Code. Damit machen `(\d{2})\.(\d{2})\.(\d{4})` und die Ersetzung `$3-$2-$1` aus 02.01.2027 ein 2027-01-02.
+  „Alle ersetzen“ ist in einem Schritt rückgängig zu machen. In Lesen und Live ist Strg+F die Suche des Browsers
 - Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben

@@ -503,7 +503,7 @@ const { de: DE } = require('../../i18n').DICT;
 const words = list => new Set(list.flatMap(t => t.replace(/<[^>]*>|\b[A-Z_]{2,}\b|https?:\S+|(?:^|\s)\/\S+/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || []));
 const help = f => fs.readFileSync(path.join(__dirname, '../../public', f), 'utf8').replace(/\\n/g, ' ');
 const both = { en: words([...Object.keys(DE), help('mdhelp.js')]), de: words([...Object.values(DE), help('mdhelp.de.js')]) };
-const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 'groups'];   // the same in both languages: names of designs, technical values
+const SAME = ['Warm', 'Terminal', 'openid profile email', 'preferred_username', 'groups', 'ab'];   // the same in both languages: names of designs, technical values, the sign for whole words
 const foreign = (lang, text) => { if (SAME.includes(text)) return false; const other = lang === 'en' ? 'de' : 'en'; return [...words([text])].some(w => both[other].has(w) && !both[lang].has(w)); };
 
 const NAMES = {
@@ -521,7 +521,7 @@ for (const [locale, lang] of [['en-US', 'en'], ['de-DE', 'de']]) ui(`Browser lan
   for (const cmd of ['headmenu', 'callout', 'diagram', 'math']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#menu:not([hidden])'); await check('menu ' + cmd); await page.mouse.click(600, 985); }
   for (const cmd of ['image', 'help']) { await page.click(`#toolbar [data-cmd=${cmd}]`); await page.waitForSelector('#modal:not([hidden])'); await check(cmd); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
   await page.click('.CodeMirror-lines'); await page.click('.CodeMirror-lines', { button: 'right' }); await check('context menu'); await page.keyboard.press('Escape');
-  for (const rail of ['search', 'tags', 'comments', 'files', 'home']) { await page.click(`[data-rail=${rail}]`); await check(rail); }
+  for (const rail of ['search', 'tags', 'comments', 'files', 'tasks', 'home']) { await page.click(`[data-rail=${rail}]`); await check(rail); }
   await s.addUser(admin, 'bob', 'viewer');
   for (const item of items) { await menu(page, item); await page.waitForSelector('#modal:not([hidden]) h3'); await check(item); await page.keyboard.press('Escape'); await page.waitForSelector('#modal', { state: 'hidden' }); }
   if (!(await page.isVisible('#btnTrash'))) await page.click('[data-rail=files]');
@@ -698,6 +698,15 @@ ui('Find and replace: also outside the visible lines, undone in one step, others
   // A match in a folded section is shown
   await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+Shift+BracketLeft'); await page.waitForSelector('.cm-fold-dots');
   await page.keyboard.press('Control+f'); await page.fill('#findText', 'line 7'); await page.waitForFunction(() => !document.querySelector('.cm-fold-dots'));
+  // Phone: the bar doesn't cover a match in the first line, and the text stays in its place when it is opened further down
+  const y = sel => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.top, r.bottom]; }, sel);
+  await page.keyboard.press('Escape'); await page.setViewportSize({ width: 390, height: 800 }); await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+h'); await page.fill('#findText', 'hose'); await page.waitForSelector('.find-now');
+  assert.ok((await y('.find-now'))[0] >= (await y('#find'))[1], 'match below the bar');
+  await page.fill('#findText', ''); await page.keyboard.press('Escape'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.scrollTo(0, 5000); cm.setCursor({ line: cm.lineAtHeight(5300, 'local'), ch: 0 }, null, { scroll: false }); });
+  const topLine = () => page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; return cm.lineAtHeight(500, 'window'); }), at = await topLine();
+  await page.keyboard.press('Control+f'); assert.ok(await page.isVisible('#find')); assert.ok(Math.abs(await topLine() - at) <= 1, 'text stays');
+  await page.setViewportSize({ width: 1200, height: 1000 });
   await page.click('#btnRead'); assert.equal(await page.isVisible('#find'), false);
 });
 
@@ -747,6 +756,38 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
   await page.evaluate(() => document.querySelector('.live .CodeMirror').CodeMirror.setCursor(1, 4)); await page.keyboard.press('Tab');
   await until(() => fs.readFileSync(file, 'utf8') === '1. a\n   1. b\n2. c', 'nested in Live');
   await page.click('#btnRead'); assert.equal(await page.locator('#preview ol ol li').textContent(), 'b');
+});
+
+ui('Find and replace with regular expressions: groups, whole words, several lines, invalid patterns', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md');
+  fs.writeFileSync(file, 'x');
+  const page = await open(s, admin.cookie); await edit(page, 'a.md'); await page.keyboard.press('Control+h');
+  const count = t => page.waitForFunction(t => document.querySelector('#findCount').textContent === t, t), value = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  // Without the option, the pattern is normal text
+  const set = text => page.evaluate(t => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setValue(t); cm.setCursor(0, 1); cm.setCursor(0, 0); }, text);
+  await set('a.c abc'); await page.fill('#findText', 'a.c'); await count('1 of 1'); await page.keyboard.press('Alt+r'); await count('1 of 2');
+  assert.equal(await page.getAttribute('#findRegex', 'aria-pressed'), 'true');
+  for (const bad of ['(', '[a', 'a)|(b', '\\']) { await page.fill('#findText', bad); await count('Invalid pattern'); await page.keyboard.press('Enter'); await page.click('#findAll', { force: true }); }
+  assert.equal(await value(), 'a.c abc');
+  const all = async (text, pattern, replacement) => { await set(text); await page.fill('#findText', pattern); await page.fill('#findWith', replacement); await page.click('#findAll'); return value(); };
+  for (const [what, want, ...args] of [
+    ['groups', 'on 2027-01-02, 2026-12-31!', 'on 02.01.2027, 31.12.2026!', '(\\d{2})\\.(\\d{2})\\.(\\d{4})', '$3-$2-$1'],
+    ['whole match, dollar, missing group', '[ab] [ab] $ a0 $7 | cb', 'ab | cb', '(a)b(x)?', '[$&] [$0] $$ $10$2 $7'], ['named group', 'b=a', 'a=b', '(?<k>\\w)=(?<v>\\w)', '$<v>=$<k>'],
+    ['start of the line', '- a\n- b\n- ', 'a\nb\n', '^', '- '], ['end of the line', 'a;\nb;', 'a\nb', '$', ';'], ['only where the line really starts', 'xa aa\nx', 'aa aa\na', '^a', 'x'],
+    ['empty lines', 'a\nb\nc\n', 'a\n\n\nb\n\nc\n', '^\\n', ''], ['over several lines', 'a+b\nc', 'a\nb\nc', '(a)\\n(b)', '$1+$2'], ['line break and tab', 'a\n\tb\\', 'a, b', ', (b)', '\\n\\t$1\\\\'],
+    ['spaces stay within the line', 'a_b\nc', 'a  b\nc', '\\s+', '_'],
+  ]) assert.equal(await all(...args), want, what);
+  // Together with whole words, umlauts are letters
+  await set('art start \u00e4rt arts (art)'); await page.fill('#findText', 'ar.'); await count('1 of 4'); await page.keyboard.press('Alt+w'); await count('1 of 2'); await page.keyboard.press('Alt+w');
+  // One after the other, also if nothing is marked
+  await set('a\nb\nc'); await page.fill('#findText', '^'); await page.fill('#findWith', '> '); await count('1 of 3');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.equal(await value(), '> a\n> b\nc');
+  // Matches over several lines are marked, and the marks are gone afterwards
+  await set('a\nb'); await page.fill('#findText', 'a\\nb'); await count('1 of 1'); assert.equal(await page.locator('.CodeMirror .find-now').count(), 2);
+  await page.focus('#findText'); await page.keyboard.press('Escape'); assert.equal(await page.locator('.CodeMirror .find-now, .CodeMirror .cm-searching').count(), 0);
+  // Selected text is taken as it is
+  await set('1+1 (x)'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setSelection({ line: 0, ch: 0 }, { line: 0, ch: 7 }); });
+  await page.keyboard.press('Control+f'); assert.equal(await page.inputValue('#findText'), '1\\+1 \\(x\\)'); await count('1 of 1');
 });
 
 ui('Page with all tasks: groups, filters, ticking and dates', async open => {

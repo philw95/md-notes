@@ -974,6 +974,29 @@ ui('Search: words in any order, all of them are marked', async open => {
   assert.equal(await page.locator('.pn-hit b').count(), 0);
 });
 
+ui('Loading: nothing flashes up before the app has started', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
+  await page.waitForSelector('#dashboard h1');
+  // The page without app.js is what can be seen until the app has started
+  await page.route(/\/app\.js/, r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  const look = async (hash, panel) => {
+    await page.evaluate(p => localStorage.setItem('mdn-panel', JSON.stringify(p)), panel); await page.goto(s.url + hash); await page.reload(); await page.waitForSelector('#rail');
+    return page.evaluate(() => {
+      const shown = e => e.checkVisibility({ visibilityProperty: true });
+      return { panels: [...document.querySelectorAll('.pn')].filter(shown).map(e => e.dataset.pn), rest: [...document.querySelectorAll('#editor, .topbar, .toolbar, .statusbar, .pane, .find, .outline, .overlay, #userAvatar')].filter(shown).map(e => e.id || e.className), rail: [...document.querySelectorAll('.rail-btn:is(.on, .here)')].map(e => e.dataset.rail) };
+    });
+  };
+  assert.deepEqual(await look('/#/', 'files'), { panels: ['files'], rest: [], rail: ['home', 'files'] });
+  assert.deepEqual(await look('/#/tasks', 'tags'), { panels: ['tags'], rest: [], rail: ['tasks', 'tags'] });
+  assert.deepEqual(await look('/#/a.md', null), { panels: [], rest: [], rail: [] });
+  assert.match(await page.textContent('#btnVersion'), /^v\d/); assert.ok(await page.isVisible('#btnVersion'));
+  assert.deepEqual(await look('/#/a.md', 'unknown'), { panels: ['files'], rest: [], rail: ['files'] });
+  await page.setViewportSize({ width: 390, height: 700 }); assert.deepEqual(await look('/#/', 'files'), { panels: [], rest: [], rail: ['home'] });
+  // With the app, it goes on from there
+  await page.unroute(/\/app\.js/); await page.setViewportSize({ width: 1200, height: 900 }); await page.evaluate(() => localStorage.setItem('mdn-panel', '"tags"')); await page.goto(s.url + '/#/'); await page.reload(); await page.waitForSelector('#dashboard h1');
+  assert.ok(await page.isVisible('.pn[data-pn=tags]'));
+});
+
 ui('The page itself can not be moved, so the bar at the top is never cut off', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), page = await open(s, admin.cookie);
   await s.put('/api/file', { path: 'long.md', content: '# Long\n\n' + 'Text\n\n'.repeat(200) }, admin.cookie);

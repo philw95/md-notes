@@ -3083,6 +3083,7 @@
       markActive();
       revealInTree(r.path);
       setRailActive();
+      updatePageArea();   // right away, otherwise the sheet would have the wrong width for a moment
       document.title = stripMd(basename(r.path)) + ' – MD Notes';
       closeSidebarMobile();
       if (line) jumpTo(line);
@@ -4237,6 +4238,7 @@
   function setVersionShown(on) {
     const b = $('#btnVersion'), v = state.auth?.version;
     versionOn = on;
+    store.set('version', on && v ? 'v' + v : '');   // for the next start, see index.html
     b.hidden = !on || !v;
     b.textContent = v ? 'v' + v : '';
   }
@@ -6520,6 +6522,8 @@
     $('#app').classList.add('no-file');
     $('#workspace').classList.add('no-file');
     checkGit();
+    const start = location.hash.slice(2);
+    state.page = !start ? 'home' : start === 'tasks' ? 'tasks' : '';   // a note is about to be opened: no page is marked until then
     applyPanel();
     await refreshTree();
     if (!pal.el.hidden) updatePalette();   // opened right after the start, before the notes were known

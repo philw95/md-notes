@@ -33,10 +33,12 @@
   auch im selben Absatz. Man sieht die Cursor der anderen mit Namen, in der Live-Ansicht den Absatz, an dem jemand
   arbeitet, und oben, wer die Notiz gerade offen hat. Rückgängig nimmt nur die *eigenen* Änderungen zurück.
 - **Deutsch und Englisch:** Die Oberfläche richtet sich nach der Sprache deines Browsers und lässt sich im Konto umstellen (siehe [Sprache](#sprache))
-- **Aufbau:** schmale Icon-Leiste links (Start, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
+- **Aufbau:** schmale Icon-Leiste links (Start, Aufgaben, Dateien, Suche, Tags, Kommentare, Hell/Dunkel, Konto) mit ausklappbarem Panel;
   ein erneuter Klick aufs aktive Icon klappt es zu. Auf dem Handy wird die Leiste zur Navigation am unteren Rand.
-- **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), alle offenen Aufgaben aus allen Notizen
-  (direkt abhakbar), offene Kommentare und Tags
+- **Startseite:** Begrüßung, Suche, zuletzt bearbeitete Notizen (mit Autor), offene Aufgaben (Fälliges zuerst,
+  direkt abhakbar), offene Kommentare und Tags
+- **Aufgaben:** eine Seite mit allen Aufgaben aus allen Notizen – offen oder erledigt, nach Fälligkeit geordnet (überfällig, heute, nächste 7 Tage, später),
+  mit Filtern für Ordner und Tags. Das Datum wählst du in einem kleinen Kalender, dort oder in der Notiz (siehe [Aufgaben und Fälligkeit](#aufgaben-und-fälligkeit))
 - **Favoriten:** Der Stern oben rechts (oder im Menü einer Notiz) heftet eine Notiz oben im Dateibaum und auf der Startseite an. Jeder hat seine eigenen,
   niemand sonst kann sie sehen
 - **Drucken oder als PDF speichern** (⋯-Menü oben rechts): die ganze Notiz, immer hell und ohne Bedienelemente. Spoiler sind aufgeklappt,
@@ -815,6 +817,23 @@ Platzhalter und Formate heißen wie in Obsidian. Alles andere in geschweiften Kl
 
 Offene Aufgaben und Kommentare in Vorlagen erscheinen nicht auf der Startseite, nur die in den daraus angelegten Notizen.
 
+## Aufgaben und Fälligkeit
+
+Aufgaben sind normales Markdown, und ein Datum gehört mit zur Zeile:
+
+```markdown
+- [ ] Tomaten gießen #garten 📅 2027-01-10
+```
+
+Das ist das Format des Plugins „Tasks“ für Obsidian, beide verstehen es also. Tippen musst du es nicht: Klicke auf das Datum einer Aufgabe (oder auf den kleinen Kalender neben einer
+Aufgabe ohne Datum), auf der Seite *Aufgaben* oder in der Notiz. Beim Bearbeiten gibt es dafür einen Knopf in der Werkzeugleiste (*Extras*) und im Rechtsklick-Menü
+*Liste & Zitat → Fälligkeit …*.
+
+- Die Seite *Aufgaben* und die Startseite zeigen zuerst, was überfällig oder heute fällig ist. Ein Punkt am Symbol in der Icon-Leiste weist darauf hin.
+- Der Filter für Tags findet Tags in der Aufgabe selbst und solche im Kopfbereich (Front Matter) ihrer Notiz.
+- Weitere Angaben dieses Plugins (wiederkehrende Aufgaben, Prioritäten, Startdatum) bleiben im Text stehen, haben hier aber keine Funktion.
+- Erinnerungen gibt es nicht.
+
 ## Als App installieren
 
 MD Notes bekommt dann ein eigenes Symbol und ein eigenes Fenster. Sonst ändert sich nichts: Du benutzt weiterhin deinen Server, eine Verbindung dorthin
@@ -944,7 +963,7 @@ i18n.js          Sprachen: wählt die Sprache einer Anfrage und übersetzt Texte
 lang/            Übersetzungen (de.json: englischer Text → deutscher Text)
 client/          Quelltext des Browser-Teils fürs Live-Bearbeiten (npm run build → public/vendor/collab.js)
 public/          Oberfläche (HTML, CSS, JS; designs.css = Designs, mdhelp.js und mdhelp.de.js = Inhalte der Markdown-Hilfe,
-                 video.js = Plattformen für Videos)
+                 video.js = Plattformen für Videos, tasks.js = Fälligkeiten)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, Emoji-Liste, Import (fflate, Turndown, heic2any), QR-Code (qrcode-generator)
                  – alles lokal, kein CDN nötig
 welcome.md       Start-Notiz, entsteht beim ersten Öffnen der App, wenn der Ordner leer ist (welcome.de.md = Deutsch)

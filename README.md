@@ -33,10 +33,12 @@
   You see the others’ cursors with their names, in the live view the paragraph someone is working on, and at the top who has the
   note open. Undo only takes back your *own* changes.
 - **English and German:** the interface follows the language of your browser and can be changed in your account (see [Language](#language))
-- **Layout:** a narrow icon bar on the left (home, files, search, tags, comments, light/dark, account) with a fold-out panel;
+- **Layout:** a narrow icon bar on the left (home, tasks, files, search, tags, comments, light/dark, account) with a fold-out panel;
   clicking the active icon again closes it. On a phone, the bar becomes the navigation at the bottom of the screen.
-- **Home page:** greeting, search, recently edited notes (with author), all open tasks from all notes (tick them right there),
+- **Home page:** greeting, search, recently edited notes (with author), open tasks (what is due first, tick them right there),
   open comments and tags
+- **Tasks:** a page with all tasks from all notes – open or done, grouped by due date (overdue, today, next 7 days, later), with filters for folders and tags.
+  You choose the date in a small calendar, there or in the note (see [Tasks and due dates](#tasks-and-due-dates))
 - **Favourites:** the star in the header (or in the menu of a note) puts a note at the top of the file tree and on the home page. Everyone has their own, nobody else can see them
 - **Print or save as PDF** (⋯ menu in the top right): the whole note, always light, without anything of the interface. Spoilers are opened, comments and buttons are left out
 - **Install as an app** on the phone and computer, with an icon of its own and without the browser bar (see [Installing as an app](#installing-as-an-app))
@@ -756,6 +758,22 @@ The names of the placeholders and formats are the same as in Obsidian. Everythin
 
 Open tasks and comments in templates don’t appear on the home page, only those in the notes made from them.
 
+## Tasks and due dates
+
+Tasks are normal Markdown, and a date is part of the line:
+
+```markdown
+- [ ] Water the tomatoes #garden 📅 2027-01-10
+```
+
+This is the format of the plugin “Tasks” for Obsidian, so both understand it. You don’t have to type it: click the date of a task (or the small calendar next to a task without one) on the
+page *Tasks* or in the note. While editing, there is a button in the toolbar (*Extras*) and *List & quote → Due date …* in the right-click menu.
+
+- The page *Tasks* and the home page show what is overdue or due today first. A dot on the symbol in the icon bar says that there is something like that.
+- The filter for tags finds tags in the task itself and those in the front matter of its note.
+- Other details of that plugin (repeating tasks, priorities, start dates) stay in the text but have no function here.
+- There are no reminders.
+
 ## Installing as an app
 
 MD Notes then has its own icon and window. Nothing changes otherwise: you are still using your server, so a connection to it is required.
@@ -880,7 +898,7 @@ i18n.js          Languages: chooses the language of a request and translates tex
 lang/            Translations (de.json: English text → German text)
 client/          Source of the browser part for live editing (npm run build → public/vendor/collab.js)
 public/          Interface (HTML, CSS, JS; designs.css = designs, mdhelp.js and mdhelp.de.js = contents of the Markdown help,
-                 video.js = platforms for videos)
+                 video.js = platforms for videos, tasks.js = due dates)
 public/vendor/   CodeMirror 5, marked, DOMPurify, highlight.js, Mermaid, KaTeX, emoji list, import (fflate, Turndown, heic2any), QR code (qrcode-generator)
                  – all local, no CDN needed
 welcome.md       Welcome note, created when the app is first opened and the folder is empty (welcome.de.md = German)

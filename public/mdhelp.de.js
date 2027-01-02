@@ -153,7 +153,8 @@ window.MDN_HELP = [
   "md": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen",
   "tips": [
    "Häkchen lassen sich in Lesen/Live direkt anklicken – die Datei wird dabei geändert.",
-   "Alle offenen Aufgaben aus allen Notizen stehen auf der Startseite."
+   "Die Seite „Aufgaben“ in der Icon-Leiste zeigt alle Aufgaben aus allen Notizen, mit Filtern.",
+   "Fälligkeit: mit dem Kalender-Knopf in der Werkzeugleiste oder per Klick auf das Datum. Im Text steht sie als `📅 2027-01-10`."
   ],
   "insert": "- [x] Konzept schreiben\n- [ ] Entwurf abstimmen\n  - [ ] mit Anna\n  - [x] mit Ben\n- [ ] Veröffentlichen"
  },

@@ -691,18 +691,71 @@ ui('Find and replace: also outside the visible lines, undone in one step, others
   await page.click('#btnRead'); assert.equal(await page.isVisible('#find'), false);
 });
 
-ui('Home page: all open tasks can be shown and ticked', async open => {
-  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'todo.md');
-  await s.put('/api/file', { path: 'todo.md', content: Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n') }, admin.cookie);
+const CAL = '\u{1F4C5}', dayFrom = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+ui('Page with all tasks: groups, filters, ticking and dates', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), vera = await s.addUser(admin, 'vera', 'viewer'), file = path.join(s.notes, 'house/todo.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
+  const write = (p, content) => s.put('/api/file', { path: p, content }, admin.cookie);
+  await write('b.md', Array.from({ length: 230 }, (_, i) => `- [ ] task ${i}`).join('\n'));
+  await write('house/todo.md', [`- [ ] bill ${CAL} ${dayFrom(-3)}`, `- [ ] water #garden ${CAL} ${dayFrom(0)}`, '- [ ] hose #garden/tools', `- [ ] later ${CAL} ${dayFrom(40)}`, '- [x] old'].join('\n'));
   fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
-  const page = await open(s, admin.cookie), count = n => page.waitForFunction(n => document.querySelectorAll('.db-task').length === n, n);
-  await count(8);
-  assert.match(await page.textContent('.db-head p'), /120 open tasks/);
-  await page.click('text=+ 112 more'); await count(120);
-  await page.click('.db-task:has-text("task 119") input'); await count(119);   // the list stays open
-  assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] task 119$/);
-  await page.click('text=Show fewer'); await count(8);
-  await page.waitForSelector('text=+ 111 more');
+  const page = await open(s, admin.cookie), rows = () => page.locator('#tasksPage .db-main').allTextContents(), titles = () => page.locator('.tk-group .db-title span:first-child').allTextContents();
+  const count = n => page.waitForFunction(n => document.querySelectorAll('#tasksPage .db-task').length === n, n);
+  // Home page: what is due first, the rest is on the page
+  await page.waitForSelector('#dashboard .db-task');
+  assert.deepEqual((await page.locator('#dashboard .db-main b').allTextContents()).filter(x => /bill|water/.test(x)), ['bill', 'water garden']);
+  assert.ok(await page.isVisible('#taskDot'));
+  await page.click('text=+ 226 more'); await count(200);
+  assert.deepEqual(await titles(), ['Overdue', 'Today', 'Later', 'Without a date']);
+  await page.click('#tkMore'); await count(234);
+  // Filters, they are kept
+  await page.selectOption('#tkTag', 'garden'); await count(2);
+  await page.selectOption('#tkTag', ''); await page.selectOption('#tkFolder', 'house'); await count(4);
+  await page.reload(); await count(4);
+  assert.equal(new URL(page.url()).hash, '#/tasks');
+  // Another date: with a button, with the keyboard, none
+  const due = text => page.locator(`#tasksPage .db-task:has-text("${text}") .due`);
+  await due('bill').click(); await page.click('.date-pop >> text=Tomorrow');
+  await page.waitForFunction(() => !document.querySelector('.tk-group.over'));
+  assert.equal(line(0), `- [ ] bill ${CAL} ${dayFrom(1)}`);
+  await page.hover('#tasksPage .db-task:has-text("hose")'); await due('hose').click(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
+  await until(() => line(2) === `- [ ] hose #garden/tools ${CAL} ${dayFrom(8)}`, 'date from the keyboard');
+  await page.waitForSelector('#tasksPage .db-task:has-text("hose") .due:not(.none)');
+  await due('hose').click(); await page.keyboard.press('Escape'); assert.equal(await page.locator('.date-pop').count(), 0);
+  await due('hose').click(); await page.click('text=Remove date'); await until(() => line(2) === '- [ ] hose #garden/tools', 'removed');
+  // Tick, then take it back among the ones that are done
+  await page.click('#tasksPage .db-task:has-text("bill") input'); await count(3); assert.match(line(0), /^- \[x\] bill/);
+  await page.click('#tkDone'); await count(2); assert.deepEqual((await rows()).map(x => x.trim()).sort(), ['bill', 'old']);
+  await page.click('#tasksPage .db-task:has-text("bill") input'); await count(1); assert.match(line(0), /^- \[ \] bill/);
+  await page.click('#tkOpen'); await count(4);
+  // To the note and back
+  await page.click('#tasksPage .db-task:has-text("later") .db-src'); await page.waitForSelector('#workspace:not(.no-file)');
+  await page.goBack(); await page.waitForSelector('#tasksPage h1'); await page.click('[data-rail=home]'); await page.waitForSelector('#dashboard h1');
+  assert.equal(await page.isVisible('#tasksPage'), false);
+  await page.click('[data-rail=tasks]'); await page.waitForSelector('.rail-btn.here[data-rail=tasks]');
+  const viewer = await open(s, vera.cookie); await viewer.click('[data-rail=tasks]'); await viewer.waitForSelector('#tasksPage .due');
+  assert.equal(await viewer.locator('#tasksPage .due:not([disabled]), #tasksPage .due.none, #tasksPage input:not([disabled])').count(), 0);
+});
+
+ui('Due dates in a note: shown in tasks, changed in Read, Live and Text', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'a.md'), line = n => fs.readFileSync(file, 'utf8').split('\n')[n];
+  fs.writeFileSync(file, [`Not a task ${CAL} 2020-01-01`, '', `- [ ] one ${CAL} 2020-01-01`, `- [x] two ${CAL} 2020-01-01`, '  - [ ] below', '', `> - [ ] quote ${CAL} ${dayFrom(0)}`, '', 'buy milk'].join('\n'));
+  const page = await open(s, admin.cookie);
+  await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview .due');
+  assert.deepEqual(await page.$$eval('#preview .due', x => x.map(e => e.className + ':' + e.textContent)), ['due over:Jan 1, 2020', 'due:Jan 1, 2020', 'due today:Today']);
+  assert.match(await page.textContent('#preview p'), /Not a task .* 2020-01-01/u);
+  await page.click('#preview .due.over'); await page.click('.date-pop >> text=Today'); await until(() => line(2) === `- [ ] one ${CAL} ${dayFrom(0)}`, 'from Read');
+  await page.waitForSelector('#preview li .due.today');
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.click('#live blockquote .due'); await page.click('.date-pop >> text=Tomorrow');
+  await until(() => line(6) === `> - [ ] quote ${CAL} ${dayFrom(1)}`, 'from Live');
+  // The button in the toolbar: also turns a line into a task
+  await page.click('#viewSeg [data-view=edit]'); await page.evaluate(() => { const cm = document.querySelector('.CodeMirror').CodeMirror; cm.focus(); cm.setCursor(8, 3); });
+  await page.click('[data-cmd=due]'); await page.click('.date-pop >> text=Today'); await page.keyboard.type(' !');
+  await until(() => line(8) === `- [ ] buy milk ${CAL} ${dayFrom(0)} !`, 'from Text');
+  // In a block of the live view, which stays open
+  await page.click('#viewSeg [data-view=live]'); await page.click('#live li >> text=below'); await page.waitForSelector('.live .CodeMirror');
+  await page.evaluate(() => { const ed = document.querySelector('.live .CodeMirror').CodeMirror; ed.setCursor(2, 5); });
+  await page.click('[data-cmd=due]'); await page.click('.date-pop >> text=Today'); assert.equal(await page.locator('.live .CodeMirror').count(), 1);
+  await until(() => line(4) === `  - [ ] below ${CAL} ${dayFrom(0)}`, 'from a live block');
 });
 
 ui('Search: words in any order, all of them are marked', async open => {

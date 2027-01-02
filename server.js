@@ -16,6 +16,7 @@ const PORT = settings.server.port.value, HOST = settings.server.host.value, NOTE
 const auth = require('./auth');
 const notefile = require('./notefile');
 const links = require('./links');
+const dates = require('./public/tasks');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 25 * 1024 * 1024; // 25 MB (for image uploads)
 
@@ -405,21 +406,49 @@ function commentHead(inner) {
   return { who: who.trim(), date: i < 0 ? '' : line.slice(i + 1).trim(), rest: nl < 0 ? '' : inner.slice(nl + 1) };
 }
 
-function extractTags(text) {
-  const tags = new Set();
-  const fm = parseFrontmatter(text);
+// Tags in the front matter
+function tagsInFrontmatter(fm) {
   let t = fm.data.tags ?? fm.data.tag;
   if (typeof t === 'string') t = t.split(/[,\s]+/);
-  if (Array.isArray(t)) t.forEach(x => { x = String(x).replace(/^#/, '').replace(/^["']|["']$/g, '').trim(); if (x) tags.add(x.toLowerCase()); });
+  return Array.isArray(t) ? t.map(x => String(x).replace(/^#/, '').replace(/^["']|["']$/g, '').trim().toLowerCase()).filter(Boolean) : [];
+}
+// #tags in a line of text
+function tagsInLine(line) {
+  if (!line.includes('#')) return [];
+  const clean = dropLinkTargets(line.replace(/`[^`]*`/g, ''));
+  return [...clean.matchAll(TAG_RE)].filter(m => m[2].length <= 200 && !/^\d+$/.test(m[2])).map(m => trimTag(m[2]));
+}
+function extractTags(text) {
+  const fm = parseFrontmatter(text), tags = new Set(tagsInFrontmatter(fm));
   let fence = false;
   for (const line of fm.body.split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
-    if (fence) continue;
-    if (!line.includes('#')) continue;
-    const clean = dropLinkTargets(line.replace(/`[^`]*`/g, ''));
-    for (const m of clean.matchAll(TAG_RE)) if (m[2].length <= 200 && !/^\d+$/.test(m[2])) tags.add(trimTag(m[2]));
+    if (!fence) for (const t of tagsInLine(line)) tags.add(t);
   }
   return [...tags];
+}
+
+// Tasks (“- [ ] text”) and comment boxes of a note, with the line they are in (from 0). Not those in code blocks
+function tasksAndComments(text) {
+  const tasks = [], comments = [], lines = text.split('\n');
+  let fence = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; continue; }
+    if (fence) continue;
+    const tm = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*)$/.exec(l);
+    if (tm) tasks.push({ line: i, done: tm[1] !== ' ', text: tm[2].trim() });
+    if (/^ {0,3}<!--/.test(l)) {
+      let j = i;
+      while (!lines[j].includes('-->') && j + 1 < lines.length) j++;
+      if (!/-->\s*$/.test(lines[j])) { i = j; continue; }
+      const inner = lines.slice(i, j + 1).join('\n').replace(/^\s*<!--/, '').replace(/-->\s*$/, '').replace(/^[ \t]*\n/, '');
+      const hm = commentHead(inner);
+      comments.push({ line: i, author: hm ? hm.who.slice(0, 100) : '', date: hm ? hm.date.slice(0, 100) : '', text: (hm ? hm.rest : inner).trim().slice(0, 300) });
+      i = j;
+    }
+  }
+  return { tasks, comments };
 }
 
 async function tagsOf(abs) {
@@ -1028,42 +1057,45 @@ async function api(req, res, url, user) {
     files.sort((a, b) => b.mtime - a.mtime);
     const recent = [];
     for (const f of files.slice(0, 8)) recent.push({ path: f.rel, mtime: f.mtime, lastEdit: await lastEdit(f.rel, f.mtime) });
-    const tasks = [], comments = [], tagCount = new Map();
+    const open = [], comments = [], tagCount = new Map();
     for (const f of files) {
       let text; try { text = await notefile.readText(f.abs); } catch { continue; }
       for (const t of await tagsOf(f.abs).catch(() => [])) tagCount.set(t, (tagCount.get(t) || 0) + 1);
       if (isTemplate(f.rel)) continue;   // tasks and comments only count in the notes made from it
-      const lines = text.split('\n');
-      let fence = false;
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (/^\s*(```|~~~)/.test(l)) { fence = !fence; continue; }
-        if (fence) continue;
-        const tm = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.*)$/.exec(l);
-        if (tm) tasks.push({ path: f.rel, line: i, text: tm[1].trim(), mtime: f.mtime });
-        if (/^ {0,3}<!--/.test(l)) {
-          let j = i;
-          while (!lines[j].includes('-->') && j + 1 < lines.length) j++;
-          if (!/-->\s*$/.test(lines[j])) { i = j; continue; }
-          const inner = lines.slice(i, j + 1).join('\n').replace(/^\s*<!--/, '').replace(/-->\s*$/, '').replace(/^[ \t]*\n/, '');
-          const hm = commentHead(inner);
-          const rest = (hm ? hm.rest : inner).trim();
-          comments.push({ path: f.rel, line: i, author: hm ? hm.who.slice(0, 100) : '', date: hm ? hm.date.slice(0, 100) : '', text: rest.slice(0, 300) });
-          i = j;
-        }
-      }
+      const found = tasksAndComments(text);
+      for (const t of found.tasks) if (!t.done) open.push({ path: f.rel, line: t.line, text: t.text, due: dates.dueOf(t.text), mtime: f.mtime });
+      for (const c of found.comments) comments.push({ path: f.rel, ...c });
     }
-    tasks.sort((a, b) => b.mtime - a.mtime);
+    // What is due comes first, the oldest date at the top. The others stay in the order of the notes: last edited first
+    const today = dates.isDay(q.get('today')) ? q.get('today') : new Date().toLocaleDateString('sv');
+    const dueNow = open.filter(t => t.due && t.due <= today).sort((a, b) => a.due.localeCompare(b.due));
+    const first = [...dueNow, ...open.filter(t => !t.due || t.due > today)].slice(0, 8);
     const tags = [...tagCount].map(([tag, n]) => ({ tag, n })).sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
-    const shown = Math.max(0, parseInt(q.get('tasks'), 10)) || 30;   // how many the page wants to show
-    return send(res, 200, { notes: files.length, recent, tasks: tasks.slice(0, shown), taskCount: tasks.length, comments, tags });
+    return send(res, 200, { notes: files.length, recent, tasks: first, taskCount: open.length, dueCount: dueNow.length, comments, tags });
   }
 
-  // Tick a task in a note (checks that the line still matches)
+  // Page with all tasks: the open ones or the ones that are done. tags: those of the task itself and those in the front matter of the note
+  if (p === '/api/tasks' && m === 'GET') {
+    const done = q.get('done') === '1', out = [];
+    for (const abs of await userMdFiles(user)) {
+      const rel = relPath(abs);
+      if (isTemplate(rel)) continue;
+      let st, text; try { [st, text] = await Promise.all([fsp.stat(abs), notefile.readText(abs)]); } catch { continue; }
+      const found = tasksAndComments(text).tasks.filter(t => t.done === done);
+      if (!found.length) continue;
+      const fm = tagsInFrontmatter(parseFrontmatter(text));
+      for (const t of found) out.push({ path: rel, line: t.line, text: t.text, due: dates.dueOf(t.text), tags: [...new Set([...fm, ...tagsInLine(t.text)])], mtime: st.mtimeMs });
+    }
+    out.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path) || a.line - b.line);
+    return send(res, 200, { tasks: out });
+  }
+
+  // Change a task in a note: tick it (done) or give it another date (due, empty: none). Checks that the line still matches
   if (p === '/api/task' && m === 'POST') {
     const body = await readBody(req);
     const abs = safePath(body.path, user);
-    if (!/\.md$/i.test(abs) || !Number.isInteger(body.line) || body.line < 0) throw new HttpError(400, tx('Invalid task'));
+    const dated = body.due !== undefined;
+    if (!/\.md$/i.test(abs) || !Number.isInteger(body.line) || body.line < 0 || (dated && body.due !== '' && !dates.isDay(body.due))) throw new HttpError(400, tx('Invalid task'));
     await inOrder(async () => {
       await collab.flush(relPath(abs));
       const { text, eol } = await notefile.read(abs);
@@ -1071,7 +1103,7 @@ async function api(req, res, url, user) {
       const l = lines[body.line];
       const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
       if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
-      lines[body.line] = mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
+      lines[body.line] = dated ? mm[1] + mm[2] + mm[3] + dates.withDue(mm[4], body.due) : mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
       await notefile.write(abs, lines.join('\n'), eol);
       touchMeta(relPath(abs), user);
       await collab.fileChanged(relPath(abs));

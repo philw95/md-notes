@@ -28,6 +28,7 @@
       <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8"/><path d="M8 22V10l4 5 4-5v12M20 10v12m0 0-3-3m3 3 3-3"/></svg>
     </button>
     <button class="rail-btn" data-rail="home" title="Home page"><svg><use href="#i-home"/></svg><span>Home</span></button>
+    <button class="rail-btn" data-rail="tasks" title="Tasks"><svg><use href="#i-check"/></svg><span>Tasks</span><i class="rail-dot" id="taskDot" hidden></i></button>
     <button class="rail-btn" data-rail="files" title="Files"><svg><use href="#i-files"/></svg><span>Files</span></button>
     <button class="rail-btn" data-rail="search" title="Search (Ctrl+Shift+F)"><svg><use href="#i-search"/></svg><span>Search</span></button>
     <button class="rail-btn" data-rail="tags" title="Tags"><svg><use href="#i-tag"/></svg><span>Tags</span></button>
@@ -130,6 +131,7 @@
       </div>
       <div class="tb-group tb-ext" role="group" aria-label="Extras of this app">
         <span class="tb-label" title="Only available in this app (wiki links also in Obsidian) – on GitHub they appear as plain text">Extras</span>
+        <button data-cmd="due" title="Due date of a task · extra (also Obsidian with the plugin “Tasks”)"><svg><use href="#i-calendar"/></svg></button>
         <button data-cmd="wikilink" title="Link a note [[ ]] · extra (also Obsidian)"><svg><use href="#i-brackets"/></svg></button>
         <button data-cmd="spoiler" title="Spoiler box (expandable) · extra of this app"><svg><use href="#i-spoiler"/></svg></button>
         <button data-cmd="comment" title="Insert comment · extra of this app"><svg><use href="#i-comment"/></svg></button>
@@ -173,6 +175,7 @@
         <nav class="ol-tree" id="olTree" aria-label="Table of contents"></nav>
       </aside>
       <div class="dashboard" id="dashboard"></div>
+      <div class="dashboard" id="tasksPage"></div>
     </section>
     <footer class="statusbar" id="statusbar" aria-label="Statistics">
       <span class="sb-pos" id="cursorPos"></span>
@@ -384,6 +387,7 @@
 <script src="passkey-ui.js"></script>
 <script src="vendor/collab.js"></script>
 <script src="video.js"></script>
+<script src="tasks.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

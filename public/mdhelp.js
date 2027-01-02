@@ -153,7 +153,8 @@ window.MDN_HELP = [
   "md": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish",
   "tips": [
    "You can tick boxes directly in Read/Live – this changes the file.",
-   "All open tasks from all notes are on the home page."
+   "The page “Tasks” in the icon bar shows all tasks from all notes, with filters.",
+   "Due date: with the calendar button in the toolbar or a click on the date. In the text, it is written as `📅 2027-01-10`."
   ],
   "insert": "- [x] Write concept\n- [ ] Agree on draft\n  - [ ] with Anna\n  - [x] with Ben\n- [ ] Publish"
  },

@@ -8,6 +8,13 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 
 - Typing `[[` suggests notes, the ones edited last first. After `[[Note#`, it suggests the headings of this note. If there are several notes with the same name, the folder is added. Private notes are only suggested in private notes, because others would read their names in shared ones
 - Find and replace in the text editor and in Split: `Ctrl+F` and `Ctrl+H` (on a Mac `⌘F` and `⌥⌘F`), also in the right-click and ⋯ menus. The search of the browser only found what was near the visible lines in long notes. "Replace all" can be undone in one step
+- Page with all tasks (new symbol in the icon bar): open and done ones, ordered by due date, with filters for folders and tags
+- Due dates for tasks: chosen in a small calendar on the task page, in the note or with the new button in the toolbar. In the file, the date is written as `📅 2027-01-10`, as in the plugin "Tasks" for Obsidian
+
+**Changed**
+
+- Home page: overdue tasks and those due today come first, "+ 12 more" leads to the page with all tasks
+- Phone: the switch for light and dark is now in the account menu, its place in the bar belongs to the tasks
 
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 

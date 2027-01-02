@@ -144,6 +144,7 @@
     files: [],          // flat list of all files
     favorites: [],      // paths of the own favourites
     current: null,      // { path, mtime }
+    page: 'home',       // without an open note: 'home' or 'tasks'
     dirty: false,
     saving: false,
     loading: false,
@@ -540,6 +541,15 @@
       const start = c.ch + text.length + 3;
       ed.setSelection({ line: c.line, ch: start }, { line: c.line, ch: start + 8 });
       ed.focus();
+    },
+    due: async () => {
+      const ed = E(), line = ed.getCursor().line, c = ed.cursorCoords(true, 'window');
+      const due = await pickDate({ left: c.left, top: c.top, bottom: c.bottom }, MDN_TASKS.dueOf(ed.getLine(line)));
+      ed.focus();
+      if (due === undefined || !ed.getWrapperElement().isConnected) return;
+      const text = ed.getLine(line), m = TASK_RE.exec(text);
+      ed.replaceRange(m ? m[1] + MDN_TASKS.withDue(m[2], due) : MDN_TASKS.withDue(text.replace(/^(\s*)(?:(?:[-*+]|\d+[.)])\s+)?/, '$1- [ ] '), due), { line, ch: 0 }, { line, ch: text.length }, '+input');
+      ed.setCursor({ line, ch: ed.getLine(line).length });
     },
     wikilink: () => {
       const ed = E(), hinted = !ed.somethingSelected() && noteMatches('').length;
@@ -946,6 +956,12 @@
         return `<a href="#" class="wikilink${hit ? '' : ' missing'}" data-wiki="${esc(t.target)}" title="${hit ? esc(hit.path) : tx('Create new note')}">${esc(t.label)}</a>`;
       },
     }, {
+      // Due date of a task: 📅 2027-01-10. decorate() turns it into a button, outside of tasks it stays as it is
+      name: 'due', level: 'inline',
+      start: src => { const m = MDN_TASKS.DUE.exec(src); return m ? m.index : undefined; },
+      tokenizer(src) { const m = MDN_TASKS.DUE.exec(src); if (m && !m.index && MDN_TASKS.isDay(m[1])) return { type: 'due', raw: m[0], due: m[1] }; },
+      renderer: t => `<span class="due-raw" data-due="${t.due}">${esc(t.raw)}</span>`,
+    }, {
       name: 'hashtag', level: 'inline',
       start(src) { const m = src.match(/(^|[\s(])#[\p{L}\p{N}_]/u); return m ? m.index + m[1].length : undefined; },
       tokenizer(src) {
@@ -1279,6 +1295,9 @@
         const span = document.createElement('span');
         while (cb.nextSibling) span.appendChild(cb.nextSibling);
         cb.parentNode.appendChild(span);
+        // The first date in the task itself, not one of a task below it
+        const due = [...li.querySelectorAll('.due-raw')].find(d => d.closest('li') === li);
+        if (due) due.outerHTML = dueChip(due.dataset.due, { done: cb.checked });
       }
     });
   }
@@ -1584,6 +1603,7 @@
         { icon: 'i-list', label: tx('Bullet list'), action: run('ul') },
         { icon: 'i-olist', label: tx('Numbered list'), action: run('ol') },
         { icon: 'i-check', label: tx('To do'), action: run('task') },
+        { icon: 'i-calendar', label: tx('Due date …'), action: run('due') },
         { icon: 'i-quote', label: tx('Quote'), action: run('quote') },
       ] },
       { icon: 'i-plus', label: tx('Insert¦menu'), sub: [
@@ -1705,7 +1725,7 @@
   // ---------- Right-click on the toolbar: help for that item ----------
   const CMD_HELP = {
     headmenu: 'headings', bold: 'emphasis', italic: 'emphasis', code: 'emphasis', ul: 'lists', ol: 'lists', quote: 'quote',
-    link: 'links', image: 'images', codeblock: 'code', hr: 'hr', strike: 'strike', task: 'tasks', table: 'tables',
+    link: 'links', image: 'images', codeblock: 'code', hr: 'hr', strike: 'strike', task: 'tasks', due: 'tasks', table: 'tables',
     callout: 'callouts', footnote: 'footnotes', diagram: 'mermaid', math: 'math', emoji: 'emoji',
     wikilink: 'wikilinks', spoiler: 'spoiler', comment: 'comments',
   };
@@ -2258,7 +2278,7 @@
 
   document.addEventListener('mousedown', e => {
     if (!liveEdit) return;
-    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .CodeMirror-hints, .video-box')) return;
+    if (liveEdit.el.contains(e.target) || e.target.closest('#toolbar, #btnEdStyle, #btnToc, #btnCodeWrap, .overlay, #menu, .type-hint, .date-pop, .video-box')) return;
     if (e.target.closest('.lv-block, #liveAdd')) return; // handled in the click handler
     finishLiveEdit();
   });
@@ -2301,6 +2321,8 @@
     }
     const anchor = e.target.closest('a[data-anchor]');
     if (anchor) { e.preventDefault(); scrollToHeading(anchor.dataset.anchor); return true; }
+    const chip = e.target.closest('button.due'), box = chip?.closest('li')?.querySelector('input[data-line]');
+    if (chip) { e.preventDefault(); if (box && canWrite()) { if (liveEdit) finishLiveEdit(false); askDue(chip, +box.dataset.line); } return true; }
     const cb = e.target.closest('input[type=checkbox]');
     if (cb && !canWrite()) { e.preventDefault(); return true; }
     if (cb && cb.dataset.line !== undefined) {
@@ -2773,8 +2795,11 @@
     }, 30);
   }
 
-  function showEmpty() {
+  // Without an open note: the home page or the page with all tasks (#/tasks – paths of notes always end with .md)
+  function showEmpty(page = 'home') {
     openTurn++;
+    state.page = page;
+    $('#app').classList.toggle('page-tasks', page === 'tasks');
     if (liveEdit) finishLiveEdit(false);
     closeFind(false);
     stopCollab();
@@ -2785,18 +2810,20 @@
     $('#crumbs').innerHTML = '';
     setSaveState('', '');
     $('#stats').textContent = '';
-    document.title = 'MD Notes';
-    if (location.hash && location.hash !== '#/') history.pushState(null, '', location.pathname + '#/');
+    document.title = page === 'tasks' ? `${tx('Tasks')} – MD Notes` : 'MD Notes';
+    const hash = page === 'tasks' ? '#/tasks' : '#/';
+    if (location.hash !== hash && (location.hash || page === 'tasks')) history.pushState(null, '', location.pathname + hash);
     markActive();
     setRailActive();
     loadOverview();
   }
-  const showHome = async () => { if (state.dirty) await save(); showEmpty(); closePanelMobile(); };
+  const leaveNote = async page => { if (state.dirty) await save(); showEmpty(page); closePanelMobile(); };
+  const showHome = () => leaveNote('home');
 
   window.addEventListener('popstate', () => {
     const p = safeDecode(location.hash.slice(2));
-    if (!p && !state.current) return;
-    if (p) openFile(p); else if (state.current) showEmpty();
+    const page = p === 'tasks' ? 'tasks' : 'home';
+    if (p && p !== 'tasks') openFile(p); else if (state.current || state.page !== page) showEmpty(page);
   });
 
   // ---------- Breadcrumbs + rename the title ----------
@@ -4803,7 +4830,7 @@
   function setRailActive() {
     $$('.rail-btn[data-rail]').forEach(b => {
       const r = b.dataset.rail;
-      if (r === 'home') { b.classList.toggle('here', !state.current && !(isMobile() && $('#app').classList.contains('pn-open'))); return; }
+      if (r === 'home' || r === 'tasks') { b.classList.toggle('here', !state.current && state.page === r && !(isMobile() && $('#app').classList.contains('pn-open'))); return; }
       b.classList.toggle('on', r === state.panel && (!isMobile() || $('#app').classList.contains('pn-open')));
     });
   }
@@ -4833,6 +4860,7 @@
     const b = e.target.closest('[data-rail]');
     if (!b) return;
     if (b.dataset.rail === 'home') return showHome();
+    if (b.dataset.rail === 'tasks') return showTasks();
     openPanel(b.dataset.rail);
   });
   $('#railLogo').addEventListener('click', () => showHome());
@@ -4867,15 +4895,13 @@
 
   // ---------- Home page (dashboard) & open comments ----------
   let overview = null;
-  const TASKS = 8, MORE_TASKS = 200;   // tasks on the home page, and how many a click on “more” adds
-  let taskLimit = TASKS, overviewTurn = 0;
   async function loadOverview() {
-    const turn = ++overviewTurn;
-    let o; try { o = await api('GET', '/api/dashboard?tasks=' + taskLimit); } catch { return; }
-    if (turn !== overviewTurn) return;   // a later request is already on its way, maybe with more tasks
-    overview = o;
+    const onTasks = !state.current && state.page === 'tasks' ? loadTasks() : null;
+    try { overview = await api('GET', '/api/dashboard?today=' + today()); } catch { return; }
     renderComments();
+    $('#taskDot').hidden = !overview.dueCount;
     if (!state.current) renderDashboard();
+    await onTasks;
   }
   const loadOverviewSoon = debounce(loadOverview, 1500);
 
@@ -4922,11 +4948,8 @@
         <span class="avatar sm" style="background:${avatarColor(who)}" title="${esc(who)}">${esc(initialsOf(who))}</span>
         <span class="db-time" title="${esc(fmtDate(le.time || r.mtime))}">${esc(relTime(le.time || r.mtime))}</span></button>`;
     }).join('') : `<div class="pn-empty">${tx('No notes yet.')}</div>`;
-    const tasks = o.tasks.length ? o.tasks.map((t, i) => `
-      <div class="db-row db-task"><input type="checkbox" data-task="${i}" ${canWrite() ? '' : 'disabled'} aria-label="${tx('Done')}">
-        <span class="db-main"><b>${esc(t.text.replace(/[*_`~]/g, '').replace(/(^|\s)#[\p{L}\p{N}_][\p{L}\p{N}_\-/]*/gu, '').trim())}${(t.text.match(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu) || []).map(m => { const k = m.trim().slice(1).toLowerCase(); return ` <span class="tag-pill" data-tag="${esc(k)}" style="--tag-h:${tagHue(k)}">${esc(k)}</span>`; }).join('')}</b></span><button class="db-src" data-open="${esc(t.path)}" data-line="${t.line + 1}">${esc(stripMd(basename(t.path)))}</button></div>`).join('')
-      + (o.taskCount > TASKS ? `<div class="db-more">${o.taskCount > o.tasks.length ? `<button type="button" data-more-tasks>${tx`+ ${o.taskCount - o.tasks.length} more`}</button>` : ''}${
-        o.tasks.length > TASKS ? `<button type="button" data-fewer-tasks>${tx('Show fewer')}</button>` : ''}</div>` : '')
+    const tasks = o.tasks.length ? o.tasks.map((t, i) => taskRow(t, i)).join('')
+      + (o.taskCount > o.tasks.length ? `<div class="db-more"><button type="button" data-all-tasks>${tx`+ ${o.taskCount - o.tasks.length} more`}</button></div>` : '')
       : `<div class="pn-empty">${tx('All done. 🎉')}</div>`;
     const comments = o.comments.length ? o.comments.slice(0, 4).map((k, i) => `
       <button class="db-cmt" data-cmt="${i}"><span>${esc(k.author || tx('Comment'))} · ${esc(stripMd(basename(k.path)))}</span><b>${esc(k.text.split('\n')[0]) || tx('(empty)')}</b></button>`).join('')
@@ -4948,7 +4971,7 @@
           ${favs ? box(tx('Favourites'), state.favorites.length, `<div class="db-favs">${favs}</div>`, 'db-wide') : ''}
           ${box(tx('Recently edited'), '', recent, 'db-recent')}
           <div class="db-col">
-            ${box(tx('Open tasks'), o.taskCount, tasks)}
+            ${box(`<button type="button" class="db-link" data-all-tasks>${tx('Open tasks')}</button>`, o.taskCount, tasks)}
             ${box(tx('Open comments'), o.comments.length, comments)}
           </div>
           ${box('Tags', o.tags.length, `<div class="db-tags">${tagsHtml}</div>`, 'db-wide')}
@@ -4960,22 +4983,178 @@
     if (t.closest('#dbSearch')) return openPalette();
     if (t.closest('#dbNew')) return newNotePrompt('');
     if (t.closest('#dbJournal')) return openJournal();
-    const more = t.closest('[data-more-tasks]');
-    if (more || t.closest('[data-fewer-tasks]')) { taskLimit = more ? taskLimit + MORE_TASKS : TASKS; return loadOverview(); }
+    if (t.closest('[data-all-tasks]')) return showTasks();
     const tag = t.closest('[data-tag]'); if (tag) return openTag(tag.dataset.tag);
     const cmt = t.closest('[data-cmt]'); if (cmt) return openComment(overview.comments[+cmt.dataset.cmt]);
     const op = t.closest('[data-open]'); if (op) return openFile(op.dataset.open, op.dataset.line ? { line: +op.dataset.line } : {});
-    const cb = t.closest('[data-task]');
+    taskClick(t, overview.tasks, true);
+  });
+
+  // ---------- Tasks: due dates and the page with all tasks ----------
+  const TASK_RE = /^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)+\[[ xX]\]\s+)(.*)$/;   // also in quotes and callouts
+  const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => isoDay(new Date());
+  const dayOf = (iso, plus = 0) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d + plus); };
+  const plusDays = (iso, n) => isoDay(dayOf(iso, n));
+  function dayLabel(iso) {
+    const t = today();
+    if (iso === t) return tx('Today');
+    if (iso === plusDays(t, 1)) return tx('Tomorrow');
+    if (iso === plusDays(t, -1)) return tx('Yesterday');
+    const near = iso > plusDays(t, -180) && iso < plusDays(t, 180);   // further away, the year belongs to it
+    return dayOf(iso).toLocaleDateString(LOC, { day: 'numeric', month: 'short', ...(near ? {} : { year: 'numeric' }) });
+  }
+  // Date as a small button, without one only the calendar. Viewers only see the date
+  function dueChip(due, { done = false, empty = false } = {}) {
+    const cls = !due ? ' none' : done ? '' : due < today() ? ' over' : due === today() ? ' today' : '';
+    const title = due ? dayOf(due).toLocaleDateString(LOC, { dateStyle: 'full' }) + (canWrite() ? ` – ${tx('change date')}` : '') : tx('Set a due date');
+    if (!due && (!empty || !canWrite())) return '';
+    return `<button type="button" class="due${cls}" title="${esc(title)}"${canWrite() ? '' : ' disabled'}><svg><use href="#i-calendar"/></svg>${due ? `<span>${esc(dayLabel(due))}</span>` : ''}</button>`;
+  }
+  // Date of a task in the open note. line: from 0
+  async function askDue(at, line) {
+    const text = cm.getLine(line), m = TASK_RE.exec(text || '');
+    if (!m) return;
+    const due = await pickDate(at.getBoundingClientRect(), MDN_TASKS.dueOf(m[2]));
+    if (due === undefined) return;
+    if (cm.getLine(line) !== text) return toast(tx('The task was changed in the meantime. Please reload.'), true);
+    undoStep(() => cm.replaceRange(m[1] + MDN_TASKS.withDue(m[2], due), { line, ch: 0 }, { line, ch: text.length }, 'due'));
+    renderView();
+  }
+
+  // Small calendar. r: place on the screen. Returns the day, '' to remove the date, undefined if it was closed
+  function pickDate(r, current) {
+    $('.date-pop')?.dispatchEvent(new Event('leave'));
+    return new Promise(resolve => {
+      const el = document.createElement('div'), before = document.activeElement, t = today();
+      let day = current || t;
+      el.className = 'date-pop';
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', tx('Due date'));
+      const nextMonday = plusDays(t, (8 - dayOf(t).getDay()) % 7 || 7);
+      const quick = [[t, tx('Today')], [plusDays(t, 1), tx('Tomorrow')], [nextMonday, tx('Next Monday')]];
+      const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));   // a Monday and the days after it
+      const draw = focus => {
+        const d = dayOf(day), first = new Date(d.getFullYear(), d.getMonth(), 1), start = isoDay(new Date(d.getFullYear(), d.getMonth(), 1 - (first.getDay() + 6) % 7));
+        el.innerHTML = `<div class="dp-quick">${quick.map(([v, l]) => `<button type="button" data-day="${v}">${esc(l)}</button>`).join('')}</div>
+          <div class="dp-head"><button type="button" class="icon-btn sm" data-month="-1" title="${tx('Previous month')}"><svg><use href="#i-chev"/></svg></button>
+            <b aria-live="polite">${esc(first.toLocaleDateString(LOC, { month: 'long', year: 'numeric' }))}</b>
+            <button type="button" class="icon-btn sm" data-month="1" title="${tx('Next month')}"><svg><use href="#i-chev"/></svg></button></div>
+          <div class="dp-grid">${weekdays.map(w => `<span>${esc(w.toLocaleDateString(LOC, { weekday: 'short' }).slice(0, 2))}</span>`).join('')}${Array.from({ length: 42 }, (_, i) => plusDays(start, i)).map(v =>
+            `<button type="button" data-day="${v}" tabindex="${v === day ? 0 : -1}" class="${[v.slice(0, 7) !== day.slice(0, 7) && 'other', v === t && 'today', v === current && 'on'].filter(Boolean).join(' ')}" aria-label="${esc(dayOf(v).toLocaleDateString(LOC, { dateStyle: 'full' }))}">${+v.slice(8)}</button>`).join('')}</div>
+          ${current ? `<button type="button" class="dp-none" data-day="">${tx('Remove date')}</button>` : ''}`;
+        if (focus) el.querySelector(`.dp-grid [data-day="${day}"]`).focus();
+      };
+      const done = v => {
+        document.removeEventListener('mousedown', outside, true); window.removeEventListener('resize', leave);
+        el.remove(); before?.focus?.({ preventScroll: true }); resolve(v);
+      };
+      const leave = () => done(undefined), outside = e => { if (!el.contains(e.target)) leave(); };
+      const month = n => { const d = dayOf(day); day = isoDay(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()))); draw(true); };
+      el.addEventListener('leave', leave);
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (b?.dataset.month) month(+b.dataset.month); else if (b) done(b.dataset.day);
+      });
+      el.addEventListener('keydown', e => {
+        e.stopPropagation();
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+        if (e.key === 'Escape') { e.preventDefault(); leave(); }
+        else if (step && e.target.closest('.dp-grid')) { e.preventDefault(); day = plusDays(day, step); draw(true); }
+        else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); month(e.key === 'PageUp' ? -1 : 1); }
+      });
+      document.body.appendChild(el);
+      draw();
+      el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px';
+      el.style.top = (r.bottom + 6 + el.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - el.offsetHeight - 6) : r.bottom + 6) + 'px';
+      draw(true);
+      document.addEventListener('mousedown', outside, true); window.addEventListener('resize', leave);
+    });
+  }
+
+  const INLINE_TAG = /(^|\s)#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu;
+  // Row with a task, on the home page and on the page with all tasks. i: number in the list
+  function taskRow(t, i, { done = false, empty = false } = {}) {
+    const text = MDN_TASKS.withDue(t.text, ''), tags = [...text.matchAll(INLINE_TAG)].map(m => m[2].toLowerCase());
+    return `<div class="db-row db-task${done ? ' done' : ''}"><input type="checkbox" data-task="${i}" ${canWrite() ? '' : 'disabled'} ${done ? 'checked' : ''} aria-label="${tx('Done')}">
+      <span class="db-main"><b>${esc(text.replace(/[*_`~]/g, '').replace(INLINE_TAG, '').trim())}${tags.map(k => ` <span class="tag-pill" data-tag="${esc(k)}" style="--tag-h:${tagHue(k)}">${esc(k)}</span>`).join('')}</b></span>
+      <span class="db-due" data-due-of="${i}">${dueChip(t.due, { done, empty })}</span><button class="db-src" data-open="${esc(t.path)}" data-line="${t.line + 1}" title="${esc(displayPath(t.path))}">${esc(stripMd(basename(t.path)))}</button></div>`;
+  }
+  // Click in such a list: tick, or change the date
+  async function taskClick(t, list, done) {
+    const cb = t.closest('[data-task]'), chip = t.closest('.due');
     if (cb) {
-      const task = overview.tasks[+cb.dataset.task];
+      const task = list[+cb.dataset.task];
       cb.disabled = true;
       try {
-        await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, done: true });
-        cb.closest('.db-task').classList.add('done');
-        toast(`${tx('Done:')} ` + task.text.slice(0, 40));
+        await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, done });
+        cb.closest('.db-task').classList.toggle('done', done);
+        toast(`${done ? tx('Done:') : tx('Open again:')} ` + MDN_TASKS.withDue(task.text, '').slice(0, 40));
         setTimeout(loadOverview, 600);
-      } catch (err) { toast(err.message, true); cb.checked = false; cb.disabled = false; }
+      } catch (err) { toast(err.message, true); cb.checked = !done; cb.disabled = false; }
+    } else if (chip) {
+      const task = list[+chip.parentNode.dataset.dueOf], due = await pickDate(chip.getBoundingClientRect(), task.due);
+      if (due === undefined || due === task.due) return;
+      try { await api('POST', '/api/task', { path: task.path, line: task.line, text: task.text, due }); } catch (err) { toast(err.message, true); }
+      loadOverview();
     }
+  }
+
+  const ROWS = 200;   // tasks that are drawn at once
+  const tk = { list: [], turn: 0, done: false, rows: ROWS, loaded: false, ...store.get('taskFilter', { folder: '', tag: '' }) };
+  async function loadTasks() {
+    const turn = ++tk.turn;
+    let r; try { r = await api('GET', '/api/tasks?done=' + (tk.done ? 1 : 0)); } catch (e) { if (!tk.loaded) $('#tasksPage').innerHTML = `<div class="db-wrap"><div class="pn-empty">${esc(e.message)}</div></div>`; return; }
+    if (turn !== tk.turn) return;
+    tk.list = r.tasks; tk.loaded = true;
+    renderTasks();
+  }
+  const inFolder = (p, dir) => !dir || p.startsWith(dir + '/');
+  const hasTag = (t, tag) => !tag || t.tags.some(x => x === tag || x.startsWith(tag + '/'));
+  function renderTasks() {
+    const t = today(), week = plusDays(t, 7), shown = tk.list.filter(x => inFolder(x.path, tk.folder) && hasTag(x, tk.tag));
+    // What can be chosen: folders and tags that have tasks. The chosen one stays in the list even if there are none left
+    const dirs = new Set(tk.folder ? [tk.folder] : []), tagSet = new Set(tk.tag ? [tk.tag] : []);
+    for (const x of tk.list) { for (let d = dirname(x.path); d && d !== '.private'; d = dirname(d)) dirs.add(d); x.tags.forEach(k => tagSet.add(k)); }
+    const option = (v, label, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(label)}</option>`, byName = (a, b) => a.localeCompare(b, LOC, { numeric: true });
+    const groups = tk.done ? [[tx('Done'), shown]] : [
+      [tx('Overdue'), shown.filter(x => x.due && x.due < t), 'over'], [tx('Today'), shown.filter(x => x.due === t), 'today'], [tx('Next 7 days'), shown.filter(x => x.due > t && x.due <= week)],
+      [tx('Later'), shown.filter(x => x.due > week)], [tx('Without a date'), shown.filter(x => !x.due)]];
+    if (!tk.done) for (const [, g] of groups.slice(0, 4)) g.sort((a, b) => a.due.localeCompare(b.due));
+    let left = tk.rows;
+    const html = groups.map(([title, g, cls = '']) => {
+      const part = g.slice(0, left); left -= part.length;
+      return part.length ? `<section class="db-box tk-group ${cls}"><div class="db-title"><span>${title}</span><span>${g.length}</span></div>${part.map(x => taskRow(x, tk.list.indexOf(x), { done: tk.done, empty: !tk.done })).join('')}</section>` : '';
+    }).join('');
+    const page = $('#tasksPage'), focus = page.contains(document.activeElement) && document.activeElement.id;
+    page.innerHTML = `<div class="db-wrap tk-wrap">
+        <header class="db-head"><div><h1>${tx('Tasks')}</h1></div>
+          <div class="seg" role="group" aria-label="${tx('Which tasks')}"><button type="button" id="tkOpen" class="${tk.done ? '' : 'on'}" aria-pressed="${!tk.done}">${tx('Open¦tasks')}</button><button type="button" id="tkDone" class="${tk.done ? 'on' : ''}" aria-pressed="${tk.done}">${tx('Done')}</button></div></header>
+        <div class="tk-filter">
+          <label><svg><use href="#i-folder"/></svg><select id="tkFolder" aria-label="${tx('Folder')}">${option('', tx('All folders'), !tk.folder)}${[...dirs].map(d => [d, displayPath(d)]).sort((a, b) => byName(a[1], b[1])).map(([d, l]) => option(d, l, d === tk.folder)).join('')}</select></label>
+          <label><svg><use href="#i-tag"/></svg><select id="tkTag" aria-label="Tag">${option('', tx('All tags'), !tk.tag)}${[...tagSet].sort(byName).map(k => option(k, '#' + k, k === tk.tag)).join('')}</select></label>
+          <span>${shown.length === 1 ? tx('1 task') : tx`${shown.length} tasks`}</span>
+        </div>
+        ${html || `<div class="db-box"><div class="pn-empty">${tk.folder || tk.tag ? tx('No tasks with this selection.') : tk.done ? tx('Nothing is done yet.') : tx('All done. 🎉')}</div></div>`}
+        ${shown.length > tk.rows ? `<div class="db-more"><button type="button" id="tkMore">${tx`+ ${shown.length - tk.rows} more`}</button></div>` : ''}
+      </div>`;
+    if (focus) document.getElementById(focus)?.focus();
+  }
+  function showTasks() {
+    tk.rows = ROWS;
+    return leaveNote('tasks');
+  }
+  $('#tasksPage').addEventListener('click', e => {
+    const t = e.target, seg = t.closest('#tkOpen, #tkDone');
+    if (seg) { const done = seg.id === 'tkDone'; if (done !== tk.done) { tk.done = done; tk.rows = ROWS; loadTasks(); } return; }
+    if (t.closest('#tkMore')) { tk.rows += ROWS; return renderTasks(); }
+    const tag = t.closest('[data-tag]'); if (tag) return setTaskFilter({ tag: tag.dataset.tag });
+    const op = t.closest('[data-open]'); if (op) return openFile(op.dataset.open, { line: +op.dataset.line });
+    taskClick(t, tk.list, !tk.done);
+  });
+  function setTaskFilter(f) { Object.assign(tk, f, { rows: ROWS }); store.set('taskFilter', { folder: tk.folder, tag: tk.tag }); renderTasks(); }
+  $('#tasksPage').addEventListener('change', e => {
+    if (e.target.id === 'tkFolder') setTaskFilter({ folder: e.target.value });
+    else if (e.target.id === 'tkTag') setTaskFilter({ tag: e.target.value });
   });
 
   // Daily note: in the private area under Private/Journal/YYYY-MM-DD.md (without a private area: Journal/…)
@@ -5242,7 +5421,8 @@
 
   $('#btnUser').addEventListener('click', e => {
     const r = e.currentTarget.getBoundingClientRect();
-    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns }];
+    const items = [{ icon: 'i-user', label: tx('My account'), action: openProfile }, { icon: 'i-palette', label: tx('Appearance'), action: openDesigns },
+      ...(isMobile() ? [{ icon: document.documentElement.dataset.theme === 'dark' ? 'i-sun' : 'i-moon', label: tx('Light / dark'), action: toggleTheme }] : [])];   // no room for it in the bar there
     if (state.user.role === 'admin') items.push('-', { title: 'Administration' }, { icon: 'i-users', label: tx('Users'), action: openUsers }, { icon: 'i-key', label: tx('Sign-in'), action: openLogin },
       { icon: 'i-shield', label: 'SSO', action: openSso }, { icon: 'i-history', label: tx('Versioning (Git)'), action: openGit }, { icon: 'i-server', label: 'Server', action: openServer });
     items.push('-', ...installItems(), { icon: 'i-info', label: tx('About MD Notes'), action: openAbout }, { icon: 'i-logout', label: tx('Sign out'), action: logout });
@@ -5956,7 +6136,7 @@
     };
     // Something inside that is scrolled itself (e.g. a long box) goes first
     const atTop = (el, pane) => { for (; el && el !== pane; el = el.parentElement) if (el.scrollTop > 0) return false; return pane.scrollTop <= 0; };
-    for (const pane of [$('#dashboard'), $('#previewPane')]) {
+    for (const pane of [$('#dashboard'), $('#tasksPage'), $('#previewPane')]) {
       pane.addEventListener('touchstart', e => {
         const t = e.touches[0], free = !busy && e.touches.length === 1 && (!state.current || state.view === 'preview') && !(window.visualViewport?.scale > 1.01) && !String(getSelection());
         from = free && atTop(e.target, pane) ? { x: t.clientX, y: t.clientY, on: false } : null;
@@ -5989,7 +6169,7 @@
     await refreshTree();
     const fromHash = safeDecode(location.hash.slice(2));
     if (fromHash && state.files.some(f => f.path === fromHash)) openFile(fromHash);
-    else showEmpty();
+    else showEmpty(fromHash === 'tasks' ? 'tasks' : 'home');
     recoveryReminder();
   })();
 })();

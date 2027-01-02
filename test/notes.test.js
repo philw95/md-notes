@@ -70,6 +70,33 @@ test('Versions: the hash of a private folder does not lead to the notes in it', 
   assert.equal((await version(commit.slice(0, 7), 'open.md')).status, 400, 'only complete hashes');
 });
 
+test('Search: all words have to be in the note, no matter where', async () => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
+  await write(s, bob, 'a/Garden.md', '# Garden\n\nThe tomatoes need water.\n\nBuy a new hose.\n\nTomatoes again.');
+  await write(s, bob, 'b.md', 'new\nhose'); await write(s, bob, 'c.md', 'only tomatoes'); await write(s, bob, 'z.md', 'x\na New Hose (50 %)\nnew'); await write(s, bob, 'Hose new.md', 'nothing');
+  const search = async q => (await s.get('/api/search?q=' + enc(q), bob.cookie)).body.results, names = async q => (await search(q)).map(r => r.path);
+  assert.deepEqual(await names('WATER tomatoes'), ['a/Garden.md']);
+  assert.deepEqual((await search('hose water'))[0].hits, [{ line: 3, text: 'The tomatoes need water.' }, { line: 5, text: 'Buy a new hose.' }]);
+  assert.deepEqual((await search('tomatoes'))[0].hits.map(h => h.line), [3, 7]);
+  assert.deepEqual(await names('garden hose'), ['a/Garden.md'], 'one word in the name, one in the text');
+  // In the name first, then the words next to each other, then anywhere
+  assert.deepEqual(await names('new hose'), ['Hose new.md', 'a/Garden.md', 'z.md', 'b.md']);
+  assert.deepEqual((await search('new hose')).find(r => r.path === 'z.md').hits.map(h => h.line), [2], 'single words are not shown if the whole text is there');
+  for (const q of ['"new hose"', '\u201enew hose\u201c']) assert.deepEqual(await names(q), ['a/Garden.md', 'z.md'], q);
+  assert.deepEqual(await names('(50 %)'), ['z.md'], 'special characters');
+  for (const q of ['tomatoes missing', '" "', ' ']) assert.deepEqual(await names(q), [], q);
+});
+
+test('Home page: every open task is counted, as many as requested are sent', async () => {
+  const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob');
+  fs.rmSync(path.join(s.notes, 'Welcome.md'));   // has tasks as well
+  await write(s, bob, 'todo.md', Array.from({ length: 150 }, (_, i) => `- [ ] task ${i}`).join('\n'));
+  for (const [query, sent] of [['', 30], ['?tasks=8', 8], ['?tasks=208', 150], ['?tasks=-1', 30], ['?tasks=x', 30]]) {
+    const { tasks, taskCount } = (await s.get('/api/dashboard' + query, bob.cookie)).body;
+    assert.deepEqual([taskCount, tasks.length], [150, sent], query);
+  }
+});
+
 test('Simultaneous requests do not overwrite each other', async () => {
   const s = await startServer(), bob = await s.addUser(await s.setupAdmin(), 'bob'), all = fn => Promise.all(Array.from({ length: 12 }, (_, i) => fn(i)));
   // The file tree stays complete while notes are being saved

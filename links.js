@@ -1,4 +1,4 @@
-// MD Notes – keeps links between notes intact when files are renamed or moved.
+// MD Notes – finds out where links between notes lead and keeps them intact when files are renamed or moved.
 // Here, only texts and lists of paths go in and out. Files are read and written by server.js.
 'use strict';
 
@@ -18,7 +18,17 @@ function relative(dir, to) {
 }
 const encode = p => p.split('/').map(encodeURIComponent).join('/').replace(/\(/g, '%28').replace(/\)/g, '%29');
 
-// Finds what a link means, like the interface does (resolveWiki in app.js): whole path → path below the folder of the note → name.
+// [[Note#Heading]] → [['Note#Heading', ''], ['Note', 'Heading']]. Names may contain a “#” themselves, so the longest one comes first.
+// A “#” next to a space or at the end belongs to the name (“Ticket #12”, “C#”). The same as splitHeading in app.js
+function splitHeading(target) {
+  const out = [[target, '']];
+  for (let i = target.indexOf('#', 1); i > 0 && out.length <= 10; i = target.indexOf('#', i + 1)) {
+    if (!/[\s#]/.test(target[i - 1]) && /[^\s#/]/.test(target[i + 1] || ' ')) out.splice(1, 0, [target.slice(0, i), target.slice(i + 1)]);
+  }
+  return out;
+}
+
+// Finds what a link means, like the interface does (findWiki in app.js): whole path → path below the folder of the note → name.
 // files: in the order of the file tree, because the first of several notes with the same name counts
 function index(files) {
   const all = new Set(files), paths = new Map(), names = new Map();
@@ -31,8 +41,11 @@ function index(files) {
   return {
     has: p => all.has(p),
     wiki(target, dir) {
-      const t = stripMd(target.trim()).toLowerCase();
-      for (const [how, path] of [['path', paths.get(t)], ['folder', dir && paths.get(`${dir}/${t}`.toLowerCase())], ['name', names.get(nameOf(t))]]) if (path) return { path, how };
+      const parts = splitHeading(target.trim()), shortest = parts[parts.length - 1][0].length;
+      for (const [note, heading] of parts) {
+        const t = stripMd(note).toLowerCase(), name = t.lastIndexOf('/') <= shortest && names.get(nameOf(t));   // not with a “/” in the heading
+        for (const [how, path] of [['path', paths.get(t)], ['folder', dir && paths.get(`${dir}/${t}`.toLowerCase())], ['name', name]]) if (path) return { path, how, note, heading };
+      }
       return null;
     },
   };
@@ -96,13 +109,34 @@ function find(text) {
   return found;
 }
 
+// File that the address of a Markdown link means, seen from the folder dir. null: not a file, but another website, an address
+// of the server or a place in the same note
+function address(raw, dir) {
+  const clean = raw.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  if (/^(?:[a-z][a-z0-9+.-]*:|[/#])/i.test(clean)) return null;
+  const cut = clean.indexOf('#');
+  return { path: normalize(`${dir}/${decode(cut < 0 ? clean : clean.slice(0, cut))}`), hash: cut < 0 ? '' : clean.slice(cut) };
+}
+
+// First line of a text with a link to the note “to” (null: there is none). from: path of the note with the text · files: index
+function lineTo(text, { from, to, files }) {
+  const dir = dirOf(from);
+  for (const l of find(text)) {
+    const hit = l.wiki ? files.wiki(l.text.split('|', 1)[0], dir) : address(l.text, dir);
+    if (hit?.path !== to) continue;
+    const end = text.indexOf('\n', l.at);
+    return text.slice(text.lastIndexOf('\n', l.at) + 1, end < 0 ? undefined : end);
+  }
+  return null;
+}
+
 // Which places of a note have to change so that all links lead to the same files as before? Returns [{ at, del, ins }]
 // from/to: path of the note before and after · before/after: index of the files it can link to · moved: old path → new path
 // allowed: may the note name this file? (a shared note must not reveal where a private one is)
 function changes(text, { from, to, before, after, moved, allowed }) {
   const oldDir = dirOf(from), dir = dirOf(to), out = [];
   for (const l of find(text)) {
-    const ins = l.wiki ? wikiLink(l.text) : address(l.text);
+    const ins = l.wiki ? wikiLink(l.text) : mdLink(l.text);
     if (ins !== null && ins !== l.text) out.push({ at: l.at, del: l.text.length, ins });
   }
   return out.sort((a, b) => a.at - b.at);
@@ -111,29 +145,27 @@ function changes(text, { from, to, before, after, moved, allowed }) {
     const bar = inner.indexOf('|'), target = bar < 0 ? inner : inner.slice(0, bar), label = bar < 0 ? '' : inner.slice(bar);
     const old = before.wiki(target, oldDir), next = old && moved(old.path);
     if (!next || !allowed(next)) return null;
-    const now = after.wiki(target, dir), withPath = target.includes('/');
+    const now = after.wiki(target, dir), withPath = old.note.includes('/'), heading = old.heading && '#' + old.heading;
     // Still right. A path that no longer exists and is only found by its name is corrected as well
     if (now && now.path === next && (!withPath || now.how !== 'name' || old.how === 'name')) return null;
     const full = stripMd(next), short = nameOf(full), below = dir && full.startsWith(dir + '/') ? full.slice(dir.length + 1) : '';
     for (const t of withPath ? (old.how === 'folder' ? [below, full] : [full]) : [short, full]) {
-      if (!t || /[\]|]/.test(t) || after.wiki(t, dir)?.path !== next) continue;
-      return t + (/\.md\s*$/i.test(target) ? '.md' : '') + (label || (t.includes('/') && !withPath ? '|' + short : ''));
+      const link = t + (/\.md$/i.test(old.note) ? '.md' : '') + heading;
+      if (!t || /[\]|]/.test(t) || after.wiki(link, dir)?.path !== next) continue;
+      return link + (label || (t.includes('/') && !withPath ? '|' + short + heading : ''));
     }
     return null;   // can't be written as a link, e.g. because of a “]” in the name
   }
 
-  function address(raw) {
-    const clean = raw.replace(/\\([!-/:-@[-`{-~])/g, '$1');
-    if (/^(?:[a-z][a-z0-9+.-]*:|[/#])/i.test(clean)) return null;   // other websites, addresses of the server, places in this note
-    const cut = clean.indexOf('#'), path = decode(cut < 0 ? clean : clean.slice(0, cut));
-    const old = normalize(`${oldDir}/${path}`);
-    if (!before.has(old)) return null;
-    const next = moved(old);
-    if (!allowed(next) || normalize(`${dir}/${path}`) === next) return null;
-    return encode(relative(dir, next)) + (cut < 0 ? '' : clean.slice(cut));
+  function mdLink(raw) {
+    const old = address(raw, oldDir);
+    if (!old || !before.has(old.path)) return null;
+    const next = moved(old.path);
+    if (!allowed(next) || address(raw, dir).path === next) return null;
+    return encode(relative(dir, next)) + old.hash;
   }
 }
 
 const apply = (text, edits) => { let out = '', pos = 0; for (const e of edits) { out += text.slice(pos, e.at) + e.ins; pos = e.at + e.del; } return out + text.slice(pos); };
 
-module.exports = { index, find, changes, apply };
+module.exports = { index, find, lineTo, changes, apply };

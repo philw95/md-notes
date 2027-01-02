@@ -286,6 +286,7 @@ window.MDN_HELP = [
   "md": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it.",
   "tips": [
    "You can include the folder: `[[Projects/Website]]`.",
+   "Straight to a heading: `[[Welcome#Heading]]`, or `[[#Heading]]` in the same note.",
    "Below every note you can see which other notes link to it (backlinks)."
   ],
   "insert": "See [[Welcome]] and [[Welcome|with your own text]].\nA click on [[a note that does not exist yet]] creates it."

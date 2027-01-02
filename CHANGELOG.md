@@ -2,6 +2,21 @@
 
 All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
 
+## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
+
+**New**
+
+- Links to headings: `[[Note#Heading]]`, and `[[#Heading]]` for the same note, as in Obsidian. Until now, they counted as missing notes. In Markdown links, `Note.md#heading` and `#heading` work too. When a note is renamed, these links are adapted as well
+
+**Changed**
+
+- The search finds notes that contain all the words, no matter where they are. Until now, they had to be next to each other. For that, put them in quotes: `"new hose"`
+
+**Fixed**
+
+- Backlinks also show Markdown links such as `[Plan](Plan.md)`, no longer count examples in code blocks, and tell notes with the same name in different folders apart
+- Home page: all open tasks can be shown ("+ 12 more" can be clicked), and the count no longer stops at 100
+
 ## [1.4.0](https://github.com/philw95/md-notes/releases/tag/v1.4.0) – 2026-12-29
 
 **New**

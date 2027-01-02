@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-1.4.0-5b5bd6)](../../tags)
+[![Version](https://img.shields.io/badge/Version-1.4.1-5b5bd6)](../../tags)
 [![Checks](../../actions/workflows/checks.yml/badge.svg)](../../actions/workflows/checks.yml)
 [![Docker image](../../actions/workflows/docker-image.yml/badge.svg)](../../actions/workflows/docker-image.yml)
 [![Platforms](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](#installation-with-docker-recommended)
@@ -101,16 +101,16 @@
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
   (when reading and on the phone it is in the **⋯** menu in the top right). The choice is saved in your account
-- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click
+- Wiki links `[[Note]]` or `[[Note|display text]]`; missing notes are created with a click. `[[Note#Heading]]` leads straight to a heading, `[[#Heading]]` to one in the same note
 - **Links stay intact:** if you rename or move a note, an image or a folder, all links to it are adapted – wiki links and Markdown links, in all notes. Notes that are open right now
   are changed without disturbing anyone writing in them. Private notes stay private: shared notes never learn where one is (or was moved to)
-- Backlinks: below every note you can see which other notes link to it
+- Backlinks: below every note you can see which other notes link to it, with wiki links or Markdown links
 - Task lists `- [ ]`: tick boxes directly in the preview
 - **Insert images** with the image button: **upload** (goes to `attachments/`), choose an existing image **from your notes** (with thumbnails
   and search) or embed one from a web address **by link** (with preview); also via **Ctrl+V** and drag & drop from your computer or the file tree
 - **Videos from YouTube, Vimeo and PeerTube:** `![Title](https://youtu.be/…)` becomes a link with a play sign. Nothing is loaded from the platform before a click, then the video runs in a small window
   while you go on reading and writing (see [Videos](#videos))
-- Quick search **Ctrl+K** across file names and full text, including “create new note”
+- Quick search **Ctrl+K** across file names and full text, including “create new note”. Finds notes that contain all the words, no matter where. Words in quotes (`"new hose"`) have to be next to each other
 - **Choose your own look** (account menu → “Appearance”):
   - **Layout:** *Seamless* (all areas flush, classic and space-saving) or *Cards* (every area floats as its own card with spacing and shadow –
     the note itself is a card too in Read, Live and Text)

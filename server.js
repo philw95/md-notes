@@ -1116,7 +1116,8 @@ async function api(req, res, url, user) {
       const l = lines[body.line];
       const mm = l !== undefined && /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/.exec(l);
       if (!mm || mm[4].trim() !== String(body.text || '').trim()) throw new HttpError(409, tx('The task was changed in the meantime. Please reload.'));
-      lines[body.line] = dated ? mm[1] + mm[2] + mm[3] + dates.withDue(mm[4], body.due) : mm[1] + (body.done === false ? ' ' : 'x') + mm[3] + mm[4];
+      const box = dated && body.done === undefined ? mm[2] : body.done === false ? ' ' : 'x';   // only a new date: the tick stays as it is
+      lines[body.line] = mm[1] + box + mm[3] + (dated ? dates.withDue(mm[4], body.due) : mm[4]);
       await notefile.write(abs, lines.join('\n'), eol);
       touchMeta(relPath(abs), user);
       await collab.fileChanged(relPath(abs));

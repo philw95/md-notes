@@ -95,6 +95,8 @@ test('Due dates: found, set, changed and removed in the same way everywhere', ()
   assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, '2027-02-01'), `a ${CAL} 2027-02-01 #tag`);
   assert.equal(withDue(`a ${CAL} 2027-01-10 #tag`, ''), 'a #tag');
   assert.equal(withDue('a', ''), 'a');
+  assert.equal(withDue('a \u{1F5D3}2027-01-10', '2027-01-10'), 'a \u{1F5D3}2027-01-10', 'nothing to change');
+  assert.equal(withDue(`a ${CAL} 2027-02-30`, '2027-02-28'), `a ${CAL} 2027-02-28`, 'a day that does not exist is replaced');
   for (const x of ['2027-1-1', '2027-13-01', '', null, '2027-01-01T00:00']) assert.equal(isDay(x), false, String(x));
   const start = Date.now();
   withDue(' '.repeat(300000) + `x ${CAL} 2027-01-10`, ''); dueOf(`${CAL} `.repeat(100000));
@@ -127,6 +129,10 @@ test('Tasks: all open and done ones with date and tags, without templates and ot
   assert.equal((await change(bob, { due: '2027-03-01' })).status, 200);
   assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], `1. [ ] number ${CAL} 2027-03-01`);
   assert.equal((await change(bob, { due: '' })).status, 409, 'the text is a different one now');
+  // Both at once: a tick is not lost if the date is sent along
+  assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, due: '2027-03-01', done: true })).status, 200);
+  assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], `1. [x] number ${CAL} 2027-03-01`);
+  assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, done: false })).status, 200);
   assert.equal((await change(bob, { text: `number ${CAL} 2027-03-01`, due: '' })).status, 200);
   assert.equal((await read(s, bob, 'dir/a.md')).split('\n')[11], '1. [ ] number');
 });

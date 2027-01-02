@@ -17,6 +17,7 @@
   const dueOf = text => { const m = DUE.exec(text); return m && isDay(m[1]) ? m[1] : ''; };
   // Text of a task with another date, or without one if due is empty. Spaces at the end stay (two of them are a line break)
   const withDue = (text, due) => {
+    if (dueOf(text) === due) return text;   // also keeps the way it was written
     const m = DUE.exec(text);
     if (m) return (due ? text.slice(0, m.index) + `${ICON} ${due}` : text.slice(0, m.index).trimEnd()) + text.slice(m.index + m[0].length);
     if (!due) return text;

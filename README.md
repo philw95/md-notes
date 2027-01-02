@@ -827,7 +827,7 @@ via the versions. Both can also be inserted with the toolbar.
 | Focus mode on/off         | Ctrl + . (Esc also leaves it) |
 | Leave a live block        | Esc / Ctrl + Enter |
 | Bold / italic / link      | Ctrl + B / I / L  |
-| Make a list item part of the one above (4 spaces) / move it out, indent code | Tab / Shift + Tab |
+| Indent by 4 spaces / back. In a list: make the item part of the one above / move it out | Tab / Shift + Tab |
 | Rename (in the file tree) | F2                |
 
 On a Mac, use ⌘ instead of Ctrl.

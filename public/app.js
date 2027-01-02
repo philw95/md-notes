@@ -262,7 +262,7 @@
     lineWrapping: true,
     autoCloseBrackets: { pairs: '()[]{}``**', explode: '' },
     placeholder: tx('Start writing…'),
-    indentUnit: 2, tabSize: 2, indentWithTabs: false,
+    indentUnit: 4, tabSize: 4, indentWithTabs: false,
     viewportMargin: 50,
     historyEventDelay: 1000,
     spellcheck: true, inputStyle: 'contenteditable',
@@ -355,32 +355,48 @@
     return true;
   }
   const inFence = (c, line) => !!fencedLines(c)[line] && !FENCE_RE.test(c.getLine(line));
-  // A code block that is indented with tabs (e.g. a Makefile) gets tabs, every other one two spaces
+  const TAB = '    ';   // what the Tab key writes
+  // In a code block, what is already used there goes on: tabs (e.g. in a Makefile) or two spaces
   function codeIndent(c, line) {
-    for (const step of [-1, 1]) for (let i = line; inFence(c, i); i += step) if (/^ *\t/.test(c.getLine(i))) return '\t';
-    return '  ';
+    let two = false;
+    for (const step of [-1, 1]) for (let i = line; inFence(c, i); i += step) {
+      const lead = /^\s*(?=\S)/.exec(c.getLine(i))?.[0] || '';
+      if (lead.includes('\t')) return '\t';
+      if (lead.length === 2) two = true;
+    }
+    return two ? '  ' : TAB;
   }
   function tabKey(c, dir) {
     const from = c.getCursor('from'), to = c.getCursor('to'), many = c.somethingSelected();
     const first = from.line, last = many && to.ch === 0 && to.line > first ? to.line - 1 : to.line;   // a line that is only touched doesn't count
-    if (inFence(c, first)) {
-      const unit = codeIndent(c, first);
-      if (dir > 0 && !many && !listItem(c.getLine(first))) return c.replaceSelection(unit);
-      return c.operation(() => {
-        for (let i = first; i <= last; i++) {
-          const t = c.getLine(i);
-          if (dir < 0) c.replaceRange('', { line: i, ch: 0 }, { line: i, ch: /^(?:\t| {0,2})/.exec(t)[0].length }, '+input');
-          else if (t.trim() || !many) c.replaceRange(unit, { line: i, ch: 0 }, null, '+input');
-        }
-      });
-    }
-    if (listIndent(c, dir, first, last)) return;
-    if (many) c.indentSelection(dir > 0 ? 'add' : 'subtract'); else if (dir > 0) c.replaceSelection('  ');
+    const code = inFence(c, first), unit = code ? codeIndent(c, first) : TAB;
+    if (!code && listIndent(c, dir, first, last)) return;
+    if (dir > 0 && !many && !(code && listItem(c.getLine(first)))) return c.replaceSelection(unit);
+    const back = unit === '  ' ? /^(?:\t| {0,2})/ : /^(?:\t| {0,4})/;
+    c.operation(() => {
+      for (let i = first; i <= last; i++) {
+        const t = c.getLine(i);
+        if (dir < 0) c.replaceRange('', { line: i, ch: 0 }, { line: i, ch: back.exec(t)[0].length }, '+input');
+        else if (t.trim() || !many) c.replaceRange(unit, { line: i, ch: 0 }, null, '+input');
+      }
+    });
   }
   function enterKey(c) {
-    const p = c.getCursor(), t = c.getLine(p.line), ws = /^\s*/.exec(t)[0].slice(0, p.ch);
-    // The editor would turn tabs at the start of the line into spaces
-    if (ws.includes('\t') && !c.somethingSelected() && (inFence(c, p.line) || !listItem(t))) return c.replaceSelection('\n' + ws, null, '+input');
+    const p = c.getCursor(), t = c.getLine(p.line), ws = /^\s*/.exec(t)[0].slice(0, p.ch), one = !c.somethingSelected() && c.listSelections().length === 1;
+    if (one && inFence(c, p.line)) {
+      // The editor knows from the language whether the next line is further in, but it only writes spaces and always four of them
+      const unit = codeIndent(c, p.line);
+      return c.operation(() => {
+        c.execCommand('newlineAndIndent');
+        const line = c.getCursor().line, lead = s => /^\s*/.exec(s)[0], above = lead(c.getLine(line - 1)), now = lead(c.getLine(line));
+        const diff = widthOf(now) - widthOf(above), want = diff > 0 ? above + unit : diff === 0 ? above : unit === '\t' ? '\t'.repeat(widthOf(now) / 4) : now;
+        if (want === now) return;
+        c.replaceRange(want, { line, ch: 0 }, { line, ch: now.length }, '+input');
+        c.setCursor({ line, ch: want.length });
+      });
+    }
+    // Tabs at the start of a line stay tabs
+    if (one && ws.includes('\t') && !listItem(t)) return c.replaceSelection('\n' + ws, null, '+input');
     return c.execCommand('newlineAndIndentContinueMarkdownList');
   }
 
@@ -2259,7 +2275,7 @@
     el.classList.remove('lv-empty');
     const ed = CodeMirror(el, {
       value, mode: 'mdnotes', lineWrapping: true, viewportMargin: Infinity,
-      autoCloseBrackets: { pairs: '()[]{}``**', explode: '' }, indentUnit: 2, tabSize: 2,
+      autoCloseBrackets: { pairs: '()[]{}``**', explode: '' }, indentUnit: 4, tabSize: 4,
       spellcheck: true, inputStyle: 'contenteditable', undoDepth: 1,
       extraKeys: {
         Enter: c => {

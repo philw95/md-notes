@@ -741,12 +741,15 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
     ['empty lines in between', '1. a\n\n   text\n\n2. b|', 'Tab', '1. a\n\n   text\n\n    1. b'],
     ['own numbers stay', '1. a\n1. b|\n1. c', 'Tab', '1. a\n    1. b\n1. c'],
     ['first item: nothing above it', '- a|', 'Tab', '- a'], ['another list', '- a\n\ntext\n\n- b|', 'Tab', '- a\n\ntext\n\n- b'], ['not deeper than one level', '- a\n    - b|', 'Tab', '- a\n    - b'], ['already at the start', '- a|', 'Shift+Tab', '- a'],
-    ['text', 'ab|', 'Tab', 'ab  '],
+    ['text', 'ab|', 'Tab', 'ab    '], ['text, several lines', '|a\n\nb|', 'Tab', '    a\n\n    b'], ['text, back', '      a|', 'Shift+Tab', '  a'], ['text, a tab back', '\t\ta|', 'Shift+Tab', '\ta'],
     ['Makefile', '```make\nall:\n\techo|\n```', 'Enter', '```make\nall:\n\techo\n\t\n```'],
     ['Makefile, another rule', '```make\nall:\n\techo\nx:\n|\n```', 'Tab', '```make\nall:\n\techo\nx:\n\t\n```'],
-    ['code without tabs', '```js\nif (x) {\n|\n```', 'Tab', '```js\nif (x) {\n  \n```'],
+    ['code', '```js\nif (x) {\n|\n```', 'Tab', '```js\nif (x) {\n    \n```'], ['code with two spaces goes on like this', '```js\nif (x) {\n  y;\n|\n```', 'Tab', '```js\nif (x) {\n  y;\n  \n```'],
+    ['code, back', '```\n        a|\n```', 'Shift+Tab', '```\n    a\n```'], ['code with two spaces, back', '```\n  x\n    a|\n```', 'Shift+Tab', '```\n  x\n  a\n```'],
+    ['Enter after a bracket', '```javascript\nif (x) {|\n```', 'Enter', '```javascript\nif (x) {\n    \n```'], ['with two spaces', '```javascript\na(() => {\n  b;\n  if (x) {|\n```', 'Enter', '```javascript\na(() => {\n  b;\n  if (x) {\n    \n```'],
+    ['with tabs', '```javascript\na(() => {\n\tif (x) {|\n```', 'Enter', '```javascript\na(() => {\n\tif (x) {\n\t\t\n```'], ['Enter in the middle', '```\n  a|b\n```', 'Enter', '```\n  a\n  b\n```'],
     ['several lines of code', '```\n\ta\n|b\nc|\n```', 'Tab', '```\n\ta\n\tb\n\tc\n```'], ['and back', '```\n\ta\n|\tb\n  c|\n```', 'Shift+Tab', '```\n\ta\nb\nc\n```'],
-    ['list in code', '```yaml\na:\n- b\n- c|\n```', 'Tab', '```yaml\na:\n- b\n  - c\n```'], ['first item further to the right', '    - a|', 'Shift+Tab', '- a'],
+    ['list in code', '```yaml\na:\n- b\n- c|\n```', 'Tab', '```yaml\na:\n- b\n    - c\n```'], ['first item further to the right', '    - a|', 'Shift+Tab', '- a'],
     ['Enter in a list with tabs', '- a\n\t- b|', 'Enter', '- a\n\t- b\n\t- '],
   ]) assert.equal(await run(before, key), after, what);
   // Undone in one step, and the same in a block of the live view

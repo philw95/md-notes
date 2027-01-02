@@ -2,7 +2,7 @@
 
 All notable changes to MD Notes, newest version first. Images and downloads are under [Releases](https://github.com/philw95/md-notes/releases).
 
-## Unreleased
+## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 
 **New**
 

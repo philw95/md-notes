@@ -323,12 +323,13 @@
     const it = listItem(c.getLine(first));
     if (!it) return false;
     if (dir < 0 && !it.col) return true;
-    const above = itemsAbove(c, first, dir > 0 ? it.col : it.col - 1), tabs = [it, ...above].some(x => x.ws.includes('\t'));
+    const above = itemsAbove(c, first, dir > 0 ? it.col : it.col - 1), used = [it, ...above].map(x => x.ws).join('');
+    const tabs = used ? used.includes('\t') : tabUnit() === '\t';   // like the items that are already there
     let next = above[above.length - 1], ws, num = 1, count = true;
     if (next && (next.col > it.col || (dir > 0 && it.col >= next.inner))) next = null;
     if (dir > 0 && next) {
-      // Below the item before it. If that one already has others below it, exactly as far as those. Otherwise always four spaces:
-      // enough for every kind of list up to 99. (Two are only enough for “- ”, three up to 9.)
+      // Below the item before it. If that one already has others below it, exactly as far as those. Otherwise a tab or four spaces:
+      // enough for every kind of list up to 99. (Two spaces are only enough for “- ”, three up to 9.)
       const child = above[above.length - 2];
       if (child && child.col >= next.inner) ws = child.ws;
       else if (tabs) { ws = next.ws; do ws += '\t'; while (widthOf(ws) < next.inner); }
@@ -355,21 +356,37 @@
     return true;
   }
   const inFence = (c, line) => !!fencedLines(c)[line] && !FENCE_RE.test(c.getLine(line));
-  const TAB = '    ';   // what the Tab key writes
-  // In a code block, what is already used there goes on: tabs (e.g. in a Makefile) or two spaces
-  function codeIndent(c, line) {
-    let two = false;
-    for (const step of [-1, 1]) for (let i = line; inFence(c, i); i += step) {
-      const lead = /^\s*(?=\S)/.exec(c.getLine(i))?.[0] || '';
-      if (lead.includes('\t')) return '\t';
-      if (lead.length === 2) two = true;
-    }
-    return two ? '  ' : TAB;
+  // What the Tab key writes: a real tab (default) or four spaces, see setTabKey
+  const tabUnit = () => (document.documentElement.dataset.tabkey === 'spaces' ? '    ' : '\t');
+  // Front matter at the start of the note. A “---” without a second one is only a divider
+  const FM_END = /^(?:---|\.\.\.)\s*$/;
+  function inFrontMatter(c, line) {
+    if (line < 1 || c.getLine(0) !== '---') return false;
+    for (let i = 1; i <= line; i++) if (FM_END.test(c.getLine(i))) return false;
+    for (let i = line + 1; i < Math.min(c.lineCount(), line + 200); i++) if (FM_END.test(c.getLine(i))) return true;
+    return false;
   }
+  // In code, what is already used there goes on: tabs, two or four spaces. A Makefile needs tabs, and in YAML (so also in the front matter) they are forbidden
+  function codeIndent(c, line) {
+    const front = inFrontMatter(c, line), inside = front ? i => i > 0 && i < c.lineCount() && !FM_END.test(c.getLine(i)) : i => inFence(c, i);
+    let top = line; while (inside(top) && line - top < 2000) top--;
+    const lang = front ? 'yaml' : /^\s*(?:`{3,}|~{3,})\s*([\w+-]*)/.exec(c.getLine(top))?.[1].toLowerCase(), yaml = /^ya?ml$/.test(lang);
+    if (/^(make|makefile|mk)$/.test(lang)) return '\t';
+    let spaces = 0;
+    for (const step of [-1, 1]) for (let i = line; inside(i) && Math.abs(i - line) < 200; i += step) {
+      const lead = /^\s*(?=\S)/.exec(c.getLine(i))?.[0] || '';
+      if (lead.includes('\t') && !yaml) return '\t';
+      if (lead) spaces = lead.length === 2 || spaces === 2 ? 2 : 4;
+    }
+    return spaces ? ' '.repeat(spaces) : yaml ? '    ' : tabUnit();
+  }
+  // The editor itself indents, too, e.g. when “}” is typed. It has to do it in the same way
+  const followIndent = ed => ed.on('cursorActivity', c => { const { line } = c.getCursor(); c.options.indentWithTabs = inFence(c, line) && codeIndent(c, line) === '\t'; });
+  followIndent(cm);
   function tabKey(c, dir) {
     const from = c.getCursor('from'), to = c.getCursor('to'), many = c.somethingSelected();
     const first = from.line, last = many && to.ch === 0 && to.line > first ? to.line - 1 : to.line;   // a line that is only touched doesn't count
-    const code = inFence(c, first), unit = code ? codeIndent(c, first) : TAB;
+    const code = inFence(c, first) || inFrontMatter(c, first), unit = code ? codeIndent(c, first) : tabUnit();
     if (!code && listIndent(c, dir, first, last)) return;
     if (dir > 0 && !many && !(code && listItem(c.getLine(first)))) return c.replaceSelection(unit);
     const back = unit === '  ' ? /^(?:\t| {0,2})/ : /^(?:\t| {0,4})/;
@@ -384,7 +401,7 @@
   function enterKey(c) {
     const p = c.getCursor(), t = c.getLine(p.line), ws = /^\s*/.exec(t)[0].slice(0, p.ch), one = !c.somethingSelected() && c.listSelections().length === 1;
     if (one && inFence(c, p.line)) {
-      // The editor knows from the language whether the next line is further in, but it only writes spaces and always four of them
+      // The editor knows from the language whether the next line is further in, but not how far lines are indented here
       const unit = codeIndent(c, p.line);
       return c.operation(() => {
         c.execCommand('newlineAndIndent');
@@ -1114,6 +1131,26 @@
   const resolveWiki = target => findWiki(target)?.file;
   // [[#Heading]]: a place in the same note
   const ownHeading = target => (/^#[^\s#]/.test(target.trim()) ? target.trim().slice(1) : '');
+
+  // marked turns tabs at the start of a line into spaces, in code blocks as well. There, they have to stay (also for copying, e.g. a Makefile).
+  // So they are hidden behind another character while it reads the text. Not for diagrams: Mermaid wants spaces
+  const HIDDEN_TAB = '\uE0F9';
+  function hideTabs(src) {
+    if (!src.includes('\t') || !/```|~~~/.test(src)) return src;
+    let fence = '', lead = '', keep = false;
+    return src.split('\n').map(line => {
+      const m = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!fence) { if (m && !(m[2][0] === '`' && m[3].includes('`'))) { [, lead, fence] = m; keep = !/^\s*mermaid\b/i.test(m[3]); } return line; }
+      if (m && m[2].startsWith(fence) && !m[3].trim()) { fence = ''; return line; }
+      return keep && line.startsWith(lead) ? lead + line.slice(lead.length).replace(/^[ \t]+/, x => x.replace(/\t/g, HIDDEN_TAB)) : line;
+    }).join('\n');
+  }
+  const readBlocks = marked.Lexer.prototype.blockTokens;
+  marked.Lexer.prototype.blockTokens = function (src, tokens = [], ...more) {
+    const from = tokens.length, out = readBlocks.call(this, hideTabs(src), tokens, ...more);
+    for (const t of out.slice(from)) for (const k of ['raw', 'text']) if (t[k]?.includes(HIDDEN_TAB)) t[k] = t[k].replaceAll(HIDDEN_TAB, '\t');
+    return out;
+  };
 
   marked.use({
     gfm: true, breaks: false,
@@ -2375,7 +2412,7 @@
     ed.on('cursorActivity', presenceAtCursor);
     ed.on('cursorActivity', updateHeadLabel);
     ed.on('cursorActivity', updateCursorSoon);
-    attachHints(ed);
+    attachHints(ed); followIndent(ed);
     ed.on('contextmenu', editorContextMenu);
     // Every change in the block is transferred to the main text directly (-> autosave, shared history)
     ed.on('change', (c, ch) => {
@@ -4127,6 +4164,22 @@
     b.title = on ? tx('Long lines in code blocks are wrapped – click to show them on one line') : tx('Long lines in code blocks stay on one line – click to wrap them');
     requestAnimationFrame(updatePageArea);
   }
+  // What the Tab key writes. Lists and code that are already indented go on as they are
+  const TAB_KEYS = [{ id: 'tab', name: tx('Tab') }, { id: 'spaces', name: tx('4 spaces') }];
+  const currentTabKey = () => (document.documentElement.dataset.tabkey === 'spaces' ? 'spaces' : 'tab');
+  function setTabKey(id, save = false) {
+    document.documentElement.dataset.tabkey = id === 'spaces' ? 'spaces' : 'tab';
+    try { localStorage.setItem('mdn-tabkey', currentTabKey()); } catch {}
+    if (save) savePrefs({ tabKey: currentTabKey() });
+    $('#tabKeyLabel').textContent = TAB_KEYS.find(x => x.id === currentTabKey()).name;
+  }
+  setTabKey((() => { try { return localStorage.getItem('mdn-tabkey'); } catch { return 'tab'; } })());
+  $('#btnTabKey').addEventListener('mousedown', e => e.preventDefault());   // an open live paragraph stays open
+  $('#btnTabKey').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    showMenu(r.right, r.top - 6, [{ title: tx('The Tab key writes') },
+      ...TAB_KEYS.map(x => ({ icon: x.id === currentTabKey() ? 'i-check' : 'i-none', label: x.name, action: () => setTabKey(x.id, true) }))], { above: true, alignRight: true });
+  });
   // Dividing line between the line numbers and the text (Text and Split)
   const gutterLine = () => document.documentElement.dataset.gutter !== 'plain';
   function setGutterLine(on) {
@@ -4246,6 +4299,7 @@
     if (prefs.toc && prefs.toc !== currentToc()) setToc(prefs.toc);
     if (typeof prefs.codeWrap === 'boolean' && prefs.codeWrap !== currentCodeWrap()) setCodeWrap(prefs.codeWrap);
     if (typeof prefs.gutterLine === 'boolean') setGutterLine(prefs.gutterLine);
+    if (prefs.tabKey && prefs.tabKey !== currentTabKey()) setTabKey(prefs.tabKey);
     if (prefs.design && prefs.design !== currentDesign()) { setDesign(prefs.design); changed = true; }
     if (prefs.theme && prefs.theme !== document.documentElement.dataset.theme) { setTheme(prefs.theme); changed = true; }
     if (changed) rerenderDiagrams();
@@ -4262,7 +4316,7 @@
     </button>`;
   function openDesigns() {
     let theme = document.documentElement.dataset.theme || 'light';
-    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), version: versionOn };
+    const before = { design: currentDesign(), theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), ed: edStyle, live: liveStyle, wrap: currentCodeWrap(), gutter: gutterLine(), tab: currentTabKey(), version: versionOn };
     const styleRow = (key, label, cur) => `<div class="dz-es-row" data-es="${key}"><span class="dz-es-lbl">${label}</span>
         <div class="dz-es-opts">${ED_STYLES.map(x => `<button class="dz-es${x.id === cur ? ' on' : ''}" data-es-id="${x.id}" type="button" title="${esc(x.desc)}">
           <span class="dz-es-pic es-${x.id}"><b class="h"><i class="mk">##</i> ${tx('Title')}</b><b>${tx('Some')} <i class="mk">**</i><i class="st">${tx('bold')}</i><i class="mk">**</i> <i class="ln">Link</i></b></span>
@@ -4310,10 +4364,13 @@
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-olist"/></svg>${tx('Line numbers')}</span>
           <div class="seg dz-toc-seg dz-gutter-seg"><button type="button" data-gutter-line="on">${tx('With a dividing line')}</button><button type="button" data-gutter-line="off">${tx('Without a line')}</button></div>
           <small class="dz-toc-note">${tx('Applies to Text and Split.')}</small></div>
+        <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-tab"/></svg>${tx('The Tab key writes')}</span>
+          <div class="seg dz-toc-seg dz-tab-seg">${TAB_KEYS.map(x => `<button type="button" data-tab-key="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+          <small class="dz-toc-note">${tx('Lists and code blocks that are already indented go on as they are. In YAML, it is always spaces.')}</small></div>
         <div class="dz-toc dz-wraprow"><span class="dz-toc-lbl"><svg><use href="#i-wrap"/></svg>${tx('Long lines in code blocks')}</span>
           <div class="seg dz-toc-seg dz-wrap-seg"><button type="button" data-wrap="off">${tx('On one line')}</button><button type="button" data-wrap="on">${tx('Wrapped')}</button></div></div>`,
       foot: `<button class="btn" data-cancel>${tx('Cancel')}</button><button class="btn primary" data-save>${tx('Apply')}</button>`,
-      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setVersionShown(before.version); rerenderDiagrams(); } },
+      onClose: () => { if (!saved) { setDesign(before.design); setTheme(before.theme); setLayout(before.layout); setPage(before.page); setWidth(before.width); setToc(before.toc); setEdStyle(before.ed, false); setLiveStyle(before.live, false); setCodeWrap(before.wrap); setGutterLine(before.gutter); setTabKey(before.tab); setVersionShown(before.version); rerenderDiagrams(); } },
     });
     let saved = false;
     m.box.classList.add('dz-modal');
@@ -4345,6 +4402,9 @@
     const paintGutter = () => m.box.querySelectorAll('[data-gutter-line]').forEach(b => b.classList.toggle('on', b.dataset.gutterLine === (gutterLine() ? 'on' : 'off')));
     paintGutter();
     m.box.querySelector('.dz-gutter-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setGutterLine(b.dataset.gutterLine === 'on'); paintGutter(); };
+    const paintTab = () => m.box.querySelectorAll('[data-tab-key]').forEach(b => b.classList.toggle('on', b.dataset.tabKey === currentTabKey()));
+    paintTab();
+    m.box.querySelector('.dz-tab-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTabKey(b.dataset.tabKey); paintTab(); };
     const paintVersion = () => m.box.querySelectorAll('[data-version]').forEach(b => b.classList.toggle('on', b.dataset.version === (versionOn ? 'on' : 'off')));
     paintVersion();
     m.box.querySelector('.dz-version-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; setVersionShown(b.dataset.version === 'on'); paintVersion(); };
@@ -4373,7 +4433,7 @@
     m.box.querySelector('[data-cancel]').onclick = m.close;
     m.box.querySelector('[data-save]').onclick = () => {
       saved = true;
-      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), showVersion: versionOn });
+      savePrefs({ design: currentDesign(), theme: document.documentElement.dataset.theme, layout: currentLayout(), page: currentPage(), width: currentWidth(), toc: currentToc(), editorStyle: edStyle, liveStyle, codeWrap: currentCodeWrap(), gutterLine: gutterLine(), tabKey: currentTabKey(), showVersion: versionOn });
       m.close(); rerenderDiagrams();
       toast(`${tx('Saved:')} ` + DESIGNS.find(d => d.id === currentDesign()).name + ' · ' + LAYOUTS.find(l => l.id === currentLayout()).name + ' · ' + PAGES.find(x => x.id === currentPage()).name + ' · ' + WIDTHS.find(x => x.id === currentWidth()).name);
     };

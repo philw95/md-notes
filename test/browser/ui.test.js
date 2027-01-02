@@ -724,7 +724,22 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
     for (const k of keys) await page.keyboard.press(k);
     return page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
   };
-  for (const [what, before, key, after] of [
+  const all = async list => { for (const [what, before, key, after] of list) assert.equal(await run(before, key), after, what); };
+  // Real tabs by default
+  assert.equal(await page.textContent('#tabKeyLabel'), 'Tab');
+  await all([
+    ['bullet', '- a\n- b|', 'Tab', '- a\n\t- b'], ['numbers', '1. a\n2. b|\n3. c', 'Tab', '1. a\n\t1. b\n2. c'], ['two digits', '10. a\n- b|', 'Tab', '10. a\n\t- b'], ['three digits need a second one', '100. a\n- b|', 'Tab', '100. a\n\t\t- b'],
+    ['third level', '- a\n\t- b\n\t- c|', 'Tab', '- a\n\t- b\n\t\t- c'], ['and back', '- a\n\t- b|', 'Shift+Tab', '- a\n- b'], ['a list with spaces goes on with spaces', '- a\n    - b\n    - c|', 'Tab', '- a\n    - b\n        - c'], ['with two as well', '- a\n  - x\n- b|', 'Tab', '- a\n  - x\n  - b'],
+    ['text', 'ab|', 'Tab', 'ab\t'], ['text, back', '\tab|', 'Shift+Tab', 'ab'], ['text, several lines', '|a\nb|', 'Tab', '\ta\n\tb'],
+    ['code', '```\na\n|\n```', 'Tab', '```\na\n\t\n```'], ['code with two spaces', '```\n  a\n|\n```', 'Tab', '```\n  a\n  \n```'], ['code with four', '```\n    a\n|\n```', 'Tab', '```\n    a\n    \n```'],
+    ['Enter after a bracket', '```javascript\nif (x) {|\n```', 'Enter', '```javascript\nif (x) {\n\t\n```'], ['closing bracket', '```javascript\nif (x) {\n\tif (y) {\n\t\tz;\n\t\t|\n```', '}', '```javascript\nif (x) {\n\tif (y) {\n\t\tz;\n\t}\n```'],
+    ['no tabs in YAML', '```yaml\na:\n|\n```', 'Tab', '```yaml\na:\n    \n```'], ['nor in the front matter', '---\ntags:\n|- a\n---\nx', 'Tab', '---\ntags:\n    - a\n---\nx'], ['a divider is no front matter', '---\nab|', 'Tab', '---\nab\t'],
+  ]);
+  // Four spaces, chosen in the status bar
+  await page.click('#btnTabKey'); await page.click('#menu >> text=4 spaces'); assert.equal(await page.textContent('#tabKeyLabel'), '4 spaces');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.tabKey === 'spaces', 'saved');
+  await all([
+    ['a Makefile needs tabs', '```make\nall:\n|\n```', 'Tab', '```make\nall:\n\t\n```'],
     ['bullet: four spaces', '- a\n- b|', 'Tab', '- a\n    - b'],
     ['numbers: four as well, counted anew', '1. a\n2. b|\n3. c\n4. d', 'Tab', '1. a\n    1. b\n2. c\n3. d'],
     ['and back', '1. a\n   1. b|\n   2. x\n2. c\n3. d', 'Shift+Tab', '1. a\n2. b\n   1. x\n3. c\n4. d'],
@@ -751,7 +766,7 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
     ['several lines of code', '```\n\ta\n|b\nc|\n```', 'Tab', '```\n\ta\n\tb\n\tc\n```'], ['and back', '```\n\ta\n|\tb\n  c|\n```', 'Shift+Tab', '```\n\ta\nb\nc\n```'],
     ['list in code', '```yaml\na:\n- b\n- c|\n```', 'Tab', '```yaml\na:\n- b\n    - c\n```'], ['first item further to the right', '    - a|', 'Shift+Tab', '- a'],
     ['Enter in a list with tabs', '- a\n\t- b|', 'Enter', '- a\n\t- b\n\t- '],
-  ]) assert.equal(await run(before, key), after, what);
+  ]);
   // Undone in one step, and the same in a block of the live view
   const text = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
   await run('1. a\n2. b|\n3. c'); await page.waitForTimeout(1200); await page.keyboard.press('Tab'); assert.equal(await text(), '1. a\n    1. b\n2. c');
@@ -760,6 +775,20 @@ ui('Tab, Shift+Tab and Enter: lists are really nested, code keeps its tabs', asy
   await page.evaluate(() => document.querySelector('.live .CodeMirror').CodeMirror.setCursor(1, 4)); await page.keyboard.press('Tab');
   await until(() => fs.readFileSync(file, 'utf8') === '1. a\n    1. b\n2. c', 'nested in Live');
   await page.click('#btnRead'); assert.equal(await page.locator('#preview ol ol li').textContent(), 'b');
+  // Appearance has the same setting, it can be cancelled
+  const now = () => page.evaluate(() => document.documentElement.dataset.tabkey);
+  await menu(page, 'Appearance'); assert.equal(await page.textContent('.dz-tab-seg .on'), '4 spaces'); await page.click('[data-tab-key=tab]'); assert.equal(await now(), 'tab');
+  await page.click('#modal [data-cancel]'); assert.equal(await now(), 'spaces');
+  await menu(page, 'Appearance'); await page.click('[data-tab-key=tab]'); await page.click('#modal [data-save]');
+  await until(async () => (await s.get('/api/me', admin.cookie)).body.user.prefs.tabKey === 'tab', 'saved');
+  // Reading: tabs in code stay tabs (for copying), also in lists and quotes. Lists and diagrams are read as usual
+  const MAKE = '```make\nall:\n\techo\n\t\tx\n```', CODE = 'all:\n\techo\n\t\tx\n';
+  await s.put('/api/file', { path: 'b.md', content: [MAKE, '- a\n\t- b\n\n\t  ```\n\t  c\n\t  \td\n\t  ```', MAKE.replace(/^/gm, '> '), '```mermaid\nmindmap\n\tRoot\n\t\tPart\n```', 'end'].join('\n\n') }, admin.cookie);
+  await page.click('#btnRefresh'); await page.click('.tree-item[data-path="b.md"]'); await page.waitForSelector('#preview >> text=end');
+  const codes = sel => page.$$eval(sel + ' pre code:not(.language-mermaid)', x => x.map(e => e.textContent));
+  assert.deepEqual(await codes('#preview'), [CODE, 'c\n\td\n', CODE]); assert.equal(await page.locator('#preview ul ul li').count(), 1);
+  await page.waitForSelector('#preview .mermaid-box svg');
+  await page.click('#btnEdit'); await page.click('#viewSeg [data-view=live]'); await page.waitForSelector('#live pre'); assert.deepEqual(await codes('#live'), [CODE, 'c\n\td\n', CODE]);
 });
 
 ui('Text editor: current line, indentation lines, dividing line can be turned off', async open => {

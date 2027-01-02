@@ -17,12 +17,12 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 - Home page: overdue tasks and those due today come first, "+ 12 more" leads to the page with all tasks
 - Phone: the switch for light and dark is now in the account menu, its place in the bar belongs to the tasks
 - Text editor and Split: a dividing line between the line numbers and the text, the current line is highlighted, and thin lines show what an indented line belongs to. Long list items go on below their text when they are wrapped. The dividing line can be turned off under "Appearance → Line numbers"
-- The Tab key writes 4 spaces instead of 2, in text, lists and code. Shift+Tab takes them back, now also in normal text. Code blocks that are already indented with 2 spaces or with tabs go on like this
+- The Tab key writes a real tab instead of 2 spaces, in text, lists and code. The status bar or "Appearance" switches to 4 spaces. Shift+Tab takes it back, now also in normal text. Lists and code blocks that are already indented go on as they are, and YAML always gets spaces. Existing notes are not changed
 
 **Fixed**
 
 - Tab in a list: the item now really becomes part of the one above it. The 2 spaces used until now were not enough for numbered lists in Markdown. The numbers are adapted. If there are already items on this level that are indented in another way or with tabs, the new one is indented like them
-- Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces
+- Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces. The reading view and the copy button keep the tabs as well
 - Tags of tasks on the home page no longer stretch over the whole line
 - Quick search opened right after the start: file names and tags were missing until you went on typing
 

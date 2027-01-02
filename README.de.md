@@ -138,6 +138,8 @@
   - **Farben & Stil:** 13 Designs, jeweils hell und dunkel – Warm, Klar, Nord, Glas, Papier, Mono, Brutal,
     Terminal, Solarized, Neon, Pastell, Wald, Ozean
   - **Lange Zeilen in Code-Blöcken:** einzeilig oder umbrochen
+  - **Tab-Taste:** schreibt einen echten Tab (Standard) oder 4 Leerzeichen. Listen und Codeblöcke, die schon eingerückt sind, gehen so weiter wie bisher, und YAML bekommt immer Leerzeichen.
+    Auch in der Statusleiste
   - **Zeilennummern** (Text und Geteilt): mit Trennlinie zum Text (Standard) oder ohne. Die aktuelle Zeile ist in beiden Fällen hervorgehoben, und feine Linien zeigen,
     wozu eine eingerückte Zeile gehört
   Alles lässt sich frei kombinieren, gilt nur für den jeweiligen Benutzer und wird im Konto gespeichert (alle Geräte).
@@ -893,7 +895,7 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 | Live-Block verlassen      | Esc / Strg + Enter |
 | Fokus-Modus               | Strg + .          |
 | Fett / Kursiv / Link      | Strg + B / I / L  |
-| Um 4 Leerzeichen einrücken / zurück. In einer Liste: Punkt dem darüber unterordnen / wieder herausrücken | Tab / Umschalt + Tab |
+| Mit einem Tab oder 4 Leerzeichen einrücken (nach Wahl) / zurück. In einer Liste: Punkt dem darüber unterordnen / wieder herausrücken | Tab / Umschalt + Tab |
 | Umbenennen (im Dateibaum) | F2                |
 
 Auf dem Mac gilt jeweils ⌘ statt Strg.

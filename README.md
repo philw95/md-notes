@@ -127,6 +127,7 @@
   - **Table of contents:** *Dock when there is room* or *Always collapsed* (for Narrow/Normal/Wide) – there or in the status bar while editing
   - **Colours & style:** 13 designs, each in light and dark – Warm, Clear, Nord, Glass, Paper, Mono, Brutal, Terminal, Solarized, Neon, Pastel, Forest, Ocean
   - **Long lines in code blocks:** on one line or wrapped
+  - **Tab key:** writes a real tab (default) or 4 spaces. Lists and code blocks that are already indented go on as they are, and YAML always gets spaces. Also in the status bar
   - **Line numbers** (Text and Split): with a dividing line to the text (default) or without. The current line is highlighted in both cases, and thin lines show what an indented line belongs to
 
   Everything can be combined freely, only applies to the individual user and is saved in the account (all devices).
@@ -828,7 +829,7 @@ via the versions. Both can also be inserted with the toolbar.
 | Focus mode on/off         | Ctrl + . (Esc also leaves it) |
 | Leave a live block        | Esc / Ctrl + Enter |
 | Bold / italic / link      | Ctrl + B / I / L  |
-| Indent by 4 spaces / back. In a list: make the item part of the one above / move it out | Tab / Shift + Tab |
+| Indent with a tab or 4 spaces (your choice) / back. In a list: make the item part of the one above / move it out | Tab / Shift + Tab |
 | Rename (in the file tree) | F2                |
 
 On a Mac, use ⌘ instead of Ctrl.

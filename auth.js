@@ -1388,6 +1388,7 @@ async function handleApi(req, res, url, user) {
       if (['auto', 'collapsed'].includes(b.prefs.toc)) pr.toc = b.prefs.toc;
       if (typeof b.prefs.codeWrap === 'boolean') pr.codeWrap = b.prefs.codeWrap;
       if (typeof b.prefs.gutterLine === 'boolean') pr.gutterLine = b.prefs.gutterLine;
+      if (['tab', 'spaces'].includes(b.prefs.tabKey)) pr.tabKey = b.prefs.tabKey;
       if (typeof b.prefs.showVersion === 'boolean') pr.showVersion = b.prefs.showVersion;
       if (LANGS.includes(b.prefs.lang)) pr.lang = b.prefs.lang; else if (b.prefs.lang === 'auto') delete pr.lang;   // auto = language of the browser
       user.prefs = pr;

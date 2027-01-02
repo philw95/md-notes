@@ -1621,8 +1621,9 @@ body.dragging-block, body.dragging-block * { cursor: grabbing !important; user-s
   background: var(--bg); color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .statusbar b { font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .statusbar i { font-style: normal; margin: 0 7px; opacity: .6; }
+.statusbar > * { flex: none; }
 .statusbar .sb-grow { flex: 1; }
-.statusbar .stats { cursor: default; }
+.statusbar .stats { cursor: default; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* gives way, so that the buttons stay visible */
 .app.no-file .statusbar, .app.mode-read .statusbar, .app.focus .statusbar { display: none; }
 [data-layout="karten"] .statusbar { border-top-color: var(--border); }
 [data-design="brutal"] .statusbar { border-top-width: 2px; }

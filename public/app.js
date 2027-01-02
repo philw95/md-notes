@@ -327,15 +327,17 @@
     let next = above[above.length - 1], ws, num = 1, count = true;
     if (next && (next.col > it.col || (dir > 0 && it.col >= next.inner))) next = null;
     if (dir > 0 && next) {
-      // Below the item before it. If that one already has others below it, exactly as far as those
+      // Below the item before it. If that one already has others below it, exactly as far as those. Otherwise always four spaces:
+      // enough for every kind of list up to 99. (Two are only enough for “- ”, three up to 9.)
       const child = above[above.length - 2];
       if (child && child.col >= next.inner) ws = child.ws;
       else if (tabs) { ws = next.ws; do ws += '\t'; while (widthOf(ws) < next.inner); }
-      else ws = next.ws + ' '.repeat(next.inner - next.col);
+      else ws = next.ws + ' '.repeat(Math.max(4, next.inner - next.col));
       const before = above.find(x => x.col === widthOf(ws));
       if (before?.num >= 0) num = before.num + 1;
     } else if (next) { ws = next.ws; if (next.num >= 0) num = next.num + 1; }
-    else { ws = dir > 0 ? it.ws + (tabs ? '\t' : '  ') : it.ws.replace(/\t$| {1,2}$/, ''); count = false; }   // nothing it could belong to
+    else if (dir > 0) return true;   // there is nothing it could belong to. Further to the right, it would be code or part of the text above
+    else { ws = it.ws.replace(/\t$| {1,4}$/, ''); count = false; }
     c.operation(() => {
       let n = 0, old = it.num;
       for (let i = first; i <= last; i++) {

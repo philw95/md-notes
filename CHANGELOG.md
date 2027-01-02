@@ -19,7 +19,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 
 **Fixed**
 
-- Tab in a numbered list: the item now really becomes part of the one above it. Two spaces were not enough for that in Markdown. The numbers are adapted, and lists that are indented with tabs get tabs
+- Tab in a list: the item now really becomes part of the one above it, always with 4 spaces. The 2 spaces used until now were not enough for numbered lists in Markdown. The numbers are adapted. If there are already items on this level that are indented in another way or with tabs, the new one is indented like them
 - Code blocks that are indented with tabs (e.g. Makefiles) get tabs with Tab and Enter. Until now, these were always spaces
 - Tags of tasks on the home page no longer stretch over the whole line
 

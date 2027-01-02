@@ -891,7 +891,7 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 | Live-Block verlassen      | Esc / Strg + Enter |
 | Fokus-Modus               | Strg + .          |
 | Fett / Kursiv / Link      | Strg + B / I / L  |
-| Listenpunkt dem darüber unterordnen / wieder herausrücken, Code einrücken | Tab / Umschalt + Tab |
+| Listenpunkt dem darüber unterordnen (4 Leerzeichen) / wieder herausrücken, Code einrücken | Tab / Umschalt + Tab |
 | Umbenennen (im Dateibaum) | F2                |
 
 Auf dem Mac gilt jeweils ⌘ statt Strg.

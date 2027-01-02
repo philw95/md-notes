@@ -139,7 +139,26 @@
     </div>
 
     <section class="workspace view-split" id="workspace">
-      <div class="pane editor-pane" id="editorPane"><textarea id="editor"></textarea></div>
+      <div class="pane editor-pane" id="editorPane"><textarea id="editor"></textarea>
+        <div class="find" id="find" role="search" aria-label="Find in this note" hidden>
+          <button class="icon-btn sm find-more" id="findMore" type="button" title="Show or hide replacing" aria-expanded="false" aria-controls="findReplace"><svg><use href="#i-chev"/></svg></button>
+          <div class="find-rows">
+            <div class="find-row">
+              <input id="findText" placeholder="Find" aria-label="Find" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <span class="find-count" id="findCount" aria-live="polite"></span>
+              <button class="icon-btn sm" id="findCase" type="button" title="Match case" aria-pressed="false"><span>Aa</span></button>
+              <button class="icon-btn sm" id="findPrev" type="button" title="Previous match (Shift+Enter)"><svg><use href="#i-up"/></svg></button>
+              <button class="icon-btn sm" id="findNext" type="button" title="Next match (Enter)"><svg><use href="#i-down"/></svg></button>
+              <button class="icon-btn sm" id="findClose" type="button" title="Close (Esc)"><svg><use href="#i-x"/></svg></button>
+            </div>
+            <div class="find-row" id="findReplace" hidden>
+              <input id="findWith" placeholder="Replace with" aria-label="Replace with" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button class="btn" id="findOne" type="button">Replace</button>
+              <button class="btn" id="findAll" type="button">Replace all</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="pane preview-pane" id="previewPane">
         <article class="md" id="preview"></article>
         <div class="backlinks" id="backlinks"></div>

@@ -7,6 +7,7 @@ All notable changes to MD Notes, newest version first. Images and downloads are 
 **New**
 
 - Typing `[[` suggests notes, the ones edited last first. After `[[Note#`, it suggests the headings of this note. If there are several notes with the same name, the folder is added. Private notes are only suggested in private notes, because others would read their names in shared ones
+- Find and replace in the text editor and in Split: `Ctrl+F` and `Ctrl+H` (on a Mac `⌘F` and `⌥⌘F`), also in the right-click and ⋯ menus. The search of the browser only found what was near the visible lines in long notes. "Replace all" can be undone in one step
 
 ## [1.4.1](https://github.com/philw95/md-notes/releases/tag/v1.4.1) – 2027-01-02
 

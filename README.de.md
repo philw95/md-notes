@@ -102,6 +102,8 @@
 - Notizen öffnen sich zum **Lesen**. Über **Bearbeiten** geht es in den zuletzt genutzten Modus:
   **Live**, **Text** (reines Markdown) oder **Geteilt** (mit synchronem Scrollen)
 - Oben rechts steht, **wer die Notiz wann zuletzt bearbeitet** hat
+- **Suchen und ersetzen** in Text und Geteilt (**Strg+F**, **Strg+H**): alle Treffer werden markiert und gezählt, Groß- und Kleinschreibung lässt sich beachten,
+  und „Alle ersetzen“ ist in einem Schritt rückgängig zu machen. In Lesen und Live ist Strg+F die Suche des Browsers
 - Rückgängig/Wiederholen arbeitet in sinnvollen Schritten (Pause, Satzende, neue Zeile) statt Zeichen für Zeichen
 - **Statusleiste** unten im Editor (Live, Text, Geteilt): Wörter, Zeichen und Lesezeit, links Zeile/Spalte des Cursors bzw.
   Wörter und Zeichen der Markierung. Ein Knopf dort schaltet um, ob **lange Zeilen in Code-Blöcken** umbrochen werden oder einzeilig bleiben
@@ -855,6 +857,9 @@ mit Strg+Z oder über die Versionen. Beide lassen sich auch über die Toolbar ei
 | Suchpanel (Volltext)      | Strg + Umschalt + F |
 | Neue Notiz                | Strg + Alt + N    |
 | Speichern                 | Strg + S          |
+| In der Notiz suchen (Text, Geteilt) | Strg + F |
+| Suchen und ersetzen (Text, Geteilt) | Strg + H (Mac: ⌥ ⌘ F) |
+| Nächster / vorheriger Treffer | F3 / Umschalt + F3 |
 | Rückgängig                | Strg + Z          |
 | Wiederholen               | Strg + Y / Strg + Umschalt + Z |
 | Bearbeiten / Lesen        | Strg + E          |

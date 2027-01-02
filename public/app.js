@@ -645,6 +645,14 @@
     if (groupLen > 2 && (t.includes('\n') || (/^\s$/.test(t) && /[.!?:;]/.test(before)))) { c.changeGeneration(true); collab.um && collab.um.stopCapturing(); groupLen = 0; }
   });
 
+  // What happens in fn can be undone on its own, in one step
+  function undoStep(fn) {
+    collab.um && collab.um.stopCapturing();
+    cm.changeGeneration(true);
+    cm.operation(fn);
+    cm.changeGeneration(true);
+    collab.um && collab.um.stopCapturing();
+  }
   function historyStep(kind) {
     const um = collab.um;
     if (um) { if (!(kind === 'undo' ? um.undoStack.length : um.redoStack.length)) return; }
@@ -1545,7 +1553,7 @@
   window.addEventListener('resize', closeCtx);
   document.addEventListener('scroll', closeCtxOnScroll, true);
 
-  const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : tx('Ctrl+');
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform), MOD = IS_MAC ? '⌘' : tx('Ctrl+');
   function insertCalloutType(type, label) {
     const ed = E(), sel = ed.getSelection();
     if (sel) { ed.replaceSelection(`> [!${type}] ${label}\n` + sel.split('\n').map(l => '> ' + l).join('\n')); ed.focus(); }
@@ -1561,6 +1569,7 @@
         try { const t = await navigator.clipboard.readText(); ed.replaceSelection(t); ed.focus(); }
         catch { ed.focus(); toast(tx`The browser doesn’t allow pasting here – please use ${MOD}V instead.`); }
       } },
+      ...(live ? [] : [{ icon: 'i-search', label: tx('Find and replace'), kbd: MOD + 'F', action: () => openFind() }]),
       '-',
       { icon: 'i-bold', label: tx('Bold'), kbd: MOD + 'B', action: run('bold') },
       { icon: 'i-italic', label: tx('Italic'), kbd: MOD + 'I', action: run('italic') },
@@ -2368,6 +2377,144 @@
     await createNote(joinPath(dir, note));
   }
 
+  // ---------- Find and replace (Text and Split) ----------
+  // The editor only has the lines around the visible ones on the page, so the search of the browser doesn't find the others.
+  // In Read and Live, the whole note is on the page. There, Ctrl+F stays the search of the browser.
+  const find = { el: $('#find'), text: $('#findText'), matches: [], re: null, overlay: null, mark: null, start: null };
+  const canFind = () => !!state.current && (state.view === 'edit' || state.view === 'split');
+  const findCase = () => $('#findCase').getAttribute('aria-pressed') === 'true';
+  // First match that starts at pos or later
+  function matchFrom(pos) {
+    let a = 0, b = find.matches.length;
+    while (a < b) { const m = (a + b) >> 1; if (CodeMirror.cmpPos(find.matches[m].from, pos) < 0) a = m + 1; else b = m; }
+    return a;
+  }
+  // Number of the match that is selected, otherwise -1
+  function selectedMatch() {
+    const from = cm.getCursor('from'), i = matchFrom(from), m = find.matches[i];
+    return m && !CodeMirror.cmpPos(m.from, from) && !CodeMirror.cmpPos(m.to, cm.getCursor('to')) ? i : -1;
+  }
+  function collectMatches() {
+    const out = [], re = find.re;
+    if (re) for (let line = 0; line < cm.lineCount(); line++) {
+      for (const m of cm.getLine(line).matchAll(re)) out.push({ from: CodeMirror.Pos(line, m.index), to: CodeMirror.Pos(line, m.index + m[0].length) });
+    }
+    find.matches = out;
+  }
+  function drawFind() {
+    if (find.el.hidden) return;
+    const n = find.matches.length, i = selectedMatch(), m = find.matches[i];
+    find.mark?.clear();
+    find.mark = m ? cm.markText(m.from, m.to, { className: 'find-now' }) : null;
+    $('#findCount').textContent = !find.re ? '' : !n ? tx('No results') : i < 0 ? tx`${n} found` : tx`${i + 1} of ${n}`;
+    find.el.classList.toggle('none', !!find.re && !n);
+    for (const id of ['#findPrev', '#findNext', '#findOne', '#findAll']) $(id).setAttribute('aria-disabled', !n);   // not “disabled”: the focus would be lost, and Esc with it
+  }
+  // New search text or other options: mark all matches, go to the first one from the place where the search began
+  function runFind(jump = true) {
+    const q = find.text.value;
+    if (find.overlay) cm.removeOverlay(find.overlay);
+    find.overlay = null;
+    find.re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'), findCase() ? 'gu' : 'giu') : null;
+    if (find.re) {
+      const re = new RegExp(find.re);
+      find.overlay = { token(stream) {
+        re.lastIndex = stream.pos;
+        const m = re.exec(stream.string);
+        if (!m) return void stream.skipToEnd();
+        if (m.index > stream.pos) { stream.pos = m.index; return; }
+        stream.pos += m[0].length;
+        return 'searching';
+      } };
+      cm.addOverlay(find.overlay);
+    }
+    collectMatches();
+    if (jump && find.matches.length) goToMatch(matchFrom(find.start) % find.matches.length); else drawFind();
+  }
+  function goToMatch(i) {
+    const { from, to } = find.matches[i];
+    for (const m of cm.findMarksAt(to)) if (m.__isFold) m.clear();
+    cm.setSelection(from, to, { scroll: false });
+    cm.scrollIntoView({ from, to }, 110);   // not below the search bar
+    drawFind();
+  }
+  function findNext(dir) {
+    collectMatches();
+    const n = find.matches.length;
+    if (!n) return drawFind();
+    const i = matchFrom(cm.getCursor('from')), on = selectedMatch() >= 0;
+    goToMatch(dir > 0 ? (on ? i + 1 : i) % n : (i - 1 + n) % n);
+    find.start = cm.getCursor('from');
+  }
+  function replaceOne() {
+    collectMatches();
+    const m = find.matches[selectedMatch()];
+    if (!m || !canWrite()) return findNext(1);
+    undoStep(() => {
+      const text = $('#findWith').value;
+      cm.replaceRange(text, m.from, m.to, 'replace');
+      cm.setCursor({ line: m.from.line, ch: m.from.ch + text.length });
+    });
+    findNext(1);
+  }
+  function replaceAll() {
+    collectMatches();
+    const n = find.matches.length, text = $('#findWith').value;
+    if (!n || !canWrite()) return;
+    undoStep(() => {
+      // One change per line, from the bottom up: the places further up stay right
+      for (let i = n - 1; i >= 0;) {
+        const line = find.matches[i].from.line, last = find.matches[i].to;
+        while (i > 0 && find.matches[i - 1].from.line === line) i--;
+        const first = find.matches[i--].from;
+        cm.replaceRange(cm.getRange(first, last).replace(find.re, () => text), first, last, 'replace');
+      }
+    });
+    collectMatches(); drawFind();
+    toast(n === 1 ? tx('1 match replaced') : tx`${n} matches replaced`);
+  }
+  function showReplace(on) {
+    $('#findReplace').hidden = !on;
+    $('#findMore').setAttribute('aria-expanded', on);
+  }
+  function openFind(replace = false) {
+    if (!canFind()) return;
+    const sel = cm.getSelection();
+    if (find.el.hidden || cm.hasFocus()) {
+      if (sel && !sel.includes('\n') && sel.length <= 200) find.text.value = sel;
+      find.start = cm.getCursor('from');
+    }
+    find.el.hidden = false;
+    if (replace) showReplace(true);
+    runFind(!!find.text.value);
+    find.text.focus(); find.text.select();
+  }
+  function closeFind(focus = true) {
+    if (find.el.hidden) return;
+    find.el.hidden = true;
+    find.mark?.clear(); find.mark = null;
+    if (find.overlay) cm.removeOverlay(find.overlay);
+    find.overlay = find.re = null; find.matches = [];
+    if (focus) cm.focus();
+  }
+  find.text.addEventListener('input', () => runFind());
+  find.el.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+    else if (e.key === 'Enter' && e.target === find.text) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Enter' && e.target === $('#findWith')) { e.preventDefault(); replaceOne(); }
+  });
+  $('#findNext').addEventListener('click', () => findNext(1));
+  $('#findPrev').addEventListener('click', () => findNext(-1));
+  $('#findOne').addEventListener('click', replaceOne);
+  $('#findAll').addEventListener('click', replaceAll);
+  $('#findClose').addEventListener('click', () => closeFind());
+  $('#findMore').addEventListener('click', () => { showReplace($('#findReplace').hidden); (($('#findReplace').hidden || !find.text.value) ? find.text : $('#findWith')).focus(); });
+  $('#findCase').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', !findCase()); runFind(); });
+  // Someone writes: the matches are somewhere else now
+  cm.on('changes', () => { if (!find.el.hidden) { collectMatches(); drawFind(); } });
+  cm.on('cursorActivity', () => { if (!find.el.hidden && find.re) drawFind(); });
+
   const countWords = t => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
   function updateStats(text) {
     const words = countWords(text);
@@ -2629,6 +2776,7 @@
   function showEmpty() {
     openTurn++;
     if (liveEdit) finishLiveEdit(false);
+    closeFind(false);
     stopCollab();
     state.current = null; state.dirty = false;
     $('#app').classList.add('no-file');
@@ -3606,6 +3754,7 @@
   // ---------- View & theme ----------
   function setView(v, { render = true } = {}) {
     if (liveEdit) finishLiveEdit(false);
+    if (v !== 'edit' && v !== 'split') closeFind(false);
     if (v !== 'preview' && !canWrite()) v = 'preview';
     if (v === 'split' && innerWidth < 860) v = 'edit';
     state.view = v;
@@ -3964,6 +4113,7 @@
     const items = [
       { icon: 'i-focus', label: $('#app').classList.contains('focus') ? tx('Leave focus mode') : tx('Focus mode (Ctrl+.)'), action: () => toggleFocus() },
     ];
+    if (canFind()) items.push({ icon: 'i-search', label: tx('Find and replace'), action: () => openFind() });
     // Without the status bar (reading, viewers, phone) its switch is here
     if (state.current && state.view !== 'edit' && !$('#statusbar').offsetParent)
       items.push({ icon: 'i-wrap', label: currentCodeWrap() ? tx('Don’t wrap long lines in code blocks') : tx('Wrap long lines in code blocks'), action: () => setCodeWrap(!currentCodeWrap(), true) });
@@ -4412,11 +4562,12 @@
 
   // ---------- Keyboard shortcuts ----------
   document.addEventListener('keydown', e => {
-    const mod = e.ctrlKey || e.metaKey;
+    const mod = e.ctrlKey || e.metaKey, free = $('#dialog').hidden && $('#modal').hidden && $('#history').hidden && $('#palette').hidden;
+    if (!find.el.hidden && free && (e.key === 'F3' || (mod && e.key.toLowerCase() === 'g'))) { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); return; }
     if (!mod) {
       // Esc leaves focus mode – but not if Esc is currently closing a live block or a window
       if (e.key === 'Escape' && $('#app').classList.contains('focus') && !liveEdit && !e.target.closest('.CodeMirror, input, textarea')
-        && $('#dialog').hidden && $('#modal').hidden && $('#history').hidden && $('#palette').hidden) toggleFocus(false);
+        && free) toggleFocus(false);
       return;
     }
     const k = e.key.toLowerCase();
@@ -4426,6 +4577,8 @@
       if (k === 'y' || e.shiftKey) doRedo(); else doUndo();
       return;
     }
+    // Ctrl+H deletes a character on a Mac, ⌘H hides the app – there, it is ⌥⌘F
+    if (canFind() && free && !e.shiftKey && (e.code === 'KeyF' || k === 'f' || (k === 'h' && !IS_MAC))) { e.preventDefault(); openFind(k === 'h' || e.altKey); return; }
     if (k === 'f' && e.shiftKey) { e.preventDefault(); openPanel('search', true); return; }
     if (k === 's') { e.preventDefault(); save(true); }
     else if (k === 'k' || (k === 'p' && !e.shiftKey)) { e.preventDefault(); pal.el.hidden ? openPalette() : closePalette(); }

@@ -193,6 +193,32 @@ kbd {
 .live-pane { display: none; background: var(--bg-elev); }
 .view-edit .preview-pane { display: none; }
 .view-preview .editor-pane { display: none; }
+
+/* Find and replace */
+.editor-pane { position: relative; }
+.find {
+  position: absolute; z-index: 12; top: 10px; right: 18px; width: 400px; max-width: calc(100% - 24px); display: flex; align-items: flex-start; gap: 4px; padding: 7px 7px 7px 4px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow-lg); font-size: 13px;
+}
+.find[hidden], .find-row[hidden] { display: none; }
+.find-rows { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.find-row { display: flex; align-items: center; gap: 2px; }
+.find-row input { flex: 1; min-width: 0; width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg); color: var(--text); outline: none; }
+.find-row input:focus { border-color: var(--accent); }
+.find.none #findText { border-color: var(--danger); }
+.find-count { padding: 0 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.find .btn { height: 28px; padding: 0 10px; margin-left: 4px; font-size: 12.5px; white-space: nowrap; }
+.find button[aria-disabled=true] { opacity: .45; cursor: default; }
+.find-more svg { transition: transform .15s; }
+.find-more { margin-top: 1px; }
+.find-more[aria-expanded=true] svg { transform: rotate(90deg); }
+#findCase span { font-size: 12px; font-weight: 600; }
+#findCase[aria-pressed=true] { background: var(--active); color: var(--accent-text); }
+.workspace.has-minimap.view-edit .find { right: 24px; }
+.workspace.ol-docked.view-edit .find { right: 296px; }
+.CodeMirror .CodeMirror-line .cm-searching { background: var(--mark) !important; border-radius: 2px !important; }
+.CodeMirror .CodeMirror-line .find-now { background: color-mix(in srgb, var(--warn) 55%, transparent) !important; outline: 1.5px solid var(--warn); border-radius: 2px !important; }
+@media (max-width: 860px) { .find { left: 8px; right: 8px !important; top: 8px; width: auto; max-width: none; } .find-row input { font-size: 16px; } }
 .view-live .editor-pane, .view-live .preview-pane { display: none; }
 .view-live .live-pane { display: block; }
 .workspace.no-file .pane { display: none; }
@@ -345,7 +371,7 @@ kbd {
 .p-item .p-main { flex: 1; min-width: 0; }
 .p-item .p-title { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-item .p-sub { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-item .p-sub mark { background: var(--mark); color: var(--text); border-radius: 2px; }
+.p-item .p-sub mark, .type-hint mark { background: var(--mark); color: var(--text); border-radius: 2px; }
 .p-item.create .p-title { color: var(--accent-text); }
 .p-group { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); padding: 10px 12px 4px; }
 .p-empty { padding: 22px; text-align: center; color: var(--text-3); }

@@ -97,6 +97,8 @@
   Folding only changes the view, not the file.
 - Notes open for **reading**. **Edit** takes you to the mode you used last: **Live**, **Text** (plain Markdown) or **Split** (with synchronised scrolling)
 - The top right shows **who edited the note last and when**
+- **Find and replace** in Text and Split (**Ctrl+F**, **Ctrl+H**): all matches are marked and counted, upper and lower case can be respected, and "Replace all" can be undone in one step.
+  In Read and Live, Ctrl+F is the search of the browser
 - Undo/redo works in sensible steps (pause, end of sentence, new line) instead of character by character
 - **Status bar** at the bottom of the editor (Live, Text, Split): words, characters and reading time, on the left the line/column of the cursor or
   the words and characters of the selection. A button there switches whether **long lines in code blocks** are wrapped or stay on one line
@@ -793,6 +795,9 @@ via the versions. Both can also be inserted with the toolbar.
 | Search panel (full text)  | Ctrl + Shift + F  |
 | New note                  | Ctrl + Alt + N    |
 | Save                      | Ctrl + S          |
+| Find in the note (Text, Split) | Ctrl + F     |
+| Find and replace (Text, Split) | Ctrl + H (Mac: ⌥ ⌘ F) |
+| Next / previous match     | F3 / Shift + F3   |
 | Undo                      | Ctrl + Z          |
 | Redo                      | Ctrl + Y / Ctrl + Shift + Z |
 | Edit / read               | Ctrl + E          |

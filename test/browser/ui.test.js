@@ -651,6 +651,46 @@ ui('Typing [[ suggests notes, and headings after #', async open => {
   await until(() => fs.readFileSync(path.join(s.notes, '.private', id, 'Own.md'), 'utf8').includes('[[Diary]]'), 'saved from Live');
 });
 
+ui('Find and replace: also outside the visible lines, undone in one step, others can go on writing', async open => {
+  const s = await startServer(), admin = await s.setupAdmin(), bob = await s.addUser(admin, 'bob'), file = path.join(s.notes, 'a.md'), disk = () => fs.readFileSync(file, 'utf8');
+  const text = ['# Hose', '', 'hose (x) hose, Hose', '', ...Array.from({ length: 1500 }, (_, i) => 'Line ' + i), 'the last hose $1'].join('\n');
+  fs.writeFileSync(file, text);
+  const page = await open(s, admin.cookie), count = t => page.waitForFunction(t => document.querySelector('#findCount').textContent === t, t), value = () => page.evaluate(() => document.querySelector('.CodeMirror').CodeMirror.getValue());
+  await page.click('.tree-item[data-path="a.md"]'); await page.waitForSelector('#preview h1');
+  await page.keyboard.press('Control+f');
+  assert.equal(await page.isVisible('#find'), false, 'the search of the browser when reading');
+  await edit(page, 'a.md'); await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+f'); await page.keyboard.type('hose');
+  await count('1 of 5');
+  await page.keyboard.press('Shift+Enter'); await count('5 of 5');
+  assert.ok(await page.isVisible('.CodeMirror-line >> text=the last'), 'scrolled there');
+  await page.keyboard.press('Enter'); await count('1 of 5');
+  await page.click('#findCase'); await page.click('#findText'); await count('1 of 3');
+  // Special characters mean themselves
+  await page.fill('#findText', '(x)'); await count('1 of 1');
+  await page.fill('#findText', 'zzz'); await count('No results');
+  // Replace one, then all – the text is not a pattern either
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+h');
+  await page.fill('#findText', 'hose'); await count('1 of 3');
+  await page.fill('#findWith', '$& [1]'); await page.keyboard.press('Enter'); await count('1 of 2');
+  assert.match(await value(), /^# Hose\n\n\$& \[1\] \(x\) hose, Hose\n/);
+  const before = await value();
+  await page.click('#findAll'); await count('No results');
+  await page.waitForSelector('text=2 matches replaced');
+  const after = before.replace(/hose/g, () => '$& [1]');
+  await until(() => disk() === after, 'saved');
+  // Undone in one step, with the other person's text staying
+  const other = await open(s, bob.cookie); await edit(other, 'a.md'); await other.keyboard.press('Control+End'); await other.keyboard.type(' by Bob');
+  await until(() => disk() === after + ' by Bob', 'from Bob');
+  await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#find'), false);
+  await page.keyboard.press('Control+z'); await until(() => disk() === before + ' by Bob', 'only replacing all is undone');
+  await page.keyboard.press('Control+z'); await until(() => disk() === text + ' by Bob', 'then the single one');
+  // A match in a folded section is shown
+  await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+Shift+BracketLeft'); await page.waitForSelector('.cm-fold-dots');
+  await page.keyboard.press('Control+f'); await page.fill('#findText', 'line 7'); await page.waitForFunction(() => !document.querySelector('.cm-fold-dots'));
+  await page.click('#btnRead'); assert.equal(await page.isVisible('#find'), false);
+});
+
 ui('Home page: all open tasks can be shown and ticked', async open => {
   const s = await startServer(), admin = await s.setupAdmin(), file = path.join(s.notes, 'todo.md');
   await s.put('/api/file', { path: 'todo.md', content: Array.from({ length: 120 }, (_, i) => `- [ ] task ${i}`).join('\n') }, admin.cookie);
